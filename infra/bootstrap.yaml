@@ -8,6 +8,10 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: clorisXchin/Hush
+  GitHubRepoWithIds:
+    Type: String
+    Default: clorisXchin@244440026/Hush@1483836781
+    Description: The same repo as GitHub now writes it in OIDC tokens (owner@id/repo@id).
   GitHubBranch:
     Type: String
     Default: main
@@ -38,7 +42,9 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepo}:ref:refs/heads/${GitHubBranch}'
+                token.actions.githubusercontent.com:sub:
+                  - !Sub 'repo:${GitHubRepo}:ref:refs/heads/${GitHubBranch}'
+                  - !Sub 'repo:${GitHubRepoWithIds}:ref:refs/heads/${GitHubBranch}'
       Policies:
         - PolicyName: hush-deploy
           PolicyDocument:
