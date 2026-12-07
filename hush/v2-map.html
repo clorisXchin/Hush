@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>Hush | Klang Valley map</title>
+  <link rel="icon" href="./assets/hush-icon-navbar.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./v2-map.css">
+</head>
+<body>
+  <main class="workspace">
+    <header class="toolbar" aria-label="Map controls">
+      <div class="brand"><img src="./assets/hush-icon-navbar.svg" width="35" height="35" alt=""><span>Hush</span></div>
+      <div class="map-view-controls">
+        <nav class="portal-switch" aria-label="Map portals">
+          <a id="portal-klang-valley" href="./v2-map.html?portal=klang-valley">Klang Valley</a>
+          <a id="portal-brickfields" href="./v2-map.html?portal=brickfields">Brickfields</a>
+        </nav>
+        <button id="tilt-toggle" type="button" aria-pressed="false">2.5D view</button>
+      </div>
+      <nav class="workspace-nav" aria-label="Workspace views">
+        <button id="changes-tab" type="button" aria-controls="workspace-panel" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg>Proposed changes <span id="changes-count">0</span></button>
+        <button id="reports-tab" type="button" aria-controls="workspace-panel" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l4 4v16H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/></svg>Reports <span id="reports-count">0</span></button>
+        <a href="./moovit-app.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>Resident app</a>
+      </nav>
+      <div class="time-control">
+        <label for="time-slider">Time of day <output id="time-output" for="time-slider">12:00 PM</output></label>
+        <div class="time-slider-row">
+          <span id="time-clock" class="time-clock" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="18"/><circle class="clock-centre" cx="20" cy="20" r="2"/><path class="clock-minute" d="M20 20V8"/><path id="clock-hour-hand" class="clock-hour" d="M20 20V11"/></svg></span>
+          <input id="time-slider" type="range" min="7" max="19" step="1" value="12" aria-label="Selected time of day">
+        </div>
+      </div>
+      <label class="sun-toggle"><input id="sun-toggle" type="checkbox" checked> Sun shadows</label>
+      <label class="destination-toggle"><input id="destination-toggle" type="checkbox" checked><span>Walking<br>Hotspots</span></label>
+      <label class="destination-toggle myjalan-toggle"><input id="myjalan-toggle" type="checkbox" checked><span>MyJalan<br>complaints</span></label>
+      <label class="satellite-toggle"><input id="satellite-toggle" type="checkbox" disabled> Satellite</label>
+    </header>
+    <section class="map-panel" aria-label="Klang Valley map">
+      <div id="satellite-map" aria-label="Google satellite map" hidden></div>
+      <div id="map" role="application" aria-label="Interactive map of mapped streets in Brickfields"></div>
+      <aside id="street-detail" class="street-detail" aria-label="Selected street" aria-live="polite" hidden></aside>
+      <aside id="workspace-panel" class="workspace-panel" aria-label="Workspace details" hidden>
+        <div class="workspace-panel-head"><h2 id="workspace-panel-title"></h2><button id="workspace-panel-close" type="button" aria-label="Close panel">&times;</button></div>
+        <div id="workspace-panel-content" class="workspace-panel-content"></div>
+      </aside>
+      <div id="priority-edge-indicators" class="priority-edge-indicators"></div>
+      <div id="map-centre-coordinates" class="map-centre-coordinates" hidden>Centre <output id="map-centre-value"></output></div>
+      <div class="map-overlay-stack">
+        <section class="priority-ranking" aria-labelledby="priority-ranking-title">
+          <div class="priority-ranking-head"><h2 id="priority-ranking-title">Street priority</h2><output id="priority-ranking-time">12:00 PM</output></div>
+          <ol id="priority-ranking-list" class="priority-ranking-list"><li class="priority-ranking-loading">Loading street priorities…</li></ol>
+        </section>
+        <section id="myjalan-legend" class="myjalan-legend" aria-labelledby="myjalan-legend-title" hidden>
+          <div class="myjalan-legend-head"><h2 id="myjalan-legend-title">MyJalan complaints</h2><span>Klang Valley</span></div>
+          <dl class="myjalan-stats">
+            <div><dt>Complaints</dt><dd id="myjalan-total"></dd></div>
+            <div><dt>Referred to councils</dt><dd id="myjalan-referred"></dd></div>
+            <div><dt>KKR roads resolved</dt><dd id="myjalan-resolved"></dd></div>
+          </dl>
+          <ul id="myjalan-category-list" class="myjalan-category-list"></ul>
+          <p class="myjalan-legend-note">Nationwide totals, <span id="myjalan-period"></span>, from <a id="myjalan-source" target="_blank" rel="noopener">KKR MyJalan statistics</a>. Pins are illustrative locations that follow these proportions.</p>
+        </section>
+        <div class="priority-legend" aria-label="Street priority colour key"><strong>Street priority</strong><span><i class="priority-low"></i>Lower</span><span><i class="priority-mid"></i>Moderate</span><span><i class="priority-high"></i>Higher</span><span><i class="priority-peak"></i>Highest</span><span><i class="mapped-footpath"></i>Mapped footpath</span></div>
+      </div>
+      <div id="map-status" class="map-status" role="status">Loading Klang Valley map…</div>
+    </section>
+  </main>
+  <aside id="activity-toast" class="activity-toast" role="status" aria-live="polite" hidden>
+    <span class="activity-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></span>
+    <span class="activity-toast-eyebrow">New Resident Report</span>
+    <p id="activity-toast-message"></p>
+    <button id="activity-toast-close" type="button" aria-label="Dismiss activity notification">&times;</button>
+  </aside>
+  <dialog id="budget-dialog" class="budget-dialog" aria-labelledby="budget-title">
+    <form id="budget-form" novalidate>
+      <button class="budget-close" type="button" aria-label="Close budget" data-close-budget>&times;</button>
+      <p class="budget-eyebrow">Fix planning</p>
+      <h2 id="budget-title">Set a budget</h2>
+      <p class="budget-description">Choose the available budget for this street.</p>
+      <label class="budget-label" for="budget-amount">Budget amount</label>
+      <div class="budget-input-wrap"><span>RM</span><input id="budget-amount" type="number" inputmode="numeric" min="1000" max="25000" step="1" required></div>
+      <input id="budget-slider" type="range" min="1000" max="25000" step="500" aria-label="Budget amount">
+      <div class="budget-range"><span>RM1,000</span><span>RM25,000</span></div>
+      <p id="budget-error" class="budget-error" role="alert" hidden>Enter an amount from RM1,000 to RM25,000.</p>
+      <div class="budget-actions"><button type="button" class="budget-cancel" data-close-budget>Cancel</button><button type="submit" class="budget-save">Proceed</button></div>
+    </form>
+  </dialog>
+  <dialog id="proposal-saved-dialog" class="proposal-saved-dialog" aria-labelledby="proposal-saved-title" aria-describedby="proposal-saved-description">
+    <div class="proposal-saved-content">
+      <span class="proposal-saved-icon" aria-hidden="true">✓</span>
+      <p class="proposal-saved-eyebrow">Proposed changes</p>
+      <h2 id="proposal-saved-title">Proposal saved</h2>
+      <p id="proposal-saved-description"></p>
+      <div class="proposal-saved-actions">
+        <button id="proposal-saved-view" type="button">View in Proposed changes</button>
+        <button id="proposal-saved-close" type="button">Back to map</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="budget-process" class="budget-process" role="dialog" aria-modal="true" aria-labelledby="budget-process-title" hidden>
+    <canvas id="budget-process-canvas" class="budget-process-canvas" aria-hidden="true"></canvas>
+    <div id="budget-plan-count" class="budget-plan-count" hidden aria-live="polite"><strong id="budget-plan-count-number">0</strong><span>plan options</span></div>
+    <div class="budget-process-content">
+      <p class="budget-process-eyebrow">Fix planning</p>
+      <h2 id="budget-process-title">Preparing your budget</h2>
+      <p id="budget-process-description">RM50,000 available for fix planning</p>
+      <div id="budget-process-progress" class="budget-process-progress" role="progressbar" aria-label="Animation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+      <div class="budget-process-footer"><span id="budget-process-percent">0%</span><button id="budget-process-action" type="button">Skip animation</button></div>
+    </div>
+  </div>
+  <section id="budget-result" class="budget-result" role="dialog" aria-modal="true" aria-labelledby="budget-result-title" hidden>
+    <div class="budget-result-shell">
+      <header class="budget-result-header">
+        <div><p class="budget-result-kicker">Street improvement plan</p><h2 id="budget-result-title">3 proposed plans</h2><p id="budget-result-street"></p></div>
+        <button id="budget-result-close" type="button" aria-label="Close plan">&times;</button>
+      </header>
+      <div class="budget-result-body">
+        <div class="budget-result-main">
+          <div id="budget-plan-options" class="budget-plan-options" aria-label="Compare street improvement plans"></div>
+          <div class="budget-result-summary"><div><span>Available budget</span><strong id="budget-result-budget"></strong></div><div><span>Included works</span><strong id="budget-result-cost"></strong></div><div><span>Still available</span><strong id="budget-result-remaining"></strong></div></div>
+          <p id="budget-result-message" class="budget-result-message"></p>
+          <h3>Selected changes</h3>
+          <div id="budget-result-items" class="budget-result-items"></div>
+          <details id="budget-result-tree-details" class="budget-result-tree-details">
+            <summary id="budget-result-tree-heading">Tree planting mix <span id="budget-result-tree-count"></span></summary>
+            <div class="budget-result-tree-content">
+              <p id="budget-result-tree-intro" class="budget-result-intro"></p>
+              <div id="budget-result-trees" class="budget-result-trees"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <footer class="budget-result-footer"><span>Saved changes stay in this browser. Suggested map positions need a site review.</span><span id="budget-result-preview-error" role="status" hidden></span><div><button id="budget-result-adjust" type="button">Adjust budget</button><button id="budget-result-map" type="button">Back to map</button><button id="budget-result-save" type="button">Save proposed changes</button><button id="budget-result-preview" type="button" hidden>Preview changes in 3D</button></div></footer>
+    </div>
+  </section>
+  <script src="./static-api.js"></script>
+  <script type="module" src="./v2-map.js"></script>
+</body>
+</html>

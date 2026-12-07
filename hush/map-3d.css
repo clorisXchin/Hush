@@ -1,0 +1,23 @@
+:root{color-scheme:light;--ink:#17332c;--muted:#4a6159;--paper:#f7f7f0;--line:#d6e0d5;--accent:#d9f27a;--focus:#175bcb;--tree:#287a51;--sail:#cc813d;--crossing:#b65745;--light:#416d9a}
+*{box-sizing:border-box}
+html,body,.scene,#map{width:100%;height:100%;min-height:100%;margin:0}
+body{font:14px/1.45 Figtree,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+.scene{position:relative;min-height:100dvh;overflow:hidden;background:#dce7dc}
+#map{position:absolute;inset:0}
+.header{position:absolute;z-index:2;top:16px;left:16px;right:16px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:none}
+.header>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--paper);border-radius:12px;color:var(--ink);text-decoration:none;font-size:18px;font-weight:800;box-shadow:0 5px 25px #17332c20}
+.brand small{display:block;font-size:10px;letter-spacing:.04em;font-weight:600;color:var(--muted)}
+.header-actions{display:flex;gap:8px}
+.button{min-height:44px;padding:10px 14px;background:var(--paper);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.button:hover{background:#fff}
+.status{position:absolute;z-index:3;left:50%;bottom:62px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:10px 14px;background:var(--ink);color:#fff;border-radius:10px;box-shadow:0 4px 18px #17332c44}
+.status[hidden]{display:none}
+.status a{color:var(--accent)}
+.legend{position:absolute;z-index:2;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:12px;padding:10px 14px;background:var(--paper);border-radius:10px;box-shadow:0 4px 18px #17332c22;font-size:12px;font-weight:700}
+.legend span{display:flex;align-items:center;gap:5px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--tree)}
+.dot.sail{background:var(--sail)}.dot.crossing{background:var(--crossing)}.dot.light{background:var(--light)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.maplibregl-ctrl-bottom-right{bottom:50px}
+@media(max-width:700px){.header{top:8px;left:8px;right:8px}.brand{font-size:15px}.header-actions{gap:4px}.header-actions .button{padding:9px 8px;font-size:11px}.legend{left:8px;right:auto;bottom:8px;gap:8px;padding:8px}.maplibregl-ctrl-bottom-right{bottom:58px}}
