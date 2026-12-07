@@ -3,7 +3,8 @@ import { sunPosition, buildingShadow } from './v2-sun.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget } from './v2-street-plan.mjs';
-import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor } from './v2-street-priority.mjs';
+import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres } from './v2-street-priority.mjs';
+import { aiAvailable, callAi, formatGeneratedAt } from './ai-client.mjs';
 import { createWorkspace } from './v2-workspace.mjs';
 import { mapConcerns } from './v2-report-references.mjs';
 import { activityIssues, nextActivity } from './v2-activity.mjs';
@@ -141,6 +142,7 @@ const browserSupportByRoad = new Map();
 const browserConcernByRoad = new Map();
 const seededReportLocationsByRoad = new Map();
 const browserReportLocationsByRoad = new Map();
+const browserReportsByRoad = new Map();
 for (const concern of mapConcerns) {
   reportCountByRoad.set(concern.roadName, (reportCountByRoad.get(concern.roadName) || 0) + 1);
 }
@@ -168,9 +170,12 @@ function updateBrowserReportSignals(reports) {
   browserSupportByRoad.clear();
   browserConcernByRoad.clear();
   browserReportLocationsByRoad.clear();
+  browserReportsByRoad.clear();
   for (const report of reports) {
     const name = report.road_name;
     if (!name) continue;
+    if (!browserReportsByRoad.has(name)) browserReportsByRoad.set(name, []);
+    browserReportsByRoad.get(name).push({ kind: report.kind, note: report.note });
     browserReportCountByRoad.set(name, (browserReportCountByRoad.get(name) || 0) + 1);
     browserSupportByRoad.set(name, (browserSupportByRoad.get(name) || 0) + Math.max(0, Number(report.me_too_count) || 0));
     if (!browserConcernByRoad.has(name)) browserConcernByRoad.set(name, report.kind);
@@ -563,6 +568,139 @@ function hideStreetDetail(recenter = true) {
   selectedPosition = undefined;
 }
 
+const reportKind = kind => kind === 'broken_path' ? 'broken'
+  : ['hot', 'cross', 'dark', 'broken', 'other'].includes(kind) ? kind : 'other';
+
+// Street data sent to Amazon Bedrock for the proposal draft. Only values the app already
+// shows are included: no photos, reporter names or report coordinates.
+function proposalRequest(road) {
+  const hour = Number(timeSlider.value);
+  const inputs = streetInputs(road);
+  const factors = priorityFactors(road, hour, inputs);
+  const ranked = [...priorityRoads].sort((a, b) => streetPriority(b, hour) - streetPriority(a, hour));
+  const counts = { hot: 0, cross: 0, dark: 0, broken: 0, other: 0 };
+  const notes = [];
+  const add = (kind, note) => {
+    counts[reportKind(kind)]++;
+    const text = String(note || '').trim();
+    if (text && notes.length < 10) notes.push(text.slice(0, 300));
+  };
+  for (const concern of mapConcerns.filter(item => item.roadName === road.name)) add(concern.kind, concern.note);
+  for (const report of browserReportsByRoad.get(road.name) || []) add(report.kind, report.note);
+  const nearby = walkingDestinations
+    .map(place => ({ name: place.name, category: place.category,
+      distance_m: Math.round(distanceToRoadMetres(road, place.coordinates)) }))
+    .filter(place => Number.isFinite(place.distance_m) && place.distance_m <= 1000)
+    .sort((a, b) => a.distance_m - b.distance_m)
+    .slice(0, 10);
+  return {
+    street: road.name,
+    hour: formatHour(hour),
+    priority: { score: Math.round(streetPriority(road, hour) * 100) / 100,
+      rank: ranked.indexOf(road) + 1, total_streets: ranked.length },
+    walkers_per_hour_estimate: factors.walkerCount,
+    nearby_places: nearby,
+    report_counts: counts,
+    support_count: inputs.supportCount,
+    report_notes: notes,
+    budget_rm: selectedBudget,
+    options: fixedPlanOptions.map(option => ({
+      id: option.id, label: option.label, title: option.title, cost_rm: option.cost,
+      summary: option.summary, items: option.items.map(item => `${item.title}: ${money(item.cost)}`),
+    })),
+  };
+}
+
+function aiElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function renderProposalDraft(container, data, budget) {
+  const draft = data.result;
+  const card = aiElement('article', 'street-ai-draft');
+  card.setAttribute('aria-label', 'AI draft for council review');
+  const head = aiElement('header', 'street-ai-draft-head');
+  head.append(aiElement('strong', '', draft.label),
+    aiElement('small', '', `AI-generated ${formatGeneratedAt(data.generated_at)} · Amazon Bedrock`));
+  card.append(head);
+  for (const warning of draft.warnings || []) {
+    const note = aiElement('p', 'street-ai-warning', warning);
+    note.setAttribute('role', 'note');
+    card.append(note);
+  }
+  const section = title => { card.append(aiElement('h4', '', title)); };
+  section('Why this street');
+  card.append(aiElement('p', '', draft.why));
+  section(`Options against ${money(budget)}`);
+  const options = aiElement('ul', 'street-ai-options');
+  for (const option of draft.options) {
+    const item = aiElement('li', option.id === draft.recommended_option ? 'is-recommended' : '');
+    const top = aiElement('div', 'street-ai-option-head');
+    top.append(aiElement('strong', '', `${option.label}: ${option.title}`),
+      aiElement('span', option.fits_budget ? 'fits' : 'over',
+        option.fits_budget ? `${money(option.cost_rm)} · fits` : `${money(option.cost_rm)} · over by ${money(option.cost_rm - budget)}`));
+    item.append(top, aiElement('p', '', option.assessment));
+    options.append(item);
+  }
+  card.append(options);
+  section('Recommendation');
+  card.append(aiElement('p', '', draft.recommendation));
+  section('Implementation steps');
+  const steps = aiElement('ol');
+  for (const step of draft.steps) steps.append(aiElement('li', '', step));
+  card.append(steps);
+  section('KPIs');
+  const kpis = aiElement('ol');
+  for (const kpi of draft.kpis) kpis.append(aiElement('li', '', kpi));
+  card.append(kpis);
+  card.append(aiElement('p', 'street-ai-footnote',
+    'Draft only. It does not change the priority score, plans, budget or report status.'));
+  container.replaceChildren(card);
+}
+
+function createProposalSection(road) {
+  const section = aiElement('section', 'street-ai');
+  section.setAttribute('aria-label', 'AI proposal draft');
+  const button = aiElement('button', 'street-ai-button', 'Draft proposal');
+  button.type = 'button';
+  const disclosure = aiElement('p', 'street-ai-note',
+    'Report text is sent to Amazon Bedrock to generate this draft. Photos, names and exact locations are not sent.');
+  const result = aiElement('div', 'street-ai-result');
+  result.setAttribute('aria-live', 'polite');
+  section.append(button, disclosure, result);
+  if (!aiAvailable()) {
+    button.disabled = true;
+    disclosure.textContent = 'AI unavailable locally. Proposal drafts work on the deployed site.';
+    return section;
+  }
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Drafting…';
+    button.setAttribute('aria-busy', 'true');
+    result.replaceChildren(aiElement('p', 'street-ai-status', 'Amazon Bedrock is drafting a proposal from this street’s data…'));
+    try {
+      const request = proposalRequest(road);
+      const data = await callAi('proposal', request, { timeoutMs: 30000 });
+      if (selectedRoad !== road) return;
+      renderProposalDraft(result, data, request.budget_rm);
+      button.textContent = 'Draft again';
+    } catch (error) {
+      if (selectedRoad !== road) return;
+      const message = aiElement('p', 'street-ai-error', `${error.message} The street plan and budget still work without AI.`);
+      message.setAttribute('role', 'alert');
+      result.replaceChildren(message);
+      button.textContent = 'Try again';
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  });
+  return section;
+}
+
 function showStreet(road, position = streetMidpoint([road]) || road.coordinates[Math.floor(road.coordinates.length / 2)]) {
   workspace?.close();
   loadStreetBudget(road);
@@ -643,7 +781,7 @@ function showStreet(road, position = streetMidpoint([road]) || road.coordinates[
     });
     streetDetail.append(formulaHour, formula);
     if (report) streetDetail.append(reportCard);
-    streetDetail.append(budgetButton);
+    streetDetail.append(createProposalSection(road), budgetButton);
     updateStreetPriority();
   } else {
     const details = document.createElement('small');

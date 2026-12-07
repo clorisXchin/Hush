@@ -349,3 +349,28 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 .portal-switch a:hover{background:#e4eee7}
 .portal-switch a[aria-current="page"]{background:#0b715c;color:#fff}
 .portal-klang-valley :is(.priority-ranking,.priority-legend,.priority-edge-indicators){display:none}
+
+/* AI proposal draft (Amazon Bedrock) in the street panel */
+.street-ai{display:grid;gap:7px;padding:12px;border:1px solid #cbd8cf;border-radius:12px;background:#fff;color:#173029}
+.street-ai-button{width:100%;min-height:42px;border:1px solid #0b715c;border-radius:9px;background:#fff;color:#0b715c;font-weight:700}
+.street-ai-button:hover:not(:disabled){background:#eef6f2}
+.street-ai-button:disabled{opacity:.55;cursor:not-allowed}
+.street-ai-note{margin:0;color:#52665b;font-size:11px;line-height:1.4}
+.street-ai-result:empty{display:none}
+.street-ai-status{margin:0;color:#52665b;font-size:12px}
+.street-ai-error{margin:0;padding:9px 10px;border-radius:8px;background:#fff4f1;color:#8c3126;font-size:12px}
+.street-ai-draft{display:grid;gap:6px;font-size:12.5px;line-height:1.45}
+.street-ai-draft-head{display:grid;gap:2px;padding-bottom:6px;border-bottom:1px solid #e4e9e4}
+.street-ai-draft-head strong{font:800 15px/1.2 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.street-ai-draft-head small{color:#52665b;font-size:11px}
+.street-ai-draft h4{margin:6px 0 0;color:#173029;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.street-ai-draft p{margin:0}
+.street-ai-draft ol{margin:0;padding-left:18px;display:grid;gap:3px}
+.street-ai-options{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.street-ai-options li{padding:8px 9px;border:1px solid #e1e7e1;border-radius:8px;background:#f8faf7}
+.street-ai-options li.is-recommended{border-color:#0b715c;background:#eef6f2}
+.street-ai-option-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;margin-bottom:3px}
+.street-ai-option-head .fits{color:#0b715c;font-weight:700;font-size:11px}
+.street-ai-option-head .over{color:#b52f27;font-weight:700;font-size:11px}
+.street-ai-warning{padding:7px 9px;border-radius:8px;background:#fff7e6;color:#7a5200;font-size:11.5px}
+.street-ai-footnote{color:#52665b;font-size:11px}
