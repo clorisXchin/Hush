@@ -1276,6 +1276,13 @@ function showBudgetResult() {
 budgetProcessAction.addEventListener('click', () => {
   if (!budgetProcess.hidden) showBudgetResult();
 });
+const planPhotoByScientificName = {
+  'Mimusops elengi': './assets/plan-photos/mimusops-elengi.jpg',
+  'Cinnamomum iners': './assets/plan-photos/cinnamomum-iners.jpg',
+  'Lagerstroemia speciosa': './assets/plan-photos/lagerstroemia-speciosa.jpg',
+};
+const shadeSailPhoto = './assets/plan-photos/shade-sail.jpg';
+
 function renderPlanOptions() {
   const options = document.getElementById('budget-plan-options');
   options.replaceChildren();
@@ -1289,17 +1296,25 @@ function renderPlanOptions() {
     choice.dataset.planId = option.id;
     choice.style.setProperty('--plan-order', index);
     const visual = document.createElement('span');
+    const treeItem = option.items.find(item => item.id === 'trees');
+    const treeMix = treeItem?.mix || [];
+    const sailCount = option.items.find(item => item.id === 'sail')?.count || 0;
+    const planPhotos = treeMix.flatMap(tree => {
+      const src = planPhotoByScientificName[tree.scientific];
+      return src ? [{ src, species: src.split('/').at(-1).replace('.jpg', '') }] : [];
+    });
+    if (sailCount) planPhotos.push({ src: shadeSailPhoto, species: 'shade-sail' });
     visual.className = `budget-plan-visual budget-plan-visual-${option.id}`;
     visual.setAttribute('aria-hidden', 'true');
-    const treeCount = option.items.find(item => item.id === 'trees')?.count || 0;
-    const sailCount = option.items.find(item => item.id === 'sail')?.count || 0;
-    const trees = Array.from({ length: treeCount }, (_, treeIndex) => {
-      const x = (treeCount === 2 ? 108 : 24) + (treeIndex % 4) * 40;
-      const y = treeCount > 4 ? 26 + Math.floor(treeIndex / 4) * 38 : 47;
-      return `<circle cx="${x}" cy="${y}" r="11" fill="#4b9362"/><path d="M${x} ${y + 10}v11" stroke="#66513a" stroke-width="3"/>`;
-    }).join('');
-    const sail = sailCount ? `<g transform="translate(${treeCount ? 0 : -70} 0)"><path d="M184 19l95 14-75 52z" fill="#e3a665" stroke="#b46a3b" stroke-width="2"/><path d="M184 19v72m95-58v58m-75-6v6" stroke="#52685c" stroke-width="3"/></g>` : '';
-    visual.innerHTML = `<svg viewBox="0 0 300 96" role="presentation" focusable="false"><path d="M0 82h300" stroke="#d7e6d6" stroke-width="6"/>${trees}${sail}</svg>`;
+    for (const { src, species } of planPhotos) {
+      const photo = document.createElement('img');
+      photo.className = 'budget-plan-photo';
+      photo.src = src;
+      photo.alt = '';
+      photo.decoding = 'async';
+      photo.dataset.species = species;
+      visual.append(photo);
+    }
     choice.append(visual);
     for (const [className, value] of [
       ['budget-plan-label', `${option.label} · ${option.timing}`],
