@@ -9,7 +9,9 @@ import {
 } from './core.mjs';
 
 const MODEL_ID = process.env.MODEL_ID;
-const client = new BedrockRuntimeClient({ maxAttempts: 2 });
+// Bedrock throttles Ergo intermittently even far below the token quota, so throttled calls
+// are retried with backoff (the SDK's standard retry mode). The route timeout still applies.
+const client = new BedrockRuntimeClient({ maxAttempts: 4, retryMode: 'standard' });
 
 const ROUTES = {
   'POST /api/ai/triage': {
@@ -70,7 +72,10 @@ export async function handler(event) {
     console.error(JSON.stringify({ route: route.name, error: error?.name || 'BedrockError',
       status: error?.$metadata?.httpStatusCode, ms: Date.now() - started }));
     const timedOut = error?.name === 'AbortError' || error?.name === 'TimeoutError';
-    return respond(timedOut ? 504 : 502, { error: timedOut ? 'AI took too long. Try again.' : 'AI is unavailable right now. Try again later.' });
+    if (timedOut) return respond(504, { error: 'AI took too long. Try again.' });
+    if (error?.name === 'ThrottlingException' || error?.name === 'ServiceUnavailableException')
+      return respond(503, { error: 'AI is busy right now. Try again in a few seconds.' });
+    return respond(502, { error: 'AI is unavailable right now. Try again later.' });
   }
   const usage = { inputTokens: result.usage.inputTokens ?? null, outputTokens: result.usage.outputTokens ?? null };
   try {
