@@ -126,10 +126,19 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-plan-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;min-height:245px;padding:18px;border:1px solid #cbd8cf;border-radius:12px;background:#fff;color:#173029;text-align:left}
 .budget-plan-card:hover:not(:disabled){border-color:#0b715c;background:#f2f8f3}
 .budget-plan-card.is-selected{border-color:#0b715c;box-shadow:inset 0 0 0 1px #0b715c;background:#edf6ef}
-.budget-plan-card:disabled{opacity:.58;cursor:not-allowed}
+.budget-plan-card:disabled{opacity:1;cursor:not-allowed;background:#f1f3ef;color:#52665b}
 .budget-plan-card:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
-.budget-plan-visual{display:block;width:100%;height:96px;overflow:hidden;border-radius:7px;background:#e9f2e9}
-.budget-plan-visual svg{display:block;width:100%;height:100%}
+.budget-plan-visual{display:flex;width:100%;height:96px;overflow:hidden;border-radius:7px;background:#e9f2e9}
+.budget-plan-photo{display:block;flex:1 1 0;width:0;min-width:0;height:100%;object-fit:cover}
+.budget-plan-photo+.budget-plan-photo{border-left:2px solid #f8f8f3}
+.budget-plan-photo[data-species="mimusops-elengi"]{object-position:52% 56%}
+.budget-plan-photo[data-species="cinnamomum-iners"]{object-position:center 52%}
+.budget-plan-photo[data-species="lagerstroemia-speciosa"]{object-position:50% 56%}
+.budget-plan-photo[data-species="shade-sail"]{object-position:50% 55%}
+.budget-plan-photo-credits{margin:-12px 0 24px;color:#52665b;font-size:12px;line-height:1.45}
+.budget-plan-photo-credits summary{width:max-content;cursor:pointer;color:#365849;font-weight:700;text-underline-offset:3px}
+.budget-plan-photo-credits p{max-width:90ch;margin:6px 0 0}
+.budget-plan-photo-credits a{color:#0b715c;text-decoration-thickness:1px;text-underline-offset:2px}
 .budget-plan-label{color:#0b715c;font-size:11px;font-weight:800}
 .budget-plan-title{font:800 20px/1.1 "Bricolage Grotesque","Segoe UI",sans-serif}
 .budget-plan-cost{font:800 25px/1 "Bricolage Grotesque","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
