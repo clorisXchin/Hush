@@ -90,7 +90,7 @@ export function streetMidpoint(roads) {
   return null;
 }
 
-function distanceToRoadMetres(road, [longitude, latitude]) {
+export function distanceToRoadMetres(road, [longitude, latitude]) {
   const lines = streetGeometry(road).coordinates;
   const longitudeScale = 111320 * Math.cos(latitude * Math.PI / 180);
   const latitudeScale = 110574;

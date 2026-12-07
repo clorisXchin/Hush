@@ -43,17 +43,28 @@ node scripts/build-brickfields.mjs
 
 **Moovit.** The resident app is a proposed partner integration, not an official Moovit product or API, and uses no Moovit logo or code. Station positions and line names come from OpenStreetMap. Line colours are approximate.
 
+## AI features (Amazon Bedrock)
+
+Both features call Amazon Bedrock with the Converse API, using the Amazon Ergo 1.0 model through the Global cross-Region inference profile (`global.amazon.ergo-1.0`). Ergo does not accept a temperature setting, so wording can vary between runs; Lambda checks every answer's structure before returning it. The browser never talks to Bedrock directly. Requests go to `/api/ai/*` on the same CloudFront site, then to API Gateway and a Lambda function, which calls Bedrock with its IAM role.
+
+- **Draft proposal** (Brickfields portal street panel). It sends the street's name, priority score, rank, estimated walkers, walking hotspots within 1 km, report counts by type, up to 10 report notes, the budget and Plans A to C with their costs. Bedrock returns an explanation, a comparison of the plans, a recommendation, steps and 3 KPIs. The result is shown as "AI draft for council review". It does not change scores, plans, budgets or report status. Each plan's cost and whether it fits the budget come from the app, not from the model. Lambda flags any date or duration the model adds that is not in the street data.
+- **Check my report with AI** (resident report form). It sends the note, the street name and up to 20 existing notes on that street (id and note only). Bedrock suggests a problem type, writes a one-sentence English summary, flags a likely duplicate and writes a short reply in Malay or English. The resident can change the suggested type. If the check fails or times out, the report form still works with the type the resident chose.
+
+Lambda accepts only listed fields, applies the 800-character note limit, removes email addresses, phone numbers and Malaysian IC numbers from notes, and checks the model's JSON before returning it. It does not log report text, prompts or model output. Photos, names and exact coordinates are not sent. Reports and drafts are not stored on AWS: reports stay in this browser's localStorage, and a draft lasts only until the panel closes.
+
+## Deploy to AWS
+
+`infra/template.yaml` (AWS SAM) creates a private S3 bucket behind CloudFront, an HTTP API with throttling (5 requests per second, burst 10) and the Lambda function in `backend/ai/`. The Lambda role may only invoke the Ergo inference profile and the model it routes to. `.github/workflows/deploy.yml` runs on every push to `main`: it runs the tests, assumes the deploy role through GitHub OIDC, deploys the stack in `ap-southeast-5`, uploads `hush/` to S3 and clears the CloudFront cache. No AWS keys are stored in GitHub. The role ARN is the repository variable `AWS_DEPLOY_ROLE_ARN`.
+
+Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`), and the buttons say AI is unavailable. To try them against the deployed API, set `aiApiBase` to the CloudFront URL in your local copy and don't commit that change. The API allows `http://127.0.0.1:8765` and `http://localhost:8765` for this.
+
 ## Run locally
 
 ```
 node serve.mjs . 8765
 ```
 
-Then open `http://127.0.0.1:8765/v2-map.html`. Reports and plans are kept in this browser's localStorage (`static-api.js`). Run the tests with `node --test *.test.mjs`.
-
-## Deploy
-
-The app is static HTML, CSS and JavaScript with no build step. To deploy it with the [PartyRock → AWS with Kiro tutorial](https://docs.eliteacademy.id/tutorials/partyrock-to-aws-kiro/tutorial.html), upload this folder to S3 behind CloudFront. The app does not call Bedrock yet.
+Then open `http://127.0.0.1:8765/v2-map.html`. Reports and plans are kept in this browser's localStorage (`static-api.js`), which passes only `/api/ai/*` requests to the network. Run the tests with `node --test *.test.mjs`.
 
 ## License
 

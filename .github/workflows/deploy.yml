@@ -1,0 +1,90 @@
+name: Deploy Hush to AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # GitHub OIDC: assume the deploy role without stored AWS keys
+  contents: read
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-5
+  STACK_NAME: hush
+  MODEL_ID: global.amazon.ergo-1.0
+  FOUNDATION_MODEL_ID: amazon.ergo-1.0
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run tests
+        working-directory: hush
+        run: |
+          node --test
+          node scripts/check-resident-app.mjs
+          node --check ../backend/ai/core.mjs
+          node --check ../backend/ai/index.mjs
+
+      # The role ARN is not a secret. A repository variable AWS_DEPLOY_ROLE_ARN overrides the default,
+      # for example after the sandbox is replaced by a new account.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::732304102832:role/hush-github-deploy' }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      - name: Deploy stack (S3, CloudFront, API Gateway, Lambda)
+        run: |
+          sam deploy \
+            --template-file infra/template.yaml \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "ModelId=$MODEL_ID" "FoundationModelId=$FOUNDATION_MODEL_ID"
+
+      - name: Read stack outputs
+        id: stack
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          echo "bucket=$(out SiteBucketName)" >> "$GITHUB_OUTPUT"
+          echo "distribution=$(out DistributionId)" >> "$GITHUB_OUTPUT"
+          echo "url=$(out SiteUrl)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload site to S3
+        env:
+          BUCKET: ${{ steps.stack.outputs.bucket }}
+        run: |
+          mkdir -p site
+          rsync -a hush/ site/ \
+            --exclude '*.test.mjs' --exclude 'scripts/' --exclude 'data/' --exclude 'source-ref/' \
+            --exclude 'AGENTS.md' --exclude 'serve.mjs' --exclude 'v2-local.py' --exclude 'v2-local-config.json'
+          # Switch the AI features on: same-origin /api/ai/* goes through CloudFront to API Gateway.
+          printf "window.HUSH_CONFIG = Object.assign({ aiApiBase: '' }, window.HUSH_CONFIG);\n" > site/config.js
+          aws s3 sync site/ "s3://$BUCKET/" --delete --exclude '*.mjs'
+          # Module scripts need a JavaScript content type or browsers refuse to run them.
+          aws s3 cp site/ "s3://$BUCKET/" --recursive --exclude '*' --include '*.mjs' --content-type 'text/javascript; charset=utf-8'
+
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation --distribution-id "${{ steps.stack.outputs.distribution }}" --paths '/*' > /dev/null
+          echo "Live site: ${{ steps.stack.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live site: ${{ steps.stack.outputs.url }}"

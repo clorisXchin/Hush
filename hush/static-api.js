@@ -1,5 +1,5 @@
-// GitHub Pages has no server. Keep map proposals and resident reports in this
-// browser so the public planning workflow remains usable across its pages.
+// Keep map proposals and resident reports in this browser so the planning workflow
+// works across its pages without a report server. Only /api/ai/* reaches the network.
 (() => {
   const nativeFetch = window.fetch.bind(window);
   const key = 'hush-team-local-v2';
@@ -31,6 +31,8 @@
   window.fetch = (resource, options = {}) => {
     const url = new URL(typeof resource === 'string' ? resource : resource.url, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return nativeFetch(resource, options);
+    // AI requests go to the real backend (Amazon Bedrock via API Gateway and Lambda).
+    if (url.pathname.startsWith('/api/ai/')) return nativeFetch(resource, options);
     const path = url.pathname;
     const method = (options.method || 'GET').toUpperCase();
     const state = read();
