@@ -18,7 +18,8 @@ const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
 const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
 
 const TOTAL_BUDGET_MS = 24000; // Lambda timeout is 25 s; API Gateway's limit is 30 s.
-const GATEWAY_BUDGET_MS = 10000;
+// Haiku 5.5 took ~9 s for a full proposal through the gateway; Haiku 4.5 needs ~4–5 s as fallback.
+const GATEWAY_BUDGET_MS = { triage: 10000, proposal: 14000 };
 const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
 
 const ROUTES = {
@@ -27,7 +28,8 @@ const ROUTES = {
     validate: validateTriageRequest, message: triageUserMessage, check: checkTriage,
   },
   'POST /api/ai/proposal': {
-    name: 'proposal', maxTokens: 800, system: PROPOSAL_SYSTEM_PROMPT,
+    // Haiku 5.5 on the gateway hit an 800-token cap mid-answer (it counts hidden tokens), so 2,000.
+    name: 'proposal', maxTokens: 2000, system: PROPOSAL_SYSTEM_PROMPT,
     validate: validateProposalRequest, message: proposalUserMessage, check: checkProposal,
   },
 };
@@ -98,7 +100,7 @@ export async function handler(event) {
     try {
       return finish(GATEWAY_MODEL, await attempt(route, request, userText, GATEWAY_MODEL, () => callGateway({
         url: GATEWAY_URL, model: GATEWAY_MODEL, system: route.system, userText,
-        maxTokens: route.maxTokens, timeoutMs: GATEWAY_BUDGET_MS,
+        maxTokens: route.maxTokens, timeoutMs: GATEWAY_BUDGET_MS[route.name],
       }), started, attempts));
     } catch { /* fall back below */ }
   }
