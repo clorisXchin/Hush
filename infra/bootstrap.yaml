@@ -67,6 +67,24 @@ Resources:
                 Resource:
                   - !Sub 'arn:aws:s3:::${AppStackName}-*'
                   - !Sub 'arn:aws:s3:::aws-sam-cli-managed-default-*'
+              - Sid: DynamoDBAppTables
+                Effect: Allow
+                Action:
+                  - dynamodb:CreateTable
+                  - dynamodb:UpdateTable
+                  - dynamodb:DeleteTable
+                  - dynamodb:DescribeTable
+                  - dynamodb:DescribeContinuousBackups
+                  - dynamodb:UpdateContinuousBackups
+                  - dynamodb:DescribeTimeToLive
+                  - dynamodb:TagResource
+                  - dynamodb:UntagResource
+                  - dynamodb:ListTagsOfResource
+                  - dynamodb:Query
+                  - dynamodb:PutItem
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppStackName}-*'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppStackName}-*/index/*'
               - Sid: LambdaAppFunctions
                 Effect: Allow
                 Action: lambda:*

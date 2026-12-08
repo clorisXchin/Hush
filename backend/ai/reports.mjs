@@ -1,0 +1,111 @@
+// Shared resident reports in Amazon DynamoDB.
+// Table: partition key id. Index by_road (road_name, created_at) and by_time (scope, created_at).
+// No reporter names, contact details or IP addresses are stored.
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { randomUUID } from 'node:crypto';
+import { KINDS, RequestError, redact } from './core.mjs';
+
+export const TABLE = process.env.REPORTS_TABLE;
+const db = TABLE ? DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }) : null;
+
+const NOTE_LIMIT = 800;
+// Same Brickfields bounds static-api.js uses.
+const validPoint = point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)
+  && point[0] >= 101.6775 && point[0] <= 101.6955 && point[1] >= 3.1215 && point[1] <= 3.1405;
+
+export function publicReport(item) {
+  const triage = item.triage?.unavailable ? { unavailable: true }
+    : item.triage ? { category: item.triage.category, language: item.triage.language,
+      english_summary: item.triage.english_summary, possible_duplicate_of: item.triage.possible_duplicate_of ?? null,
+      reply: item.triage.reply, model_name: item.triage.model_name } : null;
+  return {
+    id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
+    coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(Number) : null,
+    source: item.source, status: item.status, reply: item.reply || '',
+    me_too_count: Number(item.support_count) || 0,
+    created_at: item.created_at, updated_at: item.updated_at, triage,
+  };
+}
+
+export function validateNewReport(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('Request must be an object');
+  const extra = Object.keys(body).filter(key => !['kind', 'coordinates', 'road_name', 'note', 'source', 'photo'].includes(key));
+  if (extra.length) throw new RequestError('Request has unsupported fields');
+  if (!KINDS.includes(body.kind) || !validPoint(body.coordinates))
+    throw new RequestError('Choose a valid problem and location inside Brickfields');
+  const road = typeof body.road_name === 'string' ? body.road_name.trim() : '';
+  if (!road || road.length > 160) throw new RequestError('Choose a street');
+  if (body.note !== undefined && typeof body.note !== 'string') throw new RequestError('note must be text');
+  const note = (body.note || '').trim();
+  if (note.length > NOTE_LIMIT) throw new RequestError('note is too long');
+  if (body.kind === 'other' && !note) throw new RequestError('Describe the problem');
+  const source = typeof body.source === 'string' && body.source.trim() ? body.source.trim().slice(0, 40) : 'Resident app';
+  // Photos are not stored in the shared database in this release; any photo field is dropped.
+  return { kind: body.kind, coordinates: body.coordinates.map(value => Number(value.toFixed(6))),
+    road_name: road, note: redact(note), source };
+}
+
+export async function listReports({ road } = {}) {
+  const params = road
+    ? { IndexName: 'by_road', KeyConditionExpression: 'road_name = :r', ExpressionAttributeValues: { ':r': road } }
+    : { IndexName: 'by_time', KeyConditionExpression: 'scope = :s', ExpressionAttributeValues: { ':s': 'report' } };
+  const items = [];
+  let ExclusiveStartKey;
+  do {
+    const page = await db.send(new QueryCommand({ TableName: TABLE, ScanIndexForward: false, ExclusiveStartKey, ...params }));
+    items.push(...(page.Items || []));
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey && items.length < 500);
+  return items;
+}
+
+// All reports on a street, including the seeded street concerns, for duplicate checks and proposals.
+export async function streetReports(road, limit = 50) {
+  const page = await db.send(new QueryCommand({ TableName: TABLE, IndexName: 'by_road', ScanIndexForward: false,
+    KeyConditionExpression: 'road_name = :r', ExpressionAttributeValues: { ':r': road }, Limit: limit }));
+  return page.Items || [];
+}
+
+export async function getReport(id) {
+  const result = await db.send(new GetCommand({ TableName: TABLE, Key: { id } }));
+  return result.Item || null;
+}
+
+export async function saveReport(fields, triage) {
+  const now = new Date().toISOString();
+  const item = { id: randomUUID(), scope: 'report', ...fields, status: 'Received', reply: '',
+    support_count: 0, created_at: now, updated_at: now, triage };
+  await db.send(new PutCommand({ TableName: TABLE, Item: item, ConditionExpression: 'attribute_not_exists(id)' }));
+  return item;
+}
+
+// One support per browser: the browser id is kept in a string set and checked atomically.
+export async function addSupport(id, browserId) {
+  if (typeof browserId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(browserId)) throw new RequestError('Missing browser id');
+  try {
+    const result = await db.send(new UpdateCommand({ TableName: TABLE, Key: { id },
+      UpdateExpression: 'ADD support_count :one, supporters :b SET updated_at = :now',
+      ConditionExpression: 'attribute_exists(id) AND NOT contains(supporters, :bid)',
+      ExpressionAttributeValues: { ':one': 1, ':b': new Set([browserId]), ':bid': browserId, ':now': new Date().toISOString() },
+      ReturnValues: 'ALL_NEW' }));
+    return result.Attributes;
+  } catch (error) {
+    if (error?.name !== 'ConditionalCheckFailedException') throw error;
+    if (!(await getReport(id))) throw new RequestError('Report not found', 404);
+    throw new RequestError('You already supported this report', 409);
+  }
+}
+
+const reportKind = kind => kind === 'broken_path' ? 'broken' : KINDS.includes(kind) ? kind : 'other';
+export function streetSummary(items) {
+  const counts = Object.fromEntries(KINDS.map(kind => [kind, 0]));
+  const notes = [];
+  let support = 0;
+  for (const item of items) {
+    counts[reportKind(item.kind)]++;
+    support += Number(item.support_count) || 0;
+    if (item.note && notes.length < 10) notes.push(String(item.note).slice(0, 300));
+  }
+  return { report_counts: counts, report_notes: notes, support_count: support };
+}

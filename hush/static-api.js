@@ -1,5 +1,5 @@
-// Keep map proposals and resident reports in this browser so the planning workflow
-// works across its pages without a report server. Only /api/ai/* reaches the network.
+// Local API for the planning pages. Map proposals always stay in this browser. Resident reports
+// stay here during local development and are shared through AWS on the deployed site.
 (() => {
   const nativeFetch = window.fetch.bind(window);
   const key = 'hush-team-local-v2';
@@ -33,6 +33,19 @@
     if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return nativeFetch(resource, options);
     // AI requests go to the real backend (Amazon Bedrock via API Gateway and Lambda).
     if (url.pathname.startsWith('/api/ai/')) return nativeFetch(resource, options);
+    // On the deployed site (aiApiBase set), resident reports are shared through API Gateway,
+    // Lambda and DynamoDB. Locally they stay in this browser.
+    const base = window.HUSH_CONFIG?.aiApiBase;
+    if (typeof base === 'string' && url.pathname.startsWith('/api/reports')) {
+      const target = `${base.replace(/\/$/, '')}${url.pathname}${url.search}`;
+      if (/\/me-too$/.test(url.pathname)) {
+        let browserId = localStorage.getItem('hush-browser-id');
+        if (!browserId) { browserId = crypto.randomUUID(); localStorage.setItem('hush-browser-id', browserId); }
+        return nativeFetch(target, { ...options, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ browser_id: browserId }) });
+      }
+      return nativeFetch(target, options);
+    }
     const path = url.pathname;
     const method = (options.method || 'GET').toUpperCase();
     const state = read();

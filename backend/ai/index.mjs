@@ -1,7 +1,8 @@
-// Lambda handler for POST /api/ai/triage and POST /api/ai/proposal.
-// First choice: Claude Haiku 5.5 through the CendekiAwan AI gateway (Amazon Bedrock in the
-// programme's account, SigV4-signed with this function's role). Fallback: Claude Haiku 4.5 on
-// Amazon Bedrock in this account, through the Converse API.
+// Lambda handler for the Hush API.
+// AI: first choice Claude Haiku 5.5 through the CendekiAwan AI gateway (Amazon Bedrock in the
+// programme's account, SigV4-signed with this function's role); fallback Claude Haiku 4.5 on
+// Amazon Bedrock in this account (Converse API).
+// Reports: shared in Amazon DynamoDB (reports.mjs).
 // Report text, prompts and model output are never logged.
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { callGateway } from './gateway.mjs';
@@ -10,6 +11,10 @@ import {
   validateProposalRequest, proposalUserMessage, checkProposal,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT,
 } from './core.mjs';
+import {
+  TABLE, publicReport, validateNewReport, listReports, streetReports, getReport, saveReport,
+  addSupport, streetSummary,
+} from './reports.mjs';
 
 const GATEWAY_URL = process.env.GATEWAY_URL;
 const GATEWAY_MODEL = process.env.GATEWAY_MODEL;
@@ -17,21 +22,12 @@ const FALLBACK_MODEL_ID = process.env.FALLBACK_MODEL_ID;
 const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
 const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
 
-const TOTAL_BUDGET_MS = 24000; // Lambda timeout is 25 s; API Gateway's limit is 30 s.
-// Haiku 5.5 took ~9 s for a full proposal through the gateway; Haiku 4.5 needs ~4–5 s as fallback.
-const GATEWAY_BUDGET_MS = { triage: 10000, proposal: 14000 };
 const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
 
-const ROUTES = {
-  'POST /api/ai/triage': {
-    name: 'triage', maxTokens: 300, system: TRIAGE_SYSTEM_PROMPT,
-    validate: validateTriageRequest, message: triageUserMessage, check: checkTriage,
-  },
-  'POST /api/ai/proposal': {
-    // Haiku 5.5 on the gateway hit an 800-token cap mid-answer (it counts hidden tokens), so 2,000.
-    name: 'proposal', maxTokens: 2000, system: PROPOSAL_SYSTEM_PROMPT,
-    validate: validateProposalRequest, message: proposalUserMessage, check: checkProposal,
-  },
+const AI = {
+  triage: { maxTokens: 300, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage },
+  // Haiku 5.5 on the gateway hit an 800-token cap mid-answer, so 2,000; it takes ~9 s.
+  proposal: { maxTokens: 2000, gatewayMs: 14000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
 };
 
 const respond = (statusCode, body) => ({
@@ -40,15 +36,15 @@ const respond = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-async function bedrockFallback(route, userText, timeoutMs) {
+async function bedrockFallback(task, userText, timeoutMs) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     const response = await client.send(new ConverseCommand({
       modelId: FALLBACK_MODEL_ID,
-      system: [{ text: route.system }],
+      system: [{ text: task.system }],
       messages: [{ role: 'user', content: [{ text: userText }] }],
-      inferenceConfig: { maxTokens: route.maxTokens, temperature: 0.2 },
+      inferenceConfig: { maxTokens: task.maxTokens, temperature: 0.2 },
     }), { abortSignal: abort.signal });
     const text = (response.output?.message?.content ?? []).map(block => block.text ?? '').join('');
     return { text, usage: response.usage ?? {}, stopReason: response.stopReason };
@@ -57,8 +53,7 @@ async function bedrockFallback(route, userText, timeoutMs) {
   }
 }
 
-// Ask one model, then check its answer. Throws if the call fails or the answer can't be checked.
-async function attempt(route, request, userText, model, call, started, attempts) {
+async function attempt(task, request, model, call, attempts) {
   const t0 = Date.now();
   let result;
   try {
@@ -69,51 +64,111 @@ async function attempt(route, request, userText, model, call, started, attempts)
   }
   const usage = { inputTokens: result.usage.inputTokens ?? null, outputTokens: result.usage.outputTokens ?? null };
   try {
-    const checked = route.check(result.text, request);
+    const checked = task.check(result.text, request);
     attempts.push({ model, ok: true, ms: Date.now() - t0, stopReason: result.stopReason, ...usage });
-    return { checked, usage };
+    return { checked, usage, model };
   } catch (error) {
     attempts.push({ model, ok: false, error: 'InvalidModelOutput', stopReason: result.stopReason, ms: Date.now() - t0, ...usage });
     throw error;
   }
 }
 
-export async function handler(event) {
+// Gateway first, then the Bedrock fallback, within budgetMs. Returns null if both fail.
+async function runAi(name, request, budgetMs) {
+  const task = AI[name];
   const started = Date.now();
-  const route = ROUTES[event?.routeKey];
-  if (!route) return respond(404, { error: 'Not found' });
-  let request;
-  try {
-    request = route.validate(parseBody(event));
-  } catch (error) {
-    if (error instanceof RequestError) return respond(error.status, { error: error.message });
-    return respond(400, { error: 'Invalid request' });
-  }
-  const userText = route.message(request);
+  const userText = task.message(request);
   const attempts = [];
-  const finish = (model, { checked, usage }) => {
-    console.log(JSON.stringify({ route: route.name, answeredBy: model, ms: Date.now() - started, attempts }));
-    return respond(200, { result: checked, model, model_name: modelName(model), generated_at: new Date().toISOString(), usage });
+  const done = answer => {
+    console.log(JSON.stringify({ task: name, answeredBy: answer?.model ?? null, ms: Date.now() - started, attempts }));
+    return answer ? { ...answer, attempts } : { attempts };
   };
-
   if (GATEWAY_URL && GATEWAY_MODEL) {
     try {
-      return finish(GATEWAY_MODEL, await attempt(route, request, userText, GATEWAY_MODEL, () => callGateway({
-        url: GATEWAY_URL, model: GATEWAY_MODEL, system: route.system, userText,
-        maxTokens: route.maxTokens, timeoutMs: GATEWAY_BUDGET_MS[route.name],
-      }), started, attempts));
+      return done(await attempt(task, request, GATEWAY_MODEL, () => callGateway({
+        url: GATEWAY_URL, model: GATEWAY_MODEL, system: task.system, userText,
+        maxTokens: task.maxTokens, timeoutMs: Math.min(task.gatewayMs, budgetMs - 3000),
+      }), attempts));
     } catch { /* fall back below */ }
   }
-  const remaining = TOTAL_BUDGET_MS - (Date.now() - started);
+  const remaining = budgetMs - (Date.now() - started);
   if (FALLBACK_MODEL_ID && remaining > 3000) {
     try {
-      return finish(FALLBACK_MODEL_ID, await attempt(route, request, userText, FALLBACK_MODEL_ID,
-        () => bedrockFallback(route, userText, remaining), started, attempts));
+      return done(await attempt(task, request, FALLBACK_MODEL_ID, () => bedrockFallback(task, userText, remaining), attempts));
     } catch { /* both failed */ }
   }
-  console.error(JSON.stringify({ route: route.name, answeredBy: null, ms: Date.now() - started, attempts }));
+  return done(null);
+}
+
+const aiFailure = attempts => {
   const quota = attempts.some(item => item.status === 429 || item.error === 'ThrottlingException');
   return respond(quota ? 503 : 502, { error: quota
     ? 'The AI is busy or today\'s quota is used up. Try again later.'
     : 'AI is unavailable right now. Try again later.' });
+};
+const aiSuccess = answer => respond(200, { result: answer.checked, model: answer.model, model_name: modelName(answer.model),
+  generated_at: new Date().toISOString(), usage: answer.usage });
+
+// Existing reports on the street, for the duplicate check. Read from DynamoDB when it is configured.
+async function withStreetReports(request) {
+  if (!TABLE) return request;
+  const existing = (await streetReports(request.street, 20))
+    .filter(item => item.note).map(item => ({ id: item.id, note: String(item.note).slice(0, 800) }));
+  return { ...request, existing };
+}
+
+const ROUTES = {
+  'POST /api/ai/triage': async event => {
+    const request = await withStreetReports(validateTriageRequest(parseBody(event)));
+    const answer = await runAi('triage', request, 24000);
+    return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
+  },
+  'POST /api/ai/proposal': async event => {
+    let request = validateProposalRequest(parseBody(event));
+    // Counts and notes come from the shared reports, not from the browser.
+    if (TABLE) request = { ...request, ...streetSummary(await streetReports(request.street)) };
+    const answer = await runAi('proposal', request, 24000);
+    return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
+  },
+  'GET /api/reports': async event => {
+    const road = event.queryStringParameters?.road;
+    if (road !== undefined && (typeof road !== 'string' || road.length > 160)) throw new RequestError('Invalid street');
+    return respond(200, { reports: (await listReports({ road })).map(publicReport) });
+  },
+  'POST /api/reports': async event => {
+    const fields = validateNewReport(parseBody(event));
+    let triage = { unavailable: true };
+    if (fields.note.length >= 3) {
+      const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [] });
+      const answer = await runAi('triage', request, 15000);
+      if (answer.checked) triage = { ...answer.checked, model: answer.model, model_name: modelName(answer.model) };
+    }
+    const item = await saveReport(fields, triage);
+    console.log(JSON.stringify({ task: 'create-report', ok: true, triage: triage.unavailable ? 'unavailable' : 'saved' }));
+    return respond(201, { report: publicReport(item) });
+  },
+  'GET /api/reports/{id}': async event => {
+    const item = await getReport(String(event.pathParameters?.id || '').slice(0, 80));
+    return item ? respond(200, { report: publicReport(item) }) : respond(404, { error: 'Report not found' });
+  },
+  'POST /api/reports/{id}/me-too': async event => {
+    const body = parseBody(event);
+    const item = await addSupport(String(event.pathParameters?.id || '').slice(0, 80), body?.browser_id);
+    return respond(200, { report: publicReport(item) });
+  },
+  // Staff actions need a sign-in, which this release does not have.
+  'PATCH /api/reports/{id}': async () => respond(403, { error: 'Staff sign-in coming soon. Status and replies cannot be changed on the shared site yet.' }),
+};
+
+export async function handler(event) {
+  const route = ROUTES[event?.routeKey];
+  if (!route) return respond(404, { error: 'Not found' });
+  if (event.routeKey.includes('/api/reports') && !TABLE) return respond(503, { error: 'Shared reports are not configured' });
+  try {
+    return await route(event);
+  } catch (error) {
+    if (error instanceof RequestError) return respond(error.status, { error: error.message });
+    console.error(JSON.stringify({ routeKey: event.routeKey, error: error?.name || 'Error' }));
+    return respond(500, { error: 'Something went wrong. Try again.' });
+  }
 }

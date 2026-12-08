@@ -85,6 +85,22 @@ jobs:
           # Module scripts need a JavaScript content type or browsers refuse to run them.
           aws s3 cp site/ "s3://$BUCKET/" --recursive --exclude '*' --include '*.mjs' --content-type 'text/javascript; charset=utf-8'
 
+      - name: Seed demo street concerns (only into an empty table)
+        working-directory: hush
+        run: |
+          TABLE=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='ReportsTableName'].OutputValue" --output text)
+          COUNT=$(aws dynamodb query --table-name "$TABLE" --index-name by_time \
+            --key-condition-expression "#s = :s" --expression-attribute-names '{"#s":"scope"}' \
+            --expression-attribute-values '{":s":{"S":"report"}}' --select COUNT --query Count --output text)
+          if [ "$COUNT" != "0" ]; then echo "Table has $COUNT reports; not seeding."; exit 0; fi
+          node scripts/seed-reports.mjs > /tmp/seed.jsonl
+          while IFS= read -r item; do
+            aws dynamodb put-item --table-name "$TABLE" --item "$item" \
+              --condition-expression "attribute_not_exists(id)" > /dev/null 2>&1 || echo "skipped one existing item"
+          done < /tmp/seed.jsonl
+          echo "Seeded $(wc -l < /tmp/seed.jsonl) street concerns."
+
       - name: Invalidate CloudFront cache
         run: |
           aws cloudfront create-invalidation --distribution-id "${{ steps.stack.outputs.distribution }}" --paths '/*' > /dev/null
