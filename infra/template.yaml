@@ -5,14 +5,24 @@ Description: >
   HTTDP API and a Lambda function that calls Amazon Bedrock. Resident reports stay in the browser.
 
 Parameters:
-  ModelId:
+  GatewayModel:
     Type: String
-    Default: global.amazon.ergo-1.0
-    Description: Bedrock inference profile ID used for both AI features.
-  FoundationModelId:
+    Default: haiku-5.5
+    Description: Model name on the CendekiAwan AI gateway (first choice).
+  GatewayUrl:
     Type: String
-    Default: amazon.ergo-1.0
-    Description: Foundation model the inference profile routes to (for the IAM policy).
+    Default: https://1g88vhzioi.execute-api.ap-southeast-5.amazonaws.com/prod/v1/converse
+  GatewayInvokeArn:
+    Type: String
+    Default: arn:aws:execute-api:ap-southeast-5:147826551593:1g88vhzioi/prod/*/v1/*
+  FallbackModelId:
+    Type: String
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Bedrock inference profile used when the gateway fails.
+  FallbackFoundationModelId:
+    Type: String
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Foundation model the fallback profile routes to (for the IAM policy).
   LocalDevOrigins:
     Type: CommaDelimitedList
     Default: http://127.0.0.1:8765,http://localhost:8765
@@ -81,23 +91,29 @@ Resources:
       Runtime: nodejs22.x
       Architectures: [arm64]
       MemorySize: 256
-      Timeout: 28
+      Timeout: 25
       Environment:
         Variables:
-          MODEL_ID: !Ref ModelId
+          GATEWAY_URL: !Ref GatewayUrl
+          GATEWAY_MODEL: !Ref GatewayModel
+          FALLBACK_MODEL_ID: !Ref FallbackModelId
       Policies:
         - Version: '2012-10-17'
           Statement:
-            - Sid: InvokeErgoInferenceProfile
+            - Sid: InvokeCendekiAwanGateway
+              Effect: Allow
+              Action: execute-api:Invoke
+              Resource: !Ref GatewayInvokeArn
+            - Sid: InvokeFallbackInferenceProfile
               Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}'
-            - Sid: InvokeErgoInAnyRoutedRegion
+              Resource: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}'
+            - Sid: InvokeFallbackInAnyRoutedRegion
               Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
-                - !Sub 'arn:aws:bedrock:*::foundation-model/${FoundationModelId}'
-                - !Sub 'arn:aws:bedrock:::foundation-model/${FoundationModelId}'
+                - !Sub 'arn:aws:bedrock:*::foundation-model/${FallbackFoundationModelId}'
+                - !Sub 'arn:aws:bedrock:::foundation-model/${FallbackFoundationModelId}'
       Events:
         Triage:
           Type: HttpApi

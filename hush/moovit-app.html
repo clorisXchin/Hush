@@ -323,7 +323,7 @@ const unread=()=>st.notifs.filter(n=>n.un).length;
   if(t?.state==="loading")body=`<p class="ai-status" role="status">Checking your report…</p>`;
   else if(t?.state==="error")body=`<p class="ai-error" role="alert">${esc(t.error)} You can still add the report with the problem type you chose.</p>`;
   else if(t?.state==="done"){const r=t.result,dup=r.possible_duplicate_of&&st.reports.find(x=>String(x.id)===r.possible_duplicate_of);
-   body=`<div class="ai-card"><small>AI suggestion · ${esc(formatGeneratedAt(t.at))}${t.note!==(d.note||"")?" · note changed since this check":""}</small>
+   body=`<div class="ai-card"><small>AI suggestion · ${esc(t.model||"Claude")} · ${esc(formatGeneratedAt(t.at))}${t.note!==(d.note||"")?" · note changed since this check":""}</small>
     <label class="street-select">Problem type<select data-triage-kind>${Object.entries(KIND).map(([k,o])=>`<option value="${k}" ${d.kind===k?"selected":""}>${esc(o.l)}${k===r.category?" (AI suggestion)":""}</option>`).join("")}</select></label>
     <p><b>Summary for the council:</b> ${esc(r.english_summary)}</p>
     ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}</div>`;}
@@ -331,8 +331,8 @@ const unread=()=>st.notifs.filter(n=>n.un).length;
  function updateTriage(){const box=app.querySelector("[data-triage-box]");if(box)box.innerHTML=triageMarkup();}
  async function runTriage(){const d=st.draft;if(!d||d.triage?.state==="loading")return;const note=d.note||"";
   d.triage={state:"loading"};updateTriage();
-  try{const data=await callAi("triage",{note,street:d.roadName,existing:triageExisting(d)},{timeoutMs:15000});
-   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,note};d.kind=data.result.category;
+  try{const data=await callAi("triage",{note,street:d.roadName,existing:triageExisting(d)});
+   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note};d.kind=data.result.category;
   }catch(error){if(st.draft!==d)return;d.triage={state:"error",error:error.message};}
   if(st.screen==="pin"){updateTriage();updatePinDetails();}}
 // Point on the mapped Jalan Tun Sambanthan centre line in Little India.

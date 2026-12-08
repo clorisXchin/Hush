@@ -1,26 +1,33 @@
 // Lambda handler for POST /api/ai/triage and POST /api/ai/proposal.
-// Calls Amazon Bedrock with the Converse API using this function's IAM role.
+// First choice: Claude Haiku 5.5 through the CendekiAwan AI gateway (Amazon Bedrock in the
+// programme's account, SigV4-signed with this function's role). Fallback: Claude Haiku 4.5 on
+// Amazon Bedrock in this account, through the Converse API.
 // Report text, prompts and model output are never logged.
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
+import { callGateway } from './gateway.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage,
   validateProposalRequest, proposalUserMessage, checkProposal,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT,
 } from './core.mjs';
 
-const MODEL_ID = process.env.MODEL_ID;
-// Bedrock throttles Ergo intermittently even far below the token quota, so throttled calls
-// are retried with backoff (the SDK's standard retry mode). The route timeout still applies.
-const client = new BedrockRuntimeClient({ maxAttempts: 4, retryMode: 'standard' });
+const GATEWAY_URL = process.env.GATEWAY_URL;
+const GATEWAY_MODEL = process.env.GATEWAY_MODEL;
+const FALLBACK_MODEL_ID = process.env.FALLBACK_MODEL_ID;
+const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
+const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
+
+const TOTAL_BUDGET_MS = 24000; // Lambda timeout is 25 s; API Gateway's limit is 30 s.
+const GATEWAY_BUDGET_MS = 10000;
+const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
 
 const ROUTES = {
   'POST /api/ai/triage': {
-    // Ergo spends most output tokens on hidden reasoning: measured ~250 for triage, ~3,100 for a proposal.
-    name: 'triage', maxTokens: 1500, timeoutMs: 15000, system: TRIAGE_SYSTEM_PROMPT,
+    name: 'triage', maxTokens: 300, system: TRIAGE_SYSTEM_PROMPT,
     validate: validateTriageRequest, message: triageUserMessage, check: checkTriage,
   },
   'POST /api/ai/proposal': {
-    name: 'proposal', maxTokens: 6000, timeoutMs: 25000, system: PROPOSAL_SYSTEM_PROMPT,
+    name: 'proposal', maxTokens: 800, system: PROPOSAL_SYSTEM_PROMPT,
     validate: validateProposalRequest, message: proposalUserMessage, check: checkProposal,
   },
 };
@@ -31,18 +38,16 @@ const respond = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-async function converse(route, userText) {
+async function bedrockFallback(route, userText, timeoutMs) {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), route.timeoutMs);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     const response = await client.send(new ConverseCommand({
-      modelId: MODEL_ID,
+      modelId: FALLBACK_MODEL_ID,
       system: [{ text: route.system }],
       messages: [{ role: 'user', content: [{ text: userText }] }],
-      // Amazon Ergo 1.0 rejects the temperature field, so only the output cap is set.
-      inferenceConfig: { maxTokens: route.maxTokens },
+      inferenceConfig: { maxTokens: route.maxTokens, temperature: 0.2 },
     }), { abortSignal: abort.signal });
-    // Reasoning models can return reasoning blocks; only the text blocks are the answer.
     const text = (response.output?.message?.content ?? []).map(block => block.text ?? '').join('');
     return { text, usage: response.usage ?? {}, stopReason: response.stopReason };
   } finally {
@@ -50,14 +55,31 @@ async function converse(route, userText) {
   }
 }
 
+// Ask one model, then check its answer. Throws if the call fails or the answer can't be checked.
+async function attempt(route, request, userText, model, call, started, attempts) {
+  const t0 = Date.now();
+  let result;
+  try {
+    result = await call();
+  } catch (error) {
+    attempts.push({ model, ok: false, error: error?.name || 'Error', status: error?.status ?? error?.$metadata?.httpStatusCode, ms: Date.now() - t0 });
+    throw error;
+  }
+  const usage = { inputTokens: result.usage.inputTokens ?? null, outputTokens: result.usage.outputTokens ?? null };
+  try {
+    const checked = route.check(result.text, request);
+    attempts.push({ model, ok: true, ms: Date.now() - t0, stopReason: result.stopReason, ...usage });
+    return { checked, usage };
+  } catch (error) {
+    attempts.push({ model, ok: false, error: 'InvalidModelOutput', stopReason: result.stopReason, ms: Date.now() - t0, ...usage });
+    throw error;
+  }
+}
+
 export async function handler(event) {
   const started = Date.now();
   const route = ROUTES[event?.routeKey];
   if (!route) return respond(404, { error: 'Not found' });
-  if (!MODEL_ID) {
-    console.error(JSON.stringify({ route: route.name, error: 'MODEL_ID not configured' }));
-    return respond(503, { error: 'AI is not configured' });
-  }
   let request;
   try {
     request = route.validate(parseBody(event));
@@ -65,25 +87,31 @@ export async function handler(event) {
     if (error instanceof RequestError) return respond(error.status, { error: error.message });
     return respond(400, { error: 'Invalid request' });
   }
-  let result;
-  try {
-    result = await converse(route, route.message(request));
-  } catch (error) {
-    console.error(JSON.stringify({ route: route.name, error: error?.name || 'BedrockError',
-      status: error?.$metadata?.httpStatusCode, ms: Date.now() - started }));
-    const timedOut = error?.name === 'AbortError' || error?.name === 'TimeoutError';
-    if (timedOut) return respond(504, { error: 'AI took too long. Try again.' });
-    if (error?.name === 'ThrottlingException' || error?.name === 'ServiceUnavailableException')
-      return respond(503, { error: 'AI is busy right now. Try again in a few seconds.' });
-    return respond(502, { error: 'AI is unavailable right now. Try again later.' });
+  const userText = route.message(request);
+  const attempts = [];
+  const finish = (model, { checked, usage }) => {
+    console.log(JSON.stringify({ route: route.name, answeredBy: model, ms: Date.now() - started, attempts }));
+    return respond(200, { result: checked, model, model_name: modelName(model), generated_at: new Date().toISOString(), usage });
+  };
+
+  if (GATEWAY_URL && GATEWAY_MODEL) {
+    try {
+      return finish(GATEWAY_MODEL, await attempt(route, request, userText, GATEWAY_MODEL, () => callGateway({
+        url: GATEWAY_URL, model: GATEWAY_MODEL, system: route.system, userText,
+        maxTokens: route.maxTokens, timeoutMs: GATEWAY_BUDGET_MS,
+      }), started, attempts));
+    } catch { /* fall back below */ }
   }
-  const usage = { inputTokens: result.usage.inputTokens ?? null, outputTokens: result.usage.outputTokens ?? null };
-  try {
-    const checked = route.check(result.text, request);
-    console.log(JSON.stringify({ route: route.name, ok: true, ms: Date.now() - started, stopReason: result.stopReason, ...usage }));
-    return respond(200, { result: checked, model: MODEL_ID, generated_at: new Date().toISOString(), usage });
-  } catch {
-    console.error(JSON.stringify({ route: route.name, error: 'InvalidModelOutput', stopReason: result.stopReason, ms: Date.now() - started, ...usage }));
-    return respond(502, { error: 'AI returned an answer Hush could not check. Try again.' });
+  const remaining = TOTAL_BUDGET_MS - (Date.now() - started);
+  if (FALLBACK_MODEL_ID && remaining > 3000) {
+    try {
+      return finish(FALLBACK_MODEL_ID, await attempt(route, request, userText, FALLBACK_MODEL_ID,
+        () => bedrockFallback(route, userText, remaining), started, attempts));
+    } catch { /* both failed */ }
   }
+  console.error(JSON.stringify({ route: route.name, answeredBy: null, ms: Date.now() - started, attempts }));
+  const quota = attempts.some(item => item.status === 429 || item.error === 'ThrottlingException');
+  return respond(quota ? 503 : 502, { error: quota
+    ? 'The AI is busy or today\'s quota is used up. Try again later.'
+    : 'AI is unavailable right now. Try again later.' });
 }
