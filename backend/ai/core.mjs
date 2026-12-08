@@ -194,7 +194,7 @@ export function checkTriage(output, request) {
 }
 
 // Dates and durations the model adds that are not in the street data.
-const TIME_PATTERN = /\b(\d+\s*(?:-|–|to)?\s*\d*\s*(?:days?|weeks?|months?|years?|hari|minggu|bulan|tahun)|weeks?\s*\d+|months?\s*\d+|(?:19|20)\d{2}|Q[1-4])\b/gi;
+const TIME_PATTERN = /\b(\d+\s*(?:-|–|to)?\s*\d*\s*(?:days?|weeks?|months?|years?|hari|minggu|bulan|tahun)|weeks?\s*\d+|months?\s*\d+|(?:19|20)\d{2}|Q[1-4]|daily|weekly|fortnightly|monthly|quarterly|annually|yearly|bi-annually)\b/gi;
 export function unsupportedTimes(texts, data) {
   const source = JSON.stringify(data).toLowerCase();
   const found = new Set();
