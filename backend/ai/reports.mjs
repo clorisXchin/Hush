@@ -49,7 +49,9 @@ export function validateNewReport(body) {
 export async function listReports({ road } = {}) {
   const params = road
     ? { IndexName: 'by_road', KeyConditionExpression: 'road_name = :r', ExpressionAttributeValues: { ':r': road } }
-    : { IndexName: 'by_time', KeyConditionExpression: 'scope = :s', ExpressionAttributeValues: { ':s': 'report' } };
+    // "scope" is a DynamoDB reserved word, so it needs an attribute name placeholder.
+    : { IndexName: 'by_time', KeyConditionExpression: '#scope = :s', ExpressionAttributeNames: { '#scope': 'scope' },
+      ExpressionAttributeValues: { ':s': 'report' } };
   const items = [];
   let ExclusiveStartKey;
   do {
