@@ -10,12 +10,12 @@ import { callGateway } from './gateway.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage,
   validateProposalRequest, proposalUserMessage, checkProposal,
-  digestRecords, digestUserMessage, checkDigest,
+  digestRecords, digestUserMessage, checkDigest, REPORT_BODY_LIMIT,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
 } from './core.mjs';
 import {
   TABLE, publicReport, validateNewReport, listReports, streetReports, getReport, saveReport,
-  addSupport, streetSummary, saveTriage, getDigestCache, putDigestCache,
+  addSupport, streetSummary, saveTriage, getDigestCache, putDigestCache, newReportId,
 } from './reports.mjs';
 
 const GATEWAY_URL = process.env.GATEWAY_URL;
@@ -165,15 +165,16 @@ const ROUTES = {
     return respond(200, { reports: (await listReports({ road })).map(publicReport) });
   },
   'POST /api/reports': async event => {
-    const fields = validateNewReport(parseBody(event));
+    const fields = validateNewReport(parseBody(event, REPORT_BODY_LIMIT));
     let triage = { unavailable: true };
     if (fields.note.length >= 3) {
       const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [] });
       const answer = await runAi('triage', request, 15000);
       if (answer.checked) triage = savedTriage(answer);
     }
-    const item = await saveReport(fields, triage);
-    console.log(JSON.stringify({ task: 'create-report', ok: true, triage: triage.unavailable ? 'unavailable' : 'saved' }));
+    const item = await saveReport(newReportId(), fields, triage);
+    console.log(JSON.stringify({ task: 'create-report', ok: true, photo: Boolean(item.photo_key),
+      triage: triage.unavailable ? 'unavailable' : 'saved' }));
     return respond(201, { report: publicReport(item) });
   },
   // AI sort for a report saved without keywords and urgency (seeded, or saved when the AI was down).

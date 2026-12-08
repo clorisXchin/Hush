@@ -83,9 +83,10 @@ jobs:
             --exclude 'AGENTS.md' --exclude 'serve.mjs' --exclude 'v2-local.py' --exclude 'v2-local-config.json'
           # Switch the AI features on: same-origin /api/ai/* goes through CloudFront to API Gateway.
           printf "window.HUSH_CONFIG = Object.assign({ aiApiBase: '' }, window.HUSH_CONFIG);\n" > site/config.js
-          aws s3 sync site/ "s3://$BUCKET/" --delete --exclude '*.mjs'
+          # no-cache: browsers check for a newer copy on every visit, so a deploy shows without a hard refresh.
+          aws s3 sync site/ "s3://$BUCKET/" --delete --exclude '*.mjs' --cache-control 'no-cache'
           # Module scripts need a JavaScript content type or browsers refuse to run them.
-          aws s3 cp site/ "s3://$BUCKET/" --recursive --exclude '*' --include '*.mjs' --content-type 'text/javascript; charset=utf-8'
+          aws s3 cp site/ "s3://$BUCKET/" --recursive --exclude '*' --include '*.mjs' --content-type 'text/javascript; charset=utf-8' --cache-control 'no-cache'
 
       - name: Seed demo street concerns (only into an empty table)
         working-directory: hush

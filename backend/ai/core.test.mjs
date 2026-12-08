@@ -91,3 +91,34 @@ test('digest with no supported pattern is marked insufficient', () => {
   assert.equal(result.insufficient_information, true);
   assert.throws(() => checkDigest(JSON.stringify({ patterns: [] }), { reports: [] }), /overview/);
 });
+
+// ---- Report photos ----
+const segment = (marker, payload) => {
+  const body = Buffer.from(payload);
+  const head = Buffer.from([0xff, marker, 0, 0]);
+  head.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([head, body]);
+};
+const jpeg = (...segments) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments,
+  Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9])]);
+const dataUrl = bytes => `data:image/jpeg;base64,${bytes.toString('base64')}`;
+
+test('photo metadata (EXIF with GPS, other APP segments, comments) is removed and the image kept', async () => {
+  const { decodePhoto } = await import('./core.mjs');
+  const jfif = segment(0xe0, 'JFIF\0\x01\x01');
+  const quant = segment(0xdb, 'quant-table');
+  const clean = decodePhoto(dataUrl(jpeg(jfif, segment(0xe1, 'Exif\0\0GPS 3.1300N 101.6853E'), segment(0xed, 'Photoshop'),
+    segment(0xfe, 'taken by Aina'), quant)));
+  assert.deepEqual(clean, jpeg(jfif, quant));
+  assert.doesNotMatch(clean.toString('latin1'), /Exif|GPS|Aina|Photoshop/);
+});
+
+test('photos that are not a readable JPEG, or too large, are refused', async () => {
+  const { decodePhoto, PHOTO_DATA_LIMIT } = await import('./core.mjs');
+  assert.throws(() => decodePhoto('data:image/png;base64,iVBORw0KGgo='), /JPEG/);
+  assert.throws(() => decodePhoto('https://example.com/a.jpg'), /JPEG/);
+  assert.throws(() => decodePhoto(dataUrl(Buffer.from('not an image at all'))), /could not be read/);
+  assert.throws(() => decodePhoto(dataUrl(jpeg(segment(0xe0, 'JFIF')).subarray(0, 9))), /could not be read/);
+  assert.throws(() => decodePhoto('data:image/jpeg;base64,<script>'), /could not be read/);
+  assert.throws(() => decodePhoto(`data:image/jpeg;base64,${'A'.repeat(PHOTO_DATA_LIMIT)}`), /too large/);
+});

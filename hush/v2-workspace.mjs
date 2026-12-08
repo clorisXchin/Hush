@@ -11,6 +11,13 @@ const statuses = ['Received', 'Seen', 'Planned', 'Built'];
 // Deployed site: reports are shared through AWS, and staff status/reply changes wait for sign-in.
 const sharedReports = typeof globalThis.window?.HUSH_CONFIG?.aiApiBase === 'string';
 const kinds = { hot: 'Too hot / no shade', cross: 'Unsafe crossing', dark: 'Poor street lighting', broken: 'Damaged footpath', broken_path: 'Damaged footpath', other: 'Other street concern' };
+// A photo is either a data URL kept in this browser or a shared /report-photos/<id>.jpg path.
+export function photoSource(photo, base = globalThis.window?.HUSH_CONFIG?.aiApiBase) {
+  if (typeof photo !== 'string') return null;
+  if (/^data:image\/(jpeg|png|webp);base64,/.test(photo)) return photo;
+  if (/^\/report-photos\/[A-Za-z0-9-]+\.jpg$/.test(photo)) return `${(base || '').replace(/\/$/, '')}${photo}`;
+  return null;
+}
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
 const supportCountLabel = count => `Support: ${count}`;
 const collection = features => ({ type: 'FeatureCollection', features });
@@ -245,11 +252,11 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     content.append(node('p', 'workspace-muted', report.legacy
       ? `${report.road_name} · ${reporter ? `Reported by ${reporter}` : 'Reporter not recorded'}`
       : `${report.road_name || 'Brickfields'} · ${reporter ? `Reported by ${reporter}` : 'Reporter not recorded'} · ${new Date(report.created_at).toLocaleString('en-MY')}`));
-    if (report.photo && /^data:image\/(jpeg|png|webp);base64,/.test(report.photo)) {
+    if (photoSource(report.photo)) {
       content.append(node('p', 'workspace-muted', 'Resident photo'));
       const photo = node('img', 'workspace-photo');
       photo.alt = 'Photo attached to resident report';
-      photo.src = report.photo;
+      photo.src = photoSource(report.photo);
       content.append(photo);
     } else {
       content.append(node('p', 'workspace-muted', 'No photo attached'));
@@ -335,8 +342,8 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     }
     const list = node('div', 'workspace-list');
     for (const item of visible) {
-      const hasResidentPhoto = typeof item.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(item.photo);
-      const imageSource = hasResidentPhoto ? item.photo : null;
+      const imageSource = photoSource(item.photo);
+      const hasResidentPhoto = Boolean(imageSource);
       const card = button('', () => { selectedReport = item.id; render(); if (!item.legacy) focus(item.coordinates); },
         imageSource ? 'workspace-list-button workspace-report-with-image' : 'workspace-list-button');
       if (imageSource) {

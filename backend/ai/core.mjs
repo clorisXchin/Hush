@@ -83,10 +83,10 @@ function list(value, where, max) {
   return value;
 }
 
-export function parseBody(event) {
+export function parseBody(event, maxBytes = MAX_BODY_BYTES) {
   let raw = event?.body ?? '';
   if (event?.isBase64Encoded) raw = Buffer.from(raw, 'base64').toString('utf8');
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) throw new RequestError('Request is too large', 413);
+  if (Buffer.byteLength(raw, 'utf8') > maxBytes) throw new RequestError('Request is too large', 413);
   try { return JSON.parse(raw); } catch { throw new RequestError('Request must be JSON'); }
 }
 
@@ -343,4 +343,39 @@ export function checkDigest(output, { reports }) {
     insufficient_information: value.insufficient_information === true || patterns.length === 0,
     removed_ids: removedIds,
   };
+}
+
+// ---- Report photos ----
+// The resident app re-encodes photos as JPEG of at most 1000 px and under 380,000 characters.
+export const PHOTO_DATA_LIMIT = 400_000;
+export const REPORT_BODY_LIMIT = 440_000;
+
+// Returns the JPEG bytes with metadata removed (APP1-APP15 and comment segments, which hold EXIF
+// data such as GPS position, camera and time). Throws RequestError for anything that is not a JPEG.
+export function decodePhoto(dataUrl) {
+  const prefix = 'data:image/jpeg;base64,';
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(prefix)) throw new RequestError('Photo must be a JPEG image');
+  if (dataUrl.length > PHOTO_DATA_LIMIT) throw new RequestError('Photo is too large. Choose a smaller image.', 413);
+  const base64 = dataUrl.slice(prefix.length);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new RequestError('Photo could not be read');
+  const bytes = Buffer.from(base64, 'base64');
+  const bad = () => new RequestError('Photo could not be read');
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw bad();
+  const kept = [bytes.subarray(0, 2)];
+  let offset = 2;
+  while (offset < bytes.length) {
+    if (bytes[offset] !== 0xff) throw bad();
+    const marker = bytes[offset + 1];
+    if (marker === 0xff) { offset++; continue; } // fill byte
+    if (marker === 0xda) { kept.push(bytes.subarray(offset)); break; } // start of scan: image data follows
+    if (offset + 4 > bytes.length) throw bad();
+    const end = offset + 2 + bytes.readUInt16BE(offset + 2);
+    if (end > bytes.length) throw bad();
+    if (!((marker >= 0xe1 && marker <= 0xef) || marker === 0xfe)) kept.push(bytes.subarray(offset, end));
+    offset = end;
+  }
+  if (offset >= bytes.length) throw bad();
+  const clean = Buffer.concat(kept);
+  if (clean[clean.length - 2] !== 0xff || clean[clean.length - 1] !== 0xd9) throw bad();
+  return clean;
 }
