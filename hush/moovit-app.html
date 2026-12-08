@@ -737,8 +737,10 @@ app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.
   if(t.dataset.photo!==undefined){const f=t.files&&t.files[0],draft=st.draft;if(!f)return;if(f.size>8e6){toast("Photo too large (max 8 MB)");render();return;}
    compactPhoto(f).then(data=>{if(st.draft===draft){draft.photo=data;if(draft.triage?.state!=="loading")draft.triage=null;render();}}).catch(error=>{st.error=error.message;render();});}});
  render();loadReports();loadWalkRoutes().catch(()=>{});
- window.addEventListener("storage",event=>{if(["hush-team-local-v2",legacyKey,supportKey].includes(event.key))loadReports();});
- window.addEventListener("focus",()=>{if(!st.saving)loadReports();});
+ window.addEventListener("storage",event=>{if(st.screen!=="pin"&&["hush-team-local-v2",legacyKey,supportKey].includes(event.key))loadReports();});
+ // Closing the camera or file picker returns focus to the window before the input's change event fires.
+ // Re-rendering then would replace that input and lose the chosen photo, so don't reload mid-report.
+ window.addEventListener("focus",()=>{if(!st.saving&&st.screen!=="pin")loadReports();});
 })();
 </script>
 <script>
