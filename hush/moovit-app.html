@@ -365,7 +365,8 @@ function updatePinDetails(){
   if(send)send.disabled=st.saving||!d.coordinates||!d.roadName||(d.kind==="other"&&!d.note?.trim());
   const street=app.querySelector("[data-road]");if(street&&street.value!==d.roadName)street.value=d.roadName||"";
   const matches=app.querySelector("[data-matches]");if(matches)matches.innerHTML=matchesMarkup();
-  const triage=app.querySelector("[data-triage]");if(triage&&d.triage?.state!=="loading")triage.disabled=!((d.note||"").trim().length>=3&&d.roadName);
+  // The AI check needs a street and either a note or a photo.
+  const triage=app.querySelector("[data-triage]");if(triage&&d.triage?.state!=="loading")triage.disabled=!(((d.note||"").trim().length>=3||triagePhoto(d)!==null)&&d.roadName);
 }
 function locateForReport(){
  const d=st.draft;if(!d)return;
