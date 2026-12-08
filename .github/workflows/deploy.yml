@@ -16,8 +16,9 @@ concurrency:
 env:
   AWS_REGION: ap-southeast-5
   STACK_NAME: hush
-  MODEL_ID: global.amazon.ergo-1.0
-  FOUNDATION_MODEL_ID: amazon.ergo-1.0
+  GATEWAY_MODEL: haiku-5.5
+  FALLBACK_MODEL_ID: global.anthropic.claude-haiku-4-5-20251001-v1:0
+  FALLBACK_FOUNDATION_MODEL_ID: anthropic.claude-haiku-4-5-20251001-v1:0
 
 jobs:
   deploy:
@@ -36,6 +37,7 @@ jobs:
           node scripts/check-resident-app.mjs
           node --check ../backend/ai/core.mjs
           node --check ../backend/ai/index.mjs
+          node --check ../backend/ai/gateway.mjs
 
       # The role ARN is not a secret. A repository variable AWS_DEPLOY_ROLE_ARN overrides the default,
       # for example after the sandbox is replaced by a new account.
@@ -58,7 +60,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides "ModelId=$MODEL_ID" "FoundationModelId=$FOUNDATION_MODEL_ID"
+            --parameter-overrides "GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID"
 
       - name: Read stack outputs
         id: stack

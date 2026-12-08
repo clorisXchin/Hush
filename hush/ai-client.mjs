@@ -5,7 +5,8 @@ export function aiAvailable() {
   return typeof config().aiApiBase === 'string';
 }
 
-export async function callAi(path, body, { timeoutMs = 20000 } = {}) {
+// The server tries Claude Haiku 5.5, then Claude Haiku 4.5, within about 24 seconds.
+export async function callAi(path, body, { timeoutMs = 28000 } = {}) {
   if (!aiAvailable()) throw new Error('AI is unavailable locally.');
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);

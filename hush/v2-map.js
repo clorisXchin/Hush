@@ -624,7 +624,7 @@ function renderProposalDraft(container, data, budget) {
   card.setAttribute('aria-label', 'AI draft for council review');
   const head = aiElement('header', 'street-ai-draft-head');
   head.append(aiElement('strong', '', draft.label),
-    aiElement('small', '', `AI-generated ${formatGeneratedAt(data.generated_at)} · Amazon Bedrock`));
+    aiElement('small', '', `AI-generated ${formatGeneratedAt(data.generated_at)} · ${data.model_name || 'Claude'} on Amazon Bedrock`));
   card.append(head);
   for (const warning of draft.warnings || []) {
     const note = aiElement('p', 'street-ai-warning', warning);
@@ -683,7 +683,7 @@ function createProposalSection(road) {
     result.replaceChildren(aiElement('p', 'street-ai-status', 'Amazon Bedrock is drafting a proposal from this street’s data…'));
     try {
       const request = proposalRequest(road);
-      const data = await callAi('proposal', request, { timeoutMs: 30000 });
+      const data = await callAi('proposal', request);
       if (selectedRoad !== road) return;
       renderProposalDraft(result, data, request.budget_rm);
       button.textContent = 'Draft again';
