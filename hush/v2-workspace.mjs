@@ -7,6 +7,8 @@ const legacyReportKey = 'hush-brickfields-report-updates-v1';
 const residentSupportKey = 'hush-brickfields-resident-support-v1';
 const seededPlanKey = 'hush-brickfields-plan-seeded-v1';
 const statuses = ['Received', 'Seen', 'Planned', 'Built'];
+// Deployed site: reports are shared through AWS, and staff status/reply changes wait for sign-in.
+const sharedReports = typeof globalThis.window?.HUSH_CONFIG?.aiApiBase === 'string';
 const kinds = { hot: 'Too hot / no shade', cross: 'Unsafe crossing', dark: 'Poor street lighting', broken: 'Damaged footpath', broken_path: 'Damaged footpath', other: 'Other street concern' };
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
 const supportCountLabel = count => `Support: ${count}`;
@@ -186,8 +188,10 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       const response = await fetch('/api/reports');
       const body = await response.json();
       if (!response.ok || !Array.isArray(body.reports)) throw Error(body.error || 'Reports could not load');
-      reports = [...body.reports, ...loadLegacyReports()];
-      onReportsChange?.(body.reports);
+      // The shared table also stores the seeded street concerns; the local copies already cover them.
+      const shared = body.reports.filter(item => !String(item.id).startsWith('archive-'));
+      reports = [...shared, ...loadLegacyReports()];
+      onReportsChange?.(shared);
       reportsState = 'ready';
       reportsError = '';
       renderReportsMap();
@@ -243,6 +247,13 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       content.append(node('p', 'workspace-muted', 'No photo attached'));
     }
     content.append(node('p', 'workspace-report-note', report.note || 'No details added.'));
+    if (report.triage?.english_summary) {
+      content.append(node('p', 'workspace-muted', `AI summary (${report.triage.model_name || 'Claude'}): ${report.triage.english_summary}`));
+      const duplicate = report.triage.possible_duplicate_of && reports.find(item => item.id === report.triage.possible_duplicate_of);
+      if (duplicate) content.append(node('p', 'workspace-muted', `AI flag: may repeat an earlier report on ${duplicate.road_name || 'this street'}: “${String(duplicate.note || '').slice(0, 120)}”`));
+    } else if (report.triage?.unavailable && !report.legacy) {
+      content.append(node('p', 'workspace-muted', 'AI summary unavailable for this report.'));
+    }
     if (report.legacy) content.append(node('p', 'workspace-muted',
       `Support in this browser: ${report.me_too_count || 0}`));
     content.append(node('p', 'workspace-muted', report.legacy
@@ -252,6 +263,11 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       : `${report.me_too_count || 0} neighbours added support · ${report.source || 'Web form'}`));
     if (report.coordinates) content.append(button(report.legacy ? 'View street on map' : 'View on map',
       () => focus(report.coordinates), 'workspace-secondary'));
+    if (sharedReports) {
+      content.append(node('p', 'workspace-report-staff', `Status: ${report.status}`),
+        node('p', 'workspace-muted', 'Staff sign-in coming soon. Status and replies can be changed after council staff sign in.'));
+      return;
+    }
     const statusLabel = node('label', 'workspace-label', 'Status');
     const select = node('select', 'workspace-field');
     for (const value of statuses) {
@@ -294,7 +310,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     content.append(tabs);
     const visible = reports.filter(item => filter === 'All' || item.status === filter);
     if (!visible.length) {
-      content.append(node('p', 'workspace-muted', reports.length ? 'No reports with this status.' : 'No resident reports in this browser yet.'));
+      content.append(node('p', 'workspace-muted', reports.length ? 'No reports with this status.' : sharedReports ? 'No resident reports yet.' : 'No resident reports in this browser yet.'));
       return;
     }
     const list = node('div', 'workspace-list');

@@ -71,15 +71,50 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: road_name, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+        - { AttributeName: scope, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: by_road
+          KeySchema:
+            - { AttributeName: road_name, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        # Lists all reports newest first with Query instead of Scan (every item has scope "report").
+        - IndexName: by_time
+          KeySchema:
+            - { AttributeName: scope, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+      SSESpecification:
+        SSEEnabled: true
+
   AiApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
+      RouteSettings:
+        'POST /api/reports':
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+        'POST /api/reports/{id}/me-too':
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
       CorsConfiguration:
         AllowOrigins: !Ref LocalDevOrigins
-        AllowMethods: [POST]
+        AllowMethods: [GET, POST, PATCH]
         AllowHeaders: [content-type]
         MaxAge: 600
 
@@ -97,9 +132,16 @@ Resources:
           GATEWAY_URL: !Ref GatewayUrl
           GATEWAY_MODEL: !Ref GatewayModel
           FALLBACK_MODEL_ID: !Ref FallbackModelId
+          REPORTS_TABLE: !Ref ReportsTable
       Policies:
         - Version: '2012-10-17'
           Statement:
+            - Sid: ReportsTableOnly
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+              Resource:
+                - !GetAtt ReportsTable.Arn
+                - !Sub '${ReportsTable.Arn}/index/*'
             - Sid: InvokeCendekiAwanGateway
               Effect: Allow
               Action: execute-api:Invoke
@@ -127,6 +169,21 @@ Resources:
             ApiId: !Ref AiApi
             Path: /api/ai/proposal
             Method: POST
+        ListReports:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: /api/reports, Method: GET }
+        CreateReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: /api/reports, Method: POST }
+        GetReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/reports/{id}', Method: GET }
+        SupportReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/reports/{id}/me-too', Method: POST }
+        UpdateReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/reports/{id}', Method: PATCH }
 
   AiFunctionLogs:
     Type: AWS::Logs::LogGroup
@@ -170,8 +227,17 @@ Resources:
             CachedMethods: [GET, HEAD]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+          - PathPattern: /api/reports*
+            TargetOriginId: ai-api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
 
 Outputs:
+  ReportsTableName:
+    Value: !Ref ReportsTable
   SiteUrl:
     Value: !Sub 'https://${Distribution.DomainName}'
   SiteBucketName:
