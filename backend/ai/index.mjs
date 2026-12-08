@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { callGateway } from './gateway.mjs';
 import {
-  RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage,
+  RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
   validateProposalRequest, proposalUserMessage, checkProposal,
   digestRecords, digestUserMessage, checkDigest, REPORT_BODY_LIMIT,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
@@ -28,7 +28,9 @@ const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' 
 
 const AI = {
   // Keywords and urgency added about 100 tokens to a Malay reply, so 450.
-  triage: { maxTokens: 450, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage },
+  // Haiku 5.5 counts hidden reasoning in this cap. With a photo and no note (or a note that
+  // disagrees with the photo) it used all of 550 before answering, so 1,500.
+  triage: { maxTokens: 1500, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage, images: triageImages },
   digest: { maxTokens: 1500, gatewayMs: 14000, system: DIGEST_SYSTEM_PROMPT, message: digestUserMessage, check: checkDigest },
   // Haiku 5.5 on the gateway hit an 800-token cap mid-answer, so 2,000; it takes ~9 s.
   proposal: { maxTokens: 2000, gatewayMs: 14000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
@@ -40,14 +42,14 @@ const respond = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-async function bedrockFallback(task, userText, timeoutMs) {
+async function bedrockFallback(task, userText, timeoutMs, images = []) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     const response = await client.send(new ConverseCommand({
       modelId: FALLBACK_MODEL_ID,
       system: [{ text: task.system }],
-      messages: [{ role: 'user', content: [{ text: userText }] }],
+      messages: [{ role: 'user', content: [...images.map(bytes => ({ image: { format: 'jpeg', source: { bytes } } })), { text: userText }] }],
       inferenceConfig: { maxTokens: task.maxTokens, temperature: 0.2 },
     }), { abortSignal: abort.signal });
     const text = (response.output?.message?.content ?? []).map(block => block.text ?? '').join('');
@@ -82,6 +84,7 @@ async function runAi(name, request, budgetMs) {
   const task = AI[name];
   const started = Date.now();
   const userText = task.message(request);
+  const images = task.images ? task.images(request) : [];
   const attempts = [];
   const done = answer => {
     console.log(JSON.stringify({ task: name, answeredBy: answer?.model ?? null, ms: Date.now() - started, attempts }));
@@ -91,14 +94,14 @@ async function runAi(name, request, budgetMs) {
     try {
       return done(await attempt(task, request, GATEWAY_MODEL, () => callGateway({
         url: GATEWAY_URL, model: GATEWAY_MODEL, system: task.system, userText,
-        maxTokens: task.maxTokens, timeoutMs: Math.min(task.gatewayMs, budgetMs - 3000),
+        maxTokens: task.maxTokens, timeoutMs: Math.min(task.gatewayMs, budgetMs - 3000), images,
       }), attempts));
     } catch { /* fall back below */ }
   }
   const remaining = budgetMs - (Date.now() - started);
   if (FALLBACK_MODEL_ID && remaining > 3000) {
     try {
-      return done(await attempt(task, request, FALLBACK_MODEL_ID, () => bedrockFallback(task, userText, remaining), attempts));
+      return done(await attempt(task, request, FALLBACK_MODEL_ID, () => bedrockFallback(task, userText, remaining, images), attempts));
     } catch { /* both failed */ }
   }
   return done(null);
@@ -126,7 +129,7 @@ const savedTriage = answer => ({ ...answer.checked, model: answer.model, model_n
 
 const ROUTES = {
   'POST /api/ai/triage': async event => {
-    const request = await withStreetReports(validateTriageRequest(parseBody(event)));
+    const request = await withStreetReports(validateTriageRequest(parseBody(event, REPORT_BODY_LIMIT)));
     const answer = await runAi('triage', request, 24000);
     return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
   },
@@ -167,8 +170,9 @@ const ROUTES = {
   'POST /api/reports': async event => {
     const fields = validateNewReport(parseBody(event, REPORT_BODY_LIMIT));
     let triage = { unavailable: true };
-    if (fields.note.length >= 3) {
-      const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [] });
+    if (fields.note.length >= 3 || fields.photo) {
+      // fields.photo is the JPEG with its metadata already removed by validateNewReport.
+      const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [], photo: fields.photo || null });
       const answer = await runAi('triage', request, 15000);
       if (answer.checked) triage = savedTriage(answer);
     }

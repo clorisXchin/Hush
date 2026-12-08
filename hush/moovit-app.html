@@ -290,7 +290,7 @@ function seed(){return{screen:"home",route:"cool",hist:[],toast:null,draft:null,
   }catch(error){st.error=error.message||"Could not add support";}finally{st.saving=false;render();}}
  async function sendReport(){if(st.saving)return;const d=st.draft;
   if(!d?.coordinates||!d.roadName||(d.kind==="other"&&!d.note?.trim()))return;
-  const triage=d.triage?.state==="done"&&d.triage.note===(d.note||"")?d.triage.result:null;
+  const triage=d.triage?.state==="done"&&d.triage.note===(d.note||"")&&d.triage.photo===triagePhoto(d)?d.triage.result:null;
   st.saving=true;render();try{const response=await fetch("/api/reports",{method:"POST",headers:{"Content-Type":"application/json"},
    body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.roadName,note:d.note||"",photo:d.photo||null,source:"Moovit app"})});
    const body=await response.json();if(!response.ok)throw Error(body.error||"Could not add report");
@@ -328,25 +328,30 @@ const unread=()=>st.notifs.filter(n=>n.un).length;
  function triageExisting(d){return st.reports.filter(r=>r.road_name===d.roadName&&String(r.note||"").trim()).slice(0,20).map(r=>({id:String(r.id),note:String(r.note).slice(0,800)}));}
  function triageMarkup(){const d=st.draft;if(!d)return"";
   if(!aiAvailable())return `<p class="browser-note">AI check unavailable locally. Your report still saves with the problem you chose.</p>`;
-  const t=d.triage,hasNote=(d.note||"").trim().length>=3,ready=hasNote&&d.roadName&&t?.state!=="loading";let body="";
-  if(t?.state==="loading")body=`<p class="ai-status" role="status">Reading your note…</p>`;
+  const t=d.triage,hasNote=(d.note||"").trim().length>=3,hasPhoto=triagePhoto(d)!==null,ready=(hasNote||hasPhoto)&&d.roadName&&t?.state!=="loading";let body="";
+  if(t?.state==="loading")body=`<p class="ai-status" role="status">${hasPhoto?"Looking at your photo and note…":"Reading your note…"}</p>`;
   else if(t?.state==="error")body=`<p class="ai-error" role="alert">${esc(t.error)} You can still add the report with the problem you chose.</p>`;
   else if(t?.state==="done"){const r=t.result,dup=r.possible_duplicate_of&&st.reports.find(x=>String(x.id)===r.possible_duplicate_of);
    const differs=KIND[r.category]&&r.category!==d.kind;
    body=`<div class="ai-card"><small>AI check · ${esc(t.model||"Claude")} · ${esc(formatGeneratedAt(t.at))}</small>
     <p><b>The council will see:</b> ${esc(r.english_summary)}</p>
-    ${differs?`<div class="ai-dup"><b>Your note sounds like “${esc(KIND[r.category].l)}”</b><p>You chose “${esc(KIND[d.kind]?.l||"Other")}”.</p><button class="btn ghost" type="button" data-triage-accept="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></div>`:`<p>Matches the problem you chose: ${esc(KIND[d.kind]?.l||"Other")}.</p>`}
+    ${r.photo_summary?`<p><b>In your photo:</b> ${esc(r.photo_summary)}</p>`:""}
+    ${!hasNote?"":r.photo_matches==="no"?`<p class="ai-error">The photo doesn't seem to show this problem. Check you chose the right photo.</p>`:r.photo_matches==="unclear"?`<p class="browser-note">The photo is hard to make out. A clearer, daytime photo helps the council.</p>`:""}
+    ${differs?`<div class="ai-dup"><b>Your report sounds like “${esc(KIND[r.category].l)}”</b><p>You chose “${esc(KIND[d.kind]?.l||"Other")}”.</p><button class="btn ghost" type="button" data-triage-accept="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></div>`:`<p>Matches the problem you chose: ${esc(KIND[d.kind]?.l||"Other")}.</p>`}
     ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}
     <p class="browser-note">After you add the report, you get a reply in the language you wrote in.</p></div>`;}
-  else if(!hasNote)body=`<p class="browser-note">Describe the problem in your own words, in Malay or English. Hush's AI turns it into a summary for the council and checks whether someone already reported it.</p>`;
-  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my note with AI"}</button><p class="browser-note">Your note is sent to Amazon Bedrock for this check. Photos, names and exact locations are not sent.</p></div>`;}
+  else if(!hasNote&&!hasPhoto)body=`<p class="browser-note">Add a photo or describe the problem in your own words, in Malay or English. Hush's AI looks at both, writes a summary for the council and checks whether someone already reported it.</p>`;
+  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my report with AI"}</button><p class="browser-note">Your note${hasPhoto?" and photo are":" is"} sent to Amazon Bedrock for this check. Location data is removed from photos; names and exact locations are not sent.</p></div>`;}
+ // Only JPEG photos taken or chosen in this form are sent to the AI (compactPhoto re-encodes to JPEG).
+ function triagePhoto(d){return typeof d?.photo==="string"&&d.photo.startsWith("data:image/jpeg;base64,")?d.photo:null;}
  function updateTriage(){const box=app.querySelector("[data-triage-box]");if(box)box.innerHTML=triageMarkup();}
  async function runTriage(){const d=st.draft;if(!d||d.triage?.state==="loading")return;const note=d.note||"";
   d.triage={state:"loading"};updateTriage();
   // The server reads the street's existing reports from the shared table for the duplicate check.
-  try{const data=await callAi("triage",{note,street:d.roadName,...(SHARED?{}:{existing:triageExisting(d)})});
+  const photo=triagePhoto(d);
+  try{const data=await callAi("triage",{note,street:d.roadName,...(photo?{photo}:{}),...(SHARED?{}:{existing:triageExisting(d)})});
    // The resident's own choice stays unless they accept the AI's suggestion.
-   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note};
+   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note,photo};
   }catch(error){if(st.draft!==d)return;d.triage={state:"error",error:error.message};}
   if(st.screen==="pin"){updateTriage();updatePinDetails();}}
 // Point on the mapped Jalan Tun Sambanthan centre line in Little India.
@@ -718,7 +723,7 @@ app.addEventListener("click",e=>{
  if(d.route){st.route=d.route;render();return;}
  if(d.kind){st.draft.kind=d.kind;go("pin");render();return;}
  if(d.useLocation!==undefined){if(st.draft.currentLocation&&reportMap){st.draft.userMoved=false;reportMap.setView([st.draft.currentLocation[1],st.draft.currentLocation[0]],16);}else locateForReport();return;}
- if(d.removePhoto!==undefined){st.draft.photo=null;render();return;}
+ if(d.removePhoto!==undefined){st.draft.photo=null;if(st.draft.triage?.state!=="loading")st.draft.triage=null;render();return;}
   if(d.send!==undefined){sendReport();return;}
  if(d.track){st.rid=d.track;go("track");render();return;}
  if(d.notif){const n=st.notifs[+d.notif];n.un=false;if(n.rid){st.rid=n.rid;go("track");}else go(n.go);render();return;}
@@ -730,7 +735,7 @@ app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.
  app.addEventListener("change",e=>{const t=e.target;if(t.dataset.road!==undefined){st.draft.roadName=t.value;st.draft.manualRoad=true;updatePinDetails();updateTriage();return;}
   if(t.dataset.triageKind!==undefined&&KIND[t.value]){st.draft.kind=t.value;updatePinDetails();return;}
   if(t.dataset.photo!==undefined){const f=t.files&&t.files[0],draft=st.draft;if(!f)return;if(f.size>8e6){toast("Photo too large (max 8 MB)");render();return;}
-   compactPhoto(f).then(data=>{if(st.draft===draft){draft.photo=data;render();}}).catch(error=>{st.error=error.message;render();});}});
+   compactPhoto(f).then(data=>{if(st.draft===draft){draft.photo=data;if(draft.triage?.state!=="loading")draft.triage=null;render();}}).catch(error=>{st.error=error.message;render();});}});
  render();loadReports();loadWalkRoutes().catch(()=>{});
  window.addEventListener("storage",event=>{if(["hush-team-local-v2",legacyKey,supportKey].includes(event.key))loadReports();});
  window.addEventListener("focus",()=>{if(!st.saving)loadReports();});

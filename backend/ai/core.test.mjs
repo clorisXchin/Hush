@@ -122,3 +122,31 @@ test('photos that are not a readable JPEG, or too large, are refused', async () 
   assert.throws(() => decodePhoto('data:image/jpeg;base64,<script>'), /could not be read/);
   assert.throws(() => decodePhoto(`data:image/jpeg;base64,${'A'.repeat(PHOTO_DATA_LIMIT)}`), /too large/);
 });
+
+// ---- Photos in the AI check ----
+test('a triage request may carry a photo; it is cleaned of metadata and the note becomes optional', async () => {
+  const { validateTriageRequest, triageUserMessage, triageImages } = await import('./core.mjs');
+  const photo = dataUrl(jpeg(segment(0xe0, 'JFIF\0\x01\x01'), segment(0xe1, 'Exif\0\0GPS 3.13N')));
+  const request = validateTriageRequest({ note: '', street: 'Jalan Berhala', photo });
+  assert.equal(request.note, '');
+  assert.equal(triageImages(request).length, 1);
+  assert.doesNotMatch(triageImages(request)[0].toString('latin1'), /Exif|GPS/);
+  assert.match(triageUserMessage(request), /\(no note\)[\s\S]*A photo from the resident is attached/);
+  assert.throws(() => validateTriageRequest({ note: '', street: 'Jalan Berhala' }), /too short/);
+  assert.throws(() => validateTriageRequest({ note: 'hole', street: 'Jalan Berhala', photo: 'data:image/png;base64,AAAA' }), /JPEG/);
+  const textOnly = validateTriageRequest({ note: 'got hole', street: 'Jalan Berhala' });
+  assert.equal(textOnly.photo, null);
+  assert.deepEqual(triageImages(textOnly), []);
+});
+
+test('photo findings are kept only when a photo was sent', () => {
+  const withPhoto = { ...triageRequest, photo: Buffer.from([0xff, 0xd8]) };
+  const output = triageOutput({ photo_summary: 'A deep hole in the footpath slabs.', photo_matches: 'yes' });
+  assert.equal(checkTriage(output, withPhoto).photo_summary, 'A deep hole in the footpath slabs.');
+  assert.equal(checkTriage(output, withPhoto).photo_matches, 'yes');
+  assert.equal(checkTriage(triageOutput({ photo_matches: 'maybe' }), withPhoto).photo_matches, null);
+  const noPhoto = checkTriage(output, triageRequest);
+  assert.equal(noPhoto.photo_summary, null);
+  assert.equal(noPhoto.photo_matches, null);
+  assert.match(TRIAGE_SYSTEM_PROMPT, /Never identify people, faces or number plates/);
+});
