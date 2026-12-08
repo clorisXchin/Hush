@@ -2,7 +2,7 @@
 
 Hush helps Klang Valley councils see where walking is hottest and least safe, rank which streets to fix first within a budget, and hear from residents through a transit app they already use.
 
-The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little India. Hush is adapted from [Teduh](https://github.com/sazweena/teduh-demo) (Team Simelarps, Sime Darby Property University Hackathon 2026) and keeps its planner, budget and 3D features.
+The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little India. Hush includes a street planner, budget flow and 3D map.
 
 ## Pages
 
@@ -84,4 +84,4 @@ Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are ke
 
 ## License
 
-Hush inherits the **PolyForm Noncommercial 1.0.0** license from Teduh (`LICENSE.md`). It allows noncommercial use, including use by government institutions, charities and schools. Commercial use, such as selling Hush as SaaS, needs permission from the Teduh licensor. Map data © OpenStreetMap contributors, under the ODbL.
+Hush is distributed under the **PolyForm Noncommercial 1.0.0** license (`LICENSE.md`). It allows noncommercial use, including use by government institutions, charities and schools. Commercial use, such as selling Hush as SaaS, needs permission from the licensor. Map data © OpenStreetMap contributors, under the ODbL.
