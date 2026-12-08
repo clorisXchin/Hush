@@ -18,7 +18,9 @@ export function publicReport(item) {
   const triage = item.triage?.unavailable ? { unavailable: true }
     : item.triage ? { category: item.triage.category, language: item.triage.language,
       english_summary: item.triage.english_summary, possible_duplicate_of: item.triage.possible_duplicate_of ?? null,
-      reply: item.triage.reply, model_name: item.triage.model_name } : null;
+      reply: item.triage.reply, model_name: item.triage.model_name,
+      keywords: Array.isArray(item.triage.keywords) ? item.triage.keywords : [],
+      urgency: item.triage.urgency ?? null, urgency_reason: item.triage.urgency_reason ?? null } : null;
   return {
     id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
     coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(Number) : null,
@@ -69,9 +71,32 @@ export async function streetReports(road, limit = 50) {
   return page.Items || [];
 }
 
+// Only resident reports; the table also holds the cached report digest (scope "cache").
 export async function getReport(id) {
   const result = await db.send(new GetCommand({ TableName: TABLE, Key: { id } }));
-  return result.Item || null;
+  return result.Item?.scope === 'report' ? result.Item : null;
+}
+
+// Saves the AI sort for one report. Status, reply and updated_at are left as they are.
+export async function saveTriage(id, triage) {
+  const result = await db.send(new UpdateCommand({ TableName: TABLE, Key: { id },
+    UpdateExpression: 'SET triage = :t',
+    ConditionExpression: 'attribute_exists(id) AND #scope = :report',
+    ExpressionAttributeNames: { '#scope': 'scope' },
+    ExpressionAttributeValues: { ':t': triage, ':report': 'report' },
+    ReturnValues: 'ALL_NEW' }));
+  return result.Attributes;
+}
+
+// The latest report digest, kept until the reports it summarises change.
+const DIGEST_CACHE_ID = 'cache#report-digest';
+export async function getDigestCache() {
+  const result = await db.send(new GetCommand({ TableName: TABLE, Key: { id: DIGEST_CACHE_ID } }));
+  return result.Item?.scope === 'cache' ? result.Item : null;
+}
+export async function putDigestCache(fingerprint, response) {
+  await db.send(new PutCommand({ TableName: TABLE,
+    Item: { id: DIGEST_CACHE_ID, scope: 'cache', fingerprint, response: JSON.stringify(response) } }));
 }
 
 export async function saveReport(fields, triage) {
@@ -88,8 +113,10 @@ export async function addSupport(id, browserId) {
   try {
     const result = await db.send(new UpdateCommand({ TableName: TABLE, Key: { id },
       UpdateExpression: 'ADD support_count :one, supporters :b SET updated_at = :now',
-      ConditionExpression: 'attribute_exists(id) AND NOT contains(supporters, :bid)',
-      ExpressionAttributeValues: { ':one': 1, ':b': new Set([browserId]), ':bid': browserId, ':now': new Date().toISOString() },
+      ConditionExpression: 'attribute_exists(id) AND #scope = :report AND NOT contains(supporters, :bid)',
+      ExpressionAttributeNames: { '#scope': 'scope' },
+      ExpressionAttributeValues: { ':one': 1, ':b': new Set([browserId]), ':bid': browserId, ':report': 'report',
+        ':now': new Date().toISOString() },
       ReturnValues: 'ALL_NEW' }));
     return result.Attributes;
   } catch (error) {

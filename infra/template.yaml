@@ -112,6 +112,14 @@ Resources:
         'POST /api/reports/{id}/me-too':
           ThrottlingRateLimit: 2
           ThrottlingBurstLimit: 5
+        # Anyone on the planner can ask for a digest; it is cached until the reports change.
+        'POST /api/ai/report-digest':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+        # Each report is sorted by the AI at most once.
+        'POST /api/reports/{id}/triage':
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
       CorsConfiguration:
         AllowOrigins: !Ref LocalDevOrigins
         AllowMethods: [GET, POST, PATCH]
@@ -169,6 +177,15 @@ Resources:
             ApiId: !Ref AiApi
             Path: /api/ai/proposal
             Method: POST
+        ReportDigest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AiApi
+            Path: /api/ai/report-digest
+            Method: POST
+        SortReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/reports/{id}/triage', Method: POST }
         ListReports:
           Type: HttpApi
           Properties: { ApiId: !Ref AiApi, Path: /api/reports, Method: GET }

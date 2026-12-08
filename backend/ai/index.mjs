@@ -4,16 +4,18 @@
 // Amazon Bedrock in this account (Converse API).
 // Reports: shared in Amazon DynamoDB (reports.mjs).
 // Report text, prompts and model output are never logged.
+import { createHash } from 'node:crypto';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { callGateway } from './gateway.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage,
   validateProposalRequest, proposalUserMessage, checkProposal,
-  TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT,
+  digestRecords, digestUserMessage, checkDigest,
+  TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
 } from './core.mjs';
 import {
   TABLE, publicReport, validateNewReport, listReports, streetReports, getReport, saveReport,
-  addSupport, streetSummary,
+  addSupport, streetSummary, saveTriage, getDigestCache, putDigestCache,
 } from './reports.mjs';
 
 const GATEWAY_URL = process.env.GATEWAY_URL;
@@ -25,7 +27,9 @@ const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claud
 const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
 
 const AI = {
-  triage: { maxTokens: 300, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage },
+  // Keywords and urgency added about 100 tokens to a Malay reply, so 450.
+  triage: { maxTokens: 450, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage },
+  digest: { maxTokens: 1500, gatewayMs: 14000, system: DIGEST_SYSTEM_PROMPT, message: digestUserMessage, check: checkDigest },
   // Haiku 5.5 on the gateway hit an 800-token cap mid-answer, so 2,000; it takes ~9 s.
   proposal: { maxTokens: 2000, gatewayMs: 14000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
 };
@@ -110,12 +114,15 @@ const aiSuccess = answer => respond(200, { result: answer.checked, model: answer
   generated_at: new Date().toISOString(), usage: answer.usage });
 
 // Existing reports on the street, for the duplicate check. Read from DynamoDB when it is configured.
-async function withStreetReports(request) {
+async function withStreetReports(request, skipId = null) {
   if (!TABLE) return request;
-  const existing = (await streetReports(request.street, 20))
-    .filter(item => item.note).map(item => ({ id: item.id, note: String(item.note).slice(0, 800) }));
+  const existing = (await streetReports(request.street, 21))
+    .filter(item => item.note && item.id !== skipId).slice(0, 20)
+    .map(item => ({ id: item.id, note: String(item.note).slice(0, 800) }));
   return { ...request, existing };
 }
+
+const savedTriage = answer => ({ ...answer.checked, model: answer.model, model_name: modelName(answer.model) });
 
 const ROUTES = {
   'POST /api/ai/triage': async event => {
@@ -130,6 +137,28 @@ const ROUTES = {
     const answer = await runAi('proposal', request, 24000);
     return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
   },
+  // Digest of the newest shared reports. Reports are read here, not taken from the browser, so the
+  // endpoint cannot be used for other text. The digest is cached until those reports change.
+  'POST /api/ai/report-digest': async event => {
+    const body = parseBody(event);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)
+      throw new RequestError('Request must be an empty object');
+    if (!TABLE) return respond(503, { error: 'Shared reports are not configured' });
+    const reports = digestRecords(await listReports());
+    if (!reports.length) return respond(422, { error: 'There are no reports to summarise yet.' });
+    const fingerprint = createHash('sha256').update(JSON.stringify(reports)).digest('hex');
+    const cached = await getDigestCache();
+    if (cached?.fingerprint === fingerprint) {
+      console.log(JSON.stringify({ task: 'digest', cached: true }));
+      return respond(200, { ...JSON.parse(cached.response), cached: true });
+    }
+    const answer = await runAi('digest', { reports }, 24000);
+    if (!answer.checked) return aiFailure(answer.attempts);
+    const response = { result: answer.checked, model: answer.model, model_name: modelName(answer.model),
+      generated_at: new Date().toISOString(), reports_included: reports.length, usage: answer.usage };
+    await putDigestCache(fingerprint, response);
+    return respond(200, { ...response, cached: false });
+  },
   'GET /api/reports': async event => {
     const road = event.queryStringParameters?.road;
     if (road !== undefined && (typeof road !== 'string' || road.length > 160)) throw new RequestError('Invalid street');
@@ -141,11 +170,24 @@ const ROUTES = {
     if (fields.note.length >= 3) {
       const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [] });
       const answer = await runAi('triage', request, 15000);
-      if (answer.checked) triage = { ...answer.checked, model: answer.model, model_name: modelName(answer.model) };
+      if (answer.checked) triage = savedTriage(answer);
     }
     const item = await saveReport(fields, triage);
     console.log(JSON.stringify({ task: 'create-report', ok: true, triage: triage.unavailable ? 'unavailable' : 'saved' }));
     return respond(201, { report: publicReport(item) });
+  },
+  // AI sort for a report saved without keywords and urgency (seeded, or saved when the AI was down).
+  // A report is sorted once; later calls return the saved result without calling the AI.
+  'POST /api/reports/{id}/triage': async event => {
+    const item = await getReport(String(event.pathParameters?.id || '').slice(0, 80));
+    if (!item) return respond(404, { error: 'Report not found' });
+    if (item.triage?.urgency) return respond(200, { report: publicReport(item) });
+    const note = String(item.note || '').trim();
+    if (note.length < 3) return respond(422, { error: 'This report has no note for the AI to sort.' });
+    const request = await withStreetReports({ note: note.slice(0, 800), street: item.road_name, existing: [] }, item.id);
+    const answer = await runAi('triage', request, 24000);
+    if (!answer.checked) return aiFailure(answer.attempts);
+    return respond(200, { report: publicReport(await saveTriage(item.id, savedTriage(answer))) });
   },
   'GET /api/reports/{id}': async event => {
     const item = await getReport(String(event.pathParameters?.id || '').slice(0, 80));

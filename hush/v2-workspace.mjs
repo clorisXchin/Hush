@@ -1,6 +1,7 @@
 import { pilotAreaBounds, streetGeometry } from './v2-street-priority.mjs';
 import { legacyReports, plannedReportUpdates } from './v2-report-references.mjs';
 import { defaultBudget, planForBudget, fixedPlanOptions } from './v2-street-plan.mjs';
+import { aiTags, arrangeReports, isSorted, renderDigest, renderSortControls, sortReportWithAi } from './v2-report-ai.mjs';
 
 const planKey = 'hush-brickfields-plans-v1';
 const legacyReportKey = 'hush-brickfields-report-updates-v1';
@@ -80,6 +81,9 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
   let googleMap = null;
   let googleChanges = null;
   let googleReports = null;
+  let reportView = { sort: 'newest', keyword: 'All' };
+  let digestState = { status: 'idle' };
+  let sorting = { running: false, done: 0, total: 0, error: '' };
 
   function loadPlans() {
     try {
@@ -190,7 +194,11 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       if (!response.ok || !Array.isArray(body.reports)) throw Error(body.error || 'Reports could not load');
       // The shared table also stores the seeded street concerns; the local copies already cover them.
       const shared = body.reports.filter(item => !String(item.id).startsWith('archive-'));
-      reports = [...shared, ...loadLegacyReports()];
+      // The shared copies of the seeded concerns carry their AI sort, if they have been sorted.
+      const archiveTriage = new Map(body.reports.filter(item => String(item.id).startsWith('archive-') && item.triage)
+        .map(item => [item.id, item.triage]));
+      reports = [...shared, ...loadLegacyReports().map(report => archiveTriage.has(report.id)
+        ? { ...report, triage: archiveTriage.get(report.id) } : report)];
       onReportsChange?.(shared);
       reportsState = 'ready';
       reportsError = '';
@@ -254,6 +262,13 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     } else if (report.triage?.unavailable && !report.legacy) {
       content.append(node('p', 'workspace-muted', 'AI summary unavailable for this report.'));
     }
+    if (isSorted(report) || sharedReports) {
+      const sortBox = node('div', 'workspace-ai-detail');
+      sortBox.append(node('p', 'workspace-ai-detail-title', 'AI sort'), aiTags(report, 5));
+      if (report.triage?.urgency_reason) sortBox.append(node('p', 'workspace-muted', report.triage.urgency_reason));
+      if (isSorted(report)) sortBox.append(node('p', 'workspace-muted', 'Suggested by AI from the note.'));
+      content.append(sortBox);
+    }
     if (report.legacy) content.append(node('p', 'workspace-muted',
       `Support in this browser: ${report.me_too_count || 0}`));
     content.append(node('p', 'workspace-muted', report.legacy
@@ -298,6 +313,11 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       content.append(button('Retry', refreshReports, 'workspace-secondary'));
       return;
     }
+    renderDigest(content, { reports, shared: sharedReports, state: digestState,
+      setState: next => { digestState = next; if (active === 'reports' && !selectedReport) render(); },
+      openReport: id => { selectedReport = id; render(); } });
+    renderSortControls(content, { reports, shared: sharedReports, view: reportView, sorting, startSorting,
+      setView: next => { reportView = { ...reportView, ...next }; render(); } });
     const tabs = node('div', 'workspace-filters');
     for (const value of ['All', ...statuses]) {
       const tab = button(value, () => {
@@ -308,9 +328,9 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       tabs.append(tab);
     }
     content.append(tabs);
-    const visible = reports.filter(item => filter === 'All' || item.status === filter);
+    const visible = arrangeReports(reports.filter(item => filter === 'All' || item.status === filter), reportView);
     if (!visible.length) {
-      content.append(node('p', 'workspace-muted', reports.length ? 'No reports with this status.' : sharedReports ? 'No resident reports yet.' : 'No resident reports in this browser yet.'));
+      content.append(node('p', 'workspace-muted', reports.length ? 'No reports match these filters.' : sharedReports ? 'No resident reports yet.' : 'No resident reports in this browser yet.'));
       return;
     }
     const list = node('div', 'workspace-list');
@@ -330,12 +350,32 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       }
       card.append(node('strong', '', item.title || kinds[item.kind] || 'Resident report'));
       card.append(node('span', '', item.road_name || 'Brickfields'));
+      if (sharedReports || isSorted(item)) card.append(aiTags(item));
       card.append(node('small', '', item.legacy
         ? `${item.status} · ${supportCountLabel(item.me_too_count || 0)}`
         : `${item.status} · ${item.me_too_count || 0} Me too`));
       list.append(card);
     }
     content.append(list);
+  }
+  // Sorts the given reports with AI one at a time; each result is saved in the shared table.
+  async function startSorting(ids) {
+    if (sorting.running) return;
+    sorting = { running: true, done: 0, total: ids.length, error: '' };
+    render();
+    for (const id of ids) {
+      try {
+        const saved = await sortReportWithAi(id);
+        reports = reports.map(item => item.id === id ? { ...item, triage: saved.triage } : item);
+      } catch (error) {
+        sorting = { ...sorting, error: error.message };
+        break;
+      }
+      sorting = { ...sorting, done: sorting.done + 1 };
+      if (active === 'reports' && !selectedReport) render();
+    }
+    sorting = { ...sorting, running: false };
+    if (active === 'reports' && !selectedReport) render();
   }
   function cancelPlacement() {
     placing = null;

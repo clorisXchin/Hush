@@ -34,10 +34,12 @@ jobs:
         working-directory: hush
         run: |
           node --test
+          node --test ../backend/ai/*.test.mjs
           node scripts/check-resident-app.mjs
           node --check ../backend/ai/core.mjs
           node --check ../backend/ai/index.mjs
           node --check ../backend/ai/gateway.mjs
+          node --check ../backend/ai/reports.mjs
 
       # The role ARN is not a secret. A repository variable AWS_DEPLOY_ROLE_ARN overrides the default,
       # for example after the sandbox is replaced by a new account.
