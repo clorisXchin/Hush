@@ -252,8 +252,11 @@ const I={ // simple red icons
 };
 const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
 const STAT=["Received","Seen","Planned","Built"];
-// Deployed site: reports are shared through AWS and photos are not stored in this release.
+// Deployed site: reports and their photos are shared through AWS.
 const SHARED=typeof window.HUSH_CONFIG?.aiApiBase==="string";
+// A photo is either a data URL kept in this browser or a shared /report-photos/<id>.jpg path.
+const photoSrc=photo=>typeof photo!=="string"?null:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)?photo
+ :/^\/report-photos\/[A-Za-z0-9-]+\.jpg$/.test(photo)?`${(window.HUSH_CONFIG?.aiApiBase||"").replace(/\/$/,"")}${photo}`:null;
 const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function seed(){return{screen:"home",route:"cool",hist:[],toast:null,draft:null,rid:null,sheet:null,quickExpanded:true,reports:[],notifs:[],loading:true,error:"",saving:false};}
  let st=seed();
@@ -289,7 +292,7 @@ function seed(){return{screen:"home",route:"cool",hist:[],toast:null,draft:null,
   if(!d?.coordinates||!d.roadName||(d.kind==="other"&&!d.note?.trim()))return;
   const triage=d.triage?.state==="done"&&d.triage.note===(d.note||"")?d.triage.result:null;
   st.saving=true;render();try{const response=await fetch("/api/reports",{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.roadName,note:d.note||"",...(SHARED?{}:{photo:d.photo}),source:"Moovit app"})});
+   body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.roadName,note:d.note||"",photo:d.photo||null,source:"Moovit app"})});
    const body=await response.json();if(!response.ok)throw Error(body.error||"Could not add report");
    // The shared API runs triage again when it saves the report and returns that reply.
    const savedReply=body.report.triage?.reply||triage?.reply;
@@ -668,10 +671,10 @@ pin:()=>{const d=st.draft;
   <p class="pin-help" data-pin-place>${d.coordinates?`Pin: ${coordText(d.coordinates)}`:"Place the pin on the map"}</p>
   <label class="street-select">Street <select data-road><option value="">Choose a street</option>${[...new Set(mappedRoads.map(road=>road.name).filter(name=>name&&name!=="Unnamed mapped way"))].sort().map(name=>`<option value="${esc(name)}" ${d.roadName===name?"selected":""}>${esc(name)}</option>`).join("")}</select></label>
   <div data-matches>${matchesMarkup()}</div>
-  ${SHARED?"":`<div class="photo-box"><div class="photo-box-title"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M3 8h5l2-3h8l2 3h5v15H3V8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="14" cy="15" r="4" stroke="currentColor" stroke-width="2"/></svg><span><b>Add a photo</b><small>Show what needs attention (optional)</small></span></div>${d.photo?`<div class="photo-preview"><img class="thumb" src="${d.photo}" alt="Photo attached to your report"><span>Photo added</span><button type="button" data-remove-photo>Remove</button></div>`:""}<div class="photo-actions"><label>Take photo<input type="file" accept="image/*" capture="environment" data-photo aria-label="Take a photo"></label><label>Choose photo<input type="file" accept="image/*" data-photo aria-label="Choose an existing photo"></label></div></div>`}
+  ${`<div class="photo-box"><div class="photo-box-title"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M3 8h5l2-3h8l2 3h5v15H3V8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="14" cy="15" r="4" stroke="currentColor" stroke-width="2"/></svg><span><b>Add a photo</b><small>Show what needs attention (optional)</small></span></div>${d.photo?`<div class="photo-preview"><img class="thumb" src="${d.photo}" alt="Photo attached to your report"><span>Photo added</span><button type="button" data-remove-photo>Remove</button></div>`:""}<div class="photo-actions"><label>Take photo<input type="file" accept="image/*" capture="environment" data-photo aria-label="Take a photo"></label><label>Choose photo<input type="file" accept="image/*" data-photo aria-label="Choose an existing photo"></label></div></div>`}
   <textarea data-note placeholder="${d.kind==='other'?'Describe the problem, in Malay or English':'Describe the problem in your own words (optional, Malay or English)'}" aria-label="Report details" maxlength="800">${esc(d.note||"")}</textarea>
   <div data-triage-box>${triageMarkup()}</div>
-  ${errorLine()}<button class="btn" data-send ${!st.saving&&d.coordinates&&d.roadName&&(d.kind!=='other'||d.note?.trim())?"":"disabled"}>${st.saving?"Saving report…":"Add report"}</button><p class="browser-note">${SHARED?"Reports are shared with the council in the Hush planner. Photos are not uploaded yet.":"Saved reports appear in the Hush planner in this browser."}</p></div>`;},
+  ${errorLine()}<button class="btn" data-send ${!st.saving&&d.coordinates&&d.roadName&&(d.kind!=='other'||d.note?.trim())?"":"disabled"}>${st.saving?"Saving report…":"Add report"}</button><p class="browser-note">${SHARED?"Reports and photos are shared with the council in the Hush planner. Avoid faces and car plates in photos.":"Saved reports appear in the Hush planner in this browser."}</p></div>`;},
  sent:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
   return `${top(st.metoo?"Support added":"Report added",esc(reportPlace(r)))}<div class="pad center"><div class="ok">✓</div><h2>${st.metoo?"You support this report":"Report added"}</h2><p>${st.metoo?"Your support is counted.":"Your report is saved."} You can follow its status in My reports on this browser.</p>${!st.metoo&&st.lastReply?.id===r.id?`<div class="reply" style="text-align:left"><small>Automatic reply (AI-generated)</small>${esc(st.lastReply.text)}</div>`:""}<button class="btn" data-track="${esc(r.id)}">View report</button><button class="btn ghost" data-go="home">Back to Home</button></div>`;},
  track:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
@@ -679,7 +682,7 @@ pin:()=>{const d=st.draft;
   return `${top(r.mine?"Your report":r.legacy?"Street concern":"Street report",esc(reportPlace(r)))}<div class="pad">
   <div class="row" style="cursor:default"><div style="display:flex;gap:12px;align-items:center"><span class="ic" style="background:${KIND[r.kind]?.c||RED}">${KIND[r.kind]?.g||"!"}</span><div><h3>${esc(reportTitle(r))}</h3><p>${r.n} support</p></div></div>${pill(r.status)}</div>
  ${r.coordinates?`<p class="pin-help">Map pin: ${coordText(r.coordinates)}</p>`:""}
-  ${r.photo?`<img src="${r.photo}" alt="Resident photo" style="width:100%;border-radius:12px;max-height:160px;object-fit:cover">`:""}
+  ${photoSrc(r.photo)?`<img src="${photoSrc(r.photo)}" alt="Resident photo" style="width:100%;border-radius:12px;max-height:160px;object-fit:cover">`:""}
   <p class="pin-help">${esc(r.note||"No details added.")}</p>
   <ol class="steps">${STAT.map((s,i)=>`<li><span class="sd ${i<=idx?"done":i===idx+1?"now":""}">${i<=idx?"✓":i+1}</span><div><b>${s==="Seen"?"Seen by the council team":s}</b><span>${sub[i]}</span></div></li>`).join("")}</ol>
   ${r.reply?`<div class="reply"><small>Council team note</small>${esc(r.reply)}</div>`:""}

@@ -3,10 +3,14 @@
 // No reporter names, contact details or IP addresses are stored.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
-import { KINDS, RequestError, redact } from './core.mjs';
+import { KINDS, RequestError, redact, decodePhoto } from './core.mjs';
 
 export const TABLE = process.env.REPORTS_TABLE;
+// Private bucket for report photos, served by CloudFront at /report-photos/<report id>.jpg.
+export const PHOTOS_BUCKET = process.env.PHOTOS_BUCKET;
+const s3 = PHOTOS_BUCKET ? new S3Client({}) : null;
 const db = TABLE ? DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }) : null;
 
 const NOTE_LIMIT = 800;
@@ -25,6 +29,7 @@ export function publicReport(item) {
     id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
     coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(Number) : null,
     source: item.source, status: item.status, reply: item.reply || '',
+    photo: typeof item.photo_key === 'string' ? `/${item.photo_key}` : null,
     me_too_count: Number(item.support_count) || 0,
     created_at: item.created_at, updated_at: item.updated_at, triage,
   };
@@ -43,9 +48,10 @@ export function validateNewReport(body) {
   if (note.length > NOTE_LIMIT) throw new RequestError('note is too long');
   if (body.kind === 'other' && !note) throw new RequestError('Describe the problem');
   const source = typeof body.source === 'string' && body.source.trim() ? body.source.trim().slice(0, 40) : 'Resident app';
-  // Photos are not stored in the shared database in this release; any photo field is dropped.
+  // A photo is checked and stripped of its metadata here; it is stored in S3, not in the table.
+  const photo = body.photo === undefined || body.photo === null || !PHOTOS_BUCKET ? null : decodePhoto(body.photo);
   return { kind: body.kind, coordinates: body.coordinates.map(value => Number(value.toFixed(6))),
-    road_name: road, note: redact(note), source };
+    road_name: road, note: redact(note), source, photo };
 }
 
 export async function listReports({ road } = {}) {
@@ -99,9 +105,18 @@ export async function putDigestCache(fingerprint, response) {
     Item: { id: DIGEST_CACHE_ID, scope: 'cache', fingerprint, response: JSON.stringify(response) } }));
 }
 
-export async function saveReport(fields, triage) {
+export const newReportId = () => randomUUID();
+
+// Stores the photo first, so a saved report never points at a missing photo.
+export async function saveReport(id, { photo, ...fields }, triage) {
+  let photo_key;
+  if (photo) {
+    photo_key = `report-photos/${id}.jpg`;
+    await s3.send(new PutObjectCommand({ Bucket: PHOTOS_BUCKET, Key: photo_key, Body: photo,
+      ContentType: 'image/jpeg', CacheControl: 'public, max-age=31536000, immutable' }));
+  }
   const now = new Date().toISOString();
-  const item = { id: randomUUID(), scope: 'report', ...fields, status: 'Received', reply: '',
+  const item = { id, scope: 'report', ...fields, photo_key, status: 'Received', reply: '',
     support_count: 0, created_at: now, updated_at: now, triage };
   await db.send(new PutCommand({ TableName: TABLE, Item: item, ConditionExpression: 'attribute_not_exists(id)' }));
   return item;

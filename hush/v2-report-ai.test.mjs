@@ -41,3 +41,12 @@ test('only reports with a note and no AI sort can be sorted', () => {
   assert.equal(urgencyLabel('high'), 'High urgency');
   assert.equal(urgencyLabel('severe'), '');
 });
+
+test('report photos: browser data URLs and shared photo paths only', async () => {
+  const { photoSource } = await import('./v2-workspace.mjs');
+  assert.equal(photoSource('/report-photos/2fb69de6-3662-4c1a.jpg', ''), '/report-photos/2fb69de6-3662-4c1a.jpg');
+  assert.equal(photoSource('/report-photos/abc.jpg', 'https://x.cloudfront.net/'), 'https://x.cloudfront.net/report-photos/abc.jpg');
+  assert.equal(photoSource('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA');
+  for (const bad of ['/report-photos/../secret.jpg', 'https://evil.example/a.jpg', 'javascript:alert(1)', '/report-photos/a.png', null])
+    assert.equal(photoSource(bad, ''), null);
+});

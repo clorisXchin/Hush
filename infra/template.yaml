@@ -62,6 +62,40 @@ Resources:
               StringEquals:
                 AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
 
+  # Resident report photos, kept apart from the site bucket (each deploy syncs that one with --delete).
+  PhotosBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  PhotosBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotosBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CloudFrontReadsReportPhotos
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${PhotosBucket.Arn}/report-photos/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
   SiteOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -141,6 +175,7 @@ Resources:
           GATEWAY_MODEL: !Ref GatewayModel
           FALLBACK_MODEL_ID: !Ref FallbackModelId
           REPORTS_TABLE: !Ref ReportsTable
+          PHOTOS_BUCKET: !Ref PhotosBucket
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -150,6 +185,10 @@ Resources:
               Resource:
                 - !GetAtt ReportsTable.Arn
                 - !Sub '${ReportsTable.Arn}/index/*'
+            - Sid: WriteReportPhotosOnly
+              Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${PhotosBucket.Arn}/report-photos/*'
             - Sid: InvokeCendekiAwanGateway
               Effect: Allow
               Action: execute-api:Invoke
@@ -223,6 +262,11 @@ Resources:
             OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ''
+          - Id: report-photos
+            DomainName: !GetAtt PhotosBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
           - Id: ai-api
             DomainName: !Sub '${AiApi}.execute-api.${AWS::Region}.amazonaws.com'
             CustomOriginConfig:
@@ -237,6 +281,13 @@ Resources:
           CachedMethods: [GET, HEAD]
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
         CacheBehaviors:
+          - PathPattern: /report-photos/*
+            TargetOriginId: report-photos
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: false
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
           - PathPattern: /api/ai/*
             TargetOriginId: ai-api
             ViewerProtocolPolicy: https-only
@@ -259,6 +310,8 @@ Outputs:
     Value: !Sub 'https://${Distribution.DomainName}'
   SiteBucketName:
     Value: !Ref SiteBucket
+  PhotosBucketName:
+    Value: !Ref PhotosBucket
   DistributionId:
     Value: !Ref Distribution
   ApiEndpoint:
