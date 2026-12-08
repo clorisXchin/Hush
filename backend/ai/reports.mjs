@@ -24,7 +24,8 @@ export function publicReport(item) {
       english_summary: item.triage.english_summary, possible_duplicate_of: item.triage.possible_duplicate_of ?? null,
       reply: item.triage.reply, model_name: item.triage.model_name,
       keywords: Array.isArray(item.triage.keywords) ? item.triage.keywords : [],
-      urgency: item.triage.urgency ?? null, urgency_reason: item.triage.urgency_reason ?? null } : null;
+      urgency: item.triage.urgency ?? null, urgency_reason: item.triage.urgency_reason ?? null,
+      photo_summary: item.triage.photo_summary ?? null, photo_matches: item.triage.photo_matches ?? null } : null;
   return {
     id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
     coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(Number) : null,

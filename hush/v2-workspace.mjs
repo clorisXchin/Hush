@@ -264,6 +264,9 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     content.append(node('p', 'workspace-report-note', report.note || 'No details added.'));
     if (report.triage?.english_summary) {
       content.append(node('p', 'workspace-muted', `AI summary (${report.triage.model_name || 'Claude'}): ${report.triage.english_summary}`));
+      if (report.triage.photo_summary) content.append(node('p', 'workspace-muted', `AI photo check: ${report.triage.photo_summary}${
+        report.triage.photo_matches === 'no' ? ' The photo does not appear to show the reported problem.'
+          : report.triage.photo_matches === 'unclear' ? ' The photo is unclear.' : ''}`));
       const duplicate = report.triage.possible_duplicate_of && reports.find(item => item.id === report.triage.possible_duplicate_of);
       if (duplicate) content.append(node('p', 'workspace-muted', `AI flag: may repeat an earlier report on ${duplicate.road_name || 'this street'}: “${String(duplicate.note || '').slice(0, 120)}”`));
     } else if (report.triage?.unavailable && !report.legacy) {

@@ -35,14 +35,16 @@ export function signRequest({ url, body, region, service = 'execute-api', creden
   };
 }
 
-export async function callGateway({ url, model, system, userText, maxTokens, timeoutMs, region = 'ap-southeast-5',
+export async function callGateway({ url, model, system, userText, maxTokens, timeoutMs, images = [], region = 'ap-southeast-5',
   credentials = { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY, sessionToken: process.env.AWS_SESSION_TOKEN } }) {
   if (!url || !model) throw new GatewayError('Gateway not configured');
   // Gateway calls take no temperature or topP.
+  // Images use the Converse JSON shape, with the JPEG bytes as base64.
+  const imageBlocks = images.map(bytes => ({ image: { format: 'jpeg', source: { bytes: Buffer.from(bytes).toString('base64') } } }));
   const body = JSON.stringify({
     modelId: model, stream: false,
     system: [{ text: system }],
-    messages: [{ role: 'user', content: [{ text: userText }] }],
+    messages: [{ role: 'user', content: [...imageBlocks, { text: userText }] }],
     inferenceConfig: { maxTokens },
   });
   const abort = new AbortController();
