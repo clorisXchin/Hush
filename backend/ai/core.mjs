@@ -34,8 +34,8 @@ Return only raw JSON, with no code fences and no other text, with these fields:
 - why: a short paragraph explaining why this street is high priority
 - options: an array with one entry per option given, each {"id": the option id, "assessment": one or two sentences comparing it against the budget}
 - recommendation: the id of the recommended option, then a colon, then one or two sentences of reasoning
-- steps: an array of short implementation steps
-- kpis: an array of exactly 3 KPIs`;
+- steps: an array of short implementation steps, each a plain string
+- kpis: an array of exactly 3 KPIs, each a plain string`;
 
 export class RequestError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -220,8 +220,11 @@ export function checkProposal(output, data) {
     options.push({ id: option.id, label: option.label, title: option.title, cost_rm: option.cost_rm,
       fits_budget: option.cost_rm <= data.budget_rm, assessment: item.assessment.trim() });
   }
-  const steps = value.steps.filter(step => shortText(step, 400)).map(step => step.trim()).slice(0, 10);
-  const kpis = value.kpis.filter(kpi => shortText(kpi, 400)).map(kpi => kpi.trim());
+  // Some models return list items as objects ({ name, measure }); flatten them to text.
+  const asText = item => typeof item === 'string' ? item
+    : item && typeof item === 'object' ? Object.values(item).filter(part => typeof part === 'string').join(': ') : '';
+  const steps = value.steps.map(asText).filter(step => shortText(step, 400)).map(step => step.trim()).slice(0, 10);
+  const kpis = value.kpis.map(asText).filter(kpi => shortText(kpi, 400)).map(kpi => kpi.trim());
   if (!options.length || !steps.length || kpis.length !== 3) throw new Error('Incomplete proposal');
   const recommended = findOption(String(value.recommendation).split(':')[0]);
   const result = {
