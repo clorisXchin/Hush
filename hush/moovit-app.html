@@ -320,25 +320,30 @@ const unread=()=>st.notifs.filter(n=>n.un).length;
   return `<div class="report-match"><h3>Already noted on ${esc(d.roadName)}</h3>${matches.length?
    matches.map(r=>`<div class="report-match-item"><div class="row"><span class="report-mini"><b>${esc(reportTitle(r))}</b><small>${r.legacy?"Street concern · ":""}${esc(r.note||"")}</small></span>${pill(r.status)}</div><p>${r.n} support${r.n===1?"er":"ers"}</p><button class="btn" type="button" data-support="${esc(r.id)}" ${st.saving||r.mine||r.follow?"disabled":""}>${r.mine?"Your report":r.follow?"Supported":"Support this issue"}</button></div>`).join(""):
    `<p>No report of this issue on this street yet. Add yours below.</p>`}</div>`;}
- // AI triage (Amazon Bedrock): suggests the problem type, writes an English summary and flags a likely duplicate.
+ // AI check (Amazon Bedrock): reads the resident's own words, writes an English summary for the council,
+ // spots a report about the same problem by meaning, and only raises the problem type if it differs from the resident's choice.
  function triageExisting(d){return st.reports.filter(r=>r.road_name===d.roadName&&String(r.note||"").trim()).slice(0,20).map(r=>({id:String(r.id),note:String(r.note).slice(0,800)}));}
  function triageMarkup(){const d=st.draft;if(!d)return"";
-  if(!aiAvailable())return `<p class="browser-note">AI unavailable locally. Choose the problem type yourself.</p>`;
-  const t=d.triage,ready=(d.note||"").trim().length>=3&&d.roadName&&t?.state!=="loading";let body="";
-  if(t?.state==="loading")body=`<p class="ai-status" role="status">Checking your report…</p>`;
-  else if(t?.state==="error")body=`<p class="ai-error" role="alert">${esc(t.error)} You can still add the report with the problem type you chose.</p>`;
+  if(!aiAvailable())return `<p class="browser-note">AI check unavailable locally. Your report still saves with the problem you chose.</p>`;
+  const t=d.triage,hasNote=(d.note||"").trim().length>=3,ready=hasNote&&d.roadName&&t?.state!=="loading";let body="";
+  if(t?.state==="loading")body=`<p class="ai-status" role="status">Reading your note…</p>`;
+  else if(t?.state==="error")body=`<p class="ai-error" role="alert">${esc(t.error)} You can still add the report with the problem you chose.</p>`;
   else if(t?.state==="done"){const r=t.result,dup=r.possible_duplicate_of&&st.reports.find(x=>String(x.id)===r.possible_duplicate_of);
-   body=`<div class="ai-card"><small>AI suggestion · ${esc(t.model||"Claude")} · ${esc(formatGeneratedAt(t.at))}${t.note!==(d.note||"")?" · note changed since this check":""}</small>
-    <label class="street-select">Problem type<select data-triage-kind>${Object.entries(KIND).map(([k,o])=>`<option value="${k}" ${d.kind===k?"selected":""}>${esc(o.l)}${k===r.category?" (AI suggestion)":""}</option>`).join("")}</select></label>
-    <p><b>Summary for the council:</b> ${esc(r.english_summary)}</p>
-    ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}</div>`;}
-  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my report with AI"}</button><p class="browser-note">Report text is sent to Amazon Bedrock to suggest a problem type. Photos, names and exact locations are not sent.</p></div>`;}
+   const differs=KIND[r.category]&&r.category!==d.kind;
+   body=`<div class="ai-card"><small>AI check · ${esc(t.model||"Claude")} · ${esc(formatGeneratedAt(t.at))}</small>
+    <p><b>The council will see:</b> ${esc(r.english_summary)}</p>
+    ${differs?`<div class="ai-dup"><b>Your note sounds like “${esc(KIND[r.category].l)}”</b><p>You chose “${esc(KIND[d.kind]?.l||"Other")}”.</p><button class="btn ghost" type="button" data-triage-accept="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></div>`:`<p>Matches the problem you chose: ${esc(KIND[d.kind]?.l||"Other")}.</p>`}
+    ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}
+    <p class="browser-note">After you add the report, you get a reply in the language you wrote in.</p></div>`;}
+  else if(!hasNote)body=`<p class="browser-note">Describe the problem in your own words, in Malay or English. Hush's AI turns it into a summary for the council and checks whether someone already reported it.</p>`;
+  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my note with AI"}</button><p class="browser-note">Your note is sent to Amazon Bedrock for this check. Photos, names and exact locations are not sent.</p></div>`;}
  function updateTriage(){const box=app.querySelector("[data-triage-box]");if(box)box.innerHTML=triageMarkup();}
  async function runTriage(){const d=st.draft;if(!d||d.triage?.state==="loading")return;const note=d.note||"";
   d.triage={state:"loading"};updateTriage();
   // The server reads the street's existing reports from the shared table for the duplicate check.
   try{const data=await callAi("triage",{note,street:d.roadName,...(SHARED?{}:{existing:triageExisting(d)})});
-   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note};d.kind=data.result.category;
+   // The resident's own choice stays unless they accept the AI's suggestion.
+   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note};
   }catch(error){if(st.draft!==d)return;d.triage={state:"error",error:error.message};}
   if(st.screen==="pin"){updateTriage();updatePinDetails();}}
 // Point on the mapped Jalan Tun Sambanthan centre line in Little India.
@@ -664,7 +669,7 @@ pin:()=>{const d=st.draft;
   <label class="street-select">Street <select data-road><option value="">Choose a street</option>${[...new Set(mappedRoads.map(road=>road.name).filter(name=>name&&name!=="Unnamed mapped way"))].sort().map(name=>`<option value="${esc(name)}" ${d.roadName===name?"selected":""}>${esc(name)}</option>`).join("")}</select></label>
   <div data-matches>${matchesMarkup()}</div>
   ${SHARED?"":`<div class="photo-box"><div class="photo-box-title"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M3 8h5l2-3h8l2 3h5v15H3V8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="14" cy="15" r="4" stroke="currentColor" stroke-width="2"/></svg><span><b>Add a photo</b><small>Show what needs attention (optional)</small></span></div>${d.photo?`<div class="photo-preview"><img class="thumb" src="${d.photo}" alt="Photo attached to your report"><span>Photo added</span><button type="button" data-remove-photo>Remove</button></div>`:""}<div class="photo-actions"><label>Take photo<input type="file" accept="image/*" capture="environment" data-photo aria-label="Take a photo"></label><label>Choose photo<input type="file" accept="image/*" data-photo aria-label="Choose an existing photo"></label></div></div>`}
-  <textarea data-note placeholder="${d.kind==='other'?'Describe the problem':'Add a note (optional)'}" aria-label="Report details" maxlength="800">${esc(d.note||"")}</textarea>
+  <textarea data-note placeholder="${d.kind==='other'?'Describe the problem, in Malay or English':'Describe the problem in your own words (optional, Malay or English)'}" aria-label="Report details" maxlength="800">${esc(d.note||"")}</textarea>
   <div data-triage-box>${triageMarkup()}</div>
   ${errorLine()}<button class="btn" data-send ${!st.saving&&d.coordinates&&d.roadName&&(d.kind!=='other'||d.note?.trim())?"":"disabled"}>${st.saving?"Saving report…":"Add report"}</button><p class="browser-note">${SHARED?"Reports are shared with the council in the Hush planner. Photos are not uploaded yet.":"Saved reports appear in the Hush planner in this browser."}</p></div>`;},
  sent:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
@@ -697,9 +702,11 @@ function render(){if(st.screen==="walk"&&walk&&app.querySelector("#walk-map"))re
 function go(s){if(s===st.screen)return;st.hist.push(st.screen);st.screen=s;st.sheet=null;app.scrollTop=0;}
 app.addEventListener("click",e=>{
  const wc=e.target.closest("[data-walk]");if(wc){walkControl(wc.dataset.walk,wc);return;}
-  const b=e.target.closest("[data-go],[data-back],[data-route],[data-toast],[data-kind],[data-support],[data-send],[data-track],[data-notif],[data-tap],[data-reportat],[data-use-location],[data-remove-photo],[data-quick-toggle],[data-retry],[data-triage]");if(!b)return;const d=b.dataset;
+  const b=e.target.closest("[data-go],[data-back],[data-route],[data-toast],[data-kind],[data-support],[data-send],[data-track],[data-notif],[data-tap],[data-reportat],[data-use-location],[data-remove-photo],[data-quick-toggle],[data-retry],[data-triage],[data-triage-accept]");if(!b)return;const d=b.dataset;
   if(d.retry!==undefined){loadReports();return;}
   if(d.triage!==undefined){runTriage();return;}
+  if(d.triageAccept&&KIND[d.triageAccept]){st.draft.kind=d.triageAccept;updateTriage();updatePinDetails();
+   const m=app.querySelector("[data-matches]");if(m)m.innerHTML=matchesMarkup();return;}
   if(d.support!==undefined){supportReport(d.support);return;}
  if(d.quickToggle!==undefined){st.quickExpanded=!st.quickExpanded;render();return;}
  if(d.go){if(d.go==="kind")st.draft={kind:null,si:null,x:null,y:null,photo:null,note:""};go(d.go);render();return;}
@@ -713,7 +720,10 @@ app.addEventListener("click",e=>{
  if(d.track){st.rid=d.track;go("track");render();return;}
  if(d.notif){const n=st.notifs[+d.notif];n.un=false;if(n.rid){st.rid=n.rid;go("track");}else go(n.go);render();return;}
 });
-app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.note=e.target.value;updatePinDetails();updateTriage();}});
+app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.note=e.target.value;
+  // A check describes the note it read; once the note changes, it no longer applies.
+  if(st.draft.triage&&st.draft.triage.state!=="loading"&&st.draft.triage.note!==st.draft.note)st.draft.triage=null;
+  updatePinDetails();updateTriage();}});
  app.addEventListener("change",e=>{const t=e.target;if(t.dataset.road!==undefined){st.draft.roadName=t.value;st.draft.manualRoad=true;updatePinDetails();updateTriage();return;}
   if(t.dataset.triageKind!==undefined&&KIND[t.value]){st.draft.kind=t.value;updatePinDetails();return;}
   if(t.dataset.photo!==undefined){const f=t.files&&t.files[0],draft=st.draft;if(!f)return;if(f.size>8e6){toast("Photo too large (max 8 MB)");render();return;}
