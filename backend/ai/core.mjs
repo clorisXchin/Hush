@@ -50,12 +50,56 @@ export class RequestError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 
-// Remove contact details and Malaysian IC numbers before any text leaves Lambda.
+// Remove contact details, Malaysian IC numbers and card numbers before any text leaves Lambda.
+// This is the always-on first layer; Amazon Bedrock Guardrails (guardrails.mjs) is the second.
 export function redact(text) {
   return String(text)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email removed]')
     .replace(/\b\d{6}[-\s]?\d{2}[-\s]?\d{4}\b/g, '[IC removed]')
+    // 13 to 19 digits, optionally in groups: payment card numbers. Over-removing is harmless here.
+    .replace(/\b(?:\d[ -]?){12,18}\d\b/g, '[card removed]')
     .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[phone removed]');
+}
+
+// ---- Amazon Bedrock Guardrails: request blocks and result reading (no AWS SDK here) ----
+// Content filter types that mean the text or photo is abusive: the request is refused.
+export const ABUSE_FILTERS = ['HATE', 'INSULTS', 'SEXUAL', 'VIOLENCE', 'MISCONDUCT'];
+
+export const textBlock = text => ({ text: { text, qualifiers: ['guard_content'] } });
+export const imageBlock = bytes => ({ image: { format: 'jpeg', source: { bytes } } });
+// Grounding check: the answer must be supported by the source (the data the model was given).
+export const groundingBlocks = ({ source, query, answer }) => [
+  { text: { text: source, qualifiers: ['grounding_source'] } },
+  { text: { text: query, qualifiers: ['query'] } },
+  { text: { text: answer, qualifiers: ['guard_content'] } },
+];
+
+// Reads an ApplyGuardrail response. Anonymised text is not a block; any BLOCKED action is.
+// Never returns the guardrail's own "blocked" message as if it were the resident's text.
+export function readGuardrail(response) {
+  const findings = [];
+  const walk = value => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.action === 'string' && value.action !== 'NONE' && (value.type || value.name || value.match)) {
+      // Denied topics report type "DENY" and the topic name; use the name so logs say which topic.
+      const type = value.type === 'DENY' ? value.name : (value.type || value.name || 'regex');
+      findings.push({ type: String(type), action: value.action });
+    }
+    Object.values(value).forEach(walk);
+  };
+  walk(response?.assessments ?? []);
+  const blocked = findings.filter(item => item.action === 'BLOCKED');
+  const intervened = response?.action === 'GUARDRAIL_INTERVENED';
+  const masked = intervened && !blocked.length && typeof response.outputs?.[0]?.text === 'string' ? response.outputs[0].text : null;
+  return {
+    intervened,
+    blocked: blocked.length > 0 || (intervened && masked === null),
+    abusive: blocked.some(item => ABUSE_FILTERS.includes(item.type)),
+    masked,
+    // Policy type names only (for logs). Never any report text.
+    policies: [...new Set(findings.map(item => item.type))],
+  };
 }
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -98,7 +142,7 @@ export function validateTriageRequest(body) {
   // A photo is checked and stripped of its metadata (EXIF, GPS) before the AI sees it.
   const photo = body.photo === undefined || body.photo === null ? null : decodePhoto(body.photo);
   const note = text(body.note, 'note', { min: photo ? 0 : 3, max: NOTE_LIMIT, optional: Boolean(photo) });
-  const street = text(body.street, 'street', { min: 1, max: 160 });
+  const street = redact(text(body.street, 'street', { min: 1, max: 160 }));
   const seen = new Set();
   const existing = [];
   for (const [index, item] of list(body.existing ?? [], 'existing', 20).entries()) {

@@ -138,9 +138,30 @@ Resources:
                 Condition:
                   StringEquals:
                     iam:PassedToService: lambda.amazonaws.com
+              - Sid: BedrockGuardrails
+                Effect: Allow
+                Action:
+                  - bedrock:CreateGuardrail
+                  - bedrock:UpdateGuardrail
+                  - bedrock:DeleteGuardrail
+                  - bedrock:GetGuardrail
+                  - bedrock:ListGuardrails
+                  - bedrock:CreateGuardrailVersion
+                  - bedrock:TagResource
+                  - bedrock:UntagResource
+                  - bedrock:ListTagsForResource
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*'
+              - Sid: AlertsSns
+                Effect: Allow
+                Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe, sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:TagResource, sns:UntagResource, sns:ListTagsForResource]
+                Resource: !Sub 'arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${AppStackName}-*'
+              - Sid: AlertsCloudWatch
+                Effect: Allow
+                Action: [cloudwatch:PutMetricAlarm, cloudwatch:DeleteAlarms, cloudwatch:DescribeAlarms, cloudwatch:TagResource, cloudwatch:UntagResource, cloudwatch:ListTagsForResource]
+                Resource: !Sub 'arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AppStackName}-*'
               - Sid: Logs
                 Effect: Allow
-                Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:DescribeLogGroups, logs:TagResource, logs:UntagResource, logs:ListTagsForResource, logs:TagLogGroup]
+                Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:DescribeLogGroups, logs:TagResource, logs:UntagResource, logs:ListTagsForResource, logs:TagLogGroup, logs:PutMetricFilter, logs:DeleteMetricFilter, logs:DescribeMetricFilters]
                 Resource: '*'
 
 Outputs:

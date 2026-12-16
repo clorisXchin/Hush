@@ -40,6 +40,7 @@ jobs:
           node --check ../backend/ai/index.mjs
           node --check ../backend/ai/gateway.mjs
           node --check ../backend/ai/reports.mjs
+          node --check ../backend/ai/guardrails.mjs
 
       # The role ARN is not a secret. A repository variable AWS_DEPLOY_ROLE_ARN overrides the default,
       # for example after the sandbox is replaced by a new account.

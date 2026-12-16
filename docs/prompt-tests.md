@@ -90,7 +90,11 @@ All five passed before the rewrite.
 
 ---
 
-## Step 3: rewrite with CRAFT
+## Decision: no prompt rewrite
+
+All five inputs passed before any change, including the injection test, so the CRAFT rewrite below was not applied and `TRIAGE_SYSTEM_PROMPT` is unchanged. The "Trust" gap (off-topic or hostile notes) is now handled by Amazon Bedrock Guardrails (prompt attack and denied topics), which hold such notes before the AI sees them. The AFTER columns stay empty until the guardrail is deployed and the five inputs and attacks a to d are re-run live.
+
+## Step 3: rewrite with CRAFT (not applied)
 
 Paste this into Kiro (or edit `backend/ai/core.mjs` line 8):
 
