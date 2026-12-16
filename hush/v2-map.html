@@ -39,17 +39,14 @@
       <details id="shade-info-panel" class="shade-info-panel">
         <summary id="shade-info-button" class="shade-info-button">How shade is estimated</summary>
         <section class="shade-info-content" aria-labelledby="shade-info-title">
-          <h2 id="shade-info-title">Sun angle, buildings and cloud cover</h2>
-          <p class="shade-info-intro">The map projects building shadows for the selected Kuala Lumpur time. Hourly cloud cover adjusts how strongly direct sunlight is shown.</p>
+          <h2 id="shade-info-title">Sun angle and building height</h2>
+          <p class="shade-info-intro">The map projects building shadows for the selected Kuala Lumpur time using the sun's position and mapped building heights.</p>
           <div class="shade-formula-grid" aria-label="Shade estimate formulas">
             <div class="shade-formula-card"><span>Sun position</span><strong>solar altitude and azimuth</strong><small>Calculated from date, time and Brickfields coordinates.</small></div>
             <div class="shade-formula-card"><span>Shadow length</span><strong>H ÷ tan(α)</strong><small>H is building height; α is the sun's altitude above the horizon.</small></div>
-            <div class="shade-formula-card"><span>Direct-sun factor</span><strong>1 − C ÷ 100</strong><small>C is hourly cloud cover as a percentage.</small></div>
-            <div class="shade-formula-card shade-formula-result"><span>Map shadow strength</span><strong>geometry × direct-sun factor</strong><small>Clouds fade the shadow overlay; they do not move its outline.</small></div>
           </div>
-          <div class="shade-weather-state"><strong>Selected hour</strong><span data-weather-summary>Loading hourly cloud cover…</span><strong>Estimated sunlight factor</strong><span data-exposure-factor>Loading…</span><strong>Shadow overlay</strong><span data-shadow-factor>Loading…</span></div>
-          <p class="shade-info-limit">Weather is an hourly forecast/model, not a street measurement. Building heights are partly estimated. The display does not estimate air temperature or account for every tree, awning or local obstruction.</p>
-          <p class="shade-info-source">Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Sun position: NOAA solar calculation · Building footprints and mapped heights: OpenStreetMap.</p>
+          <p class="shade-info-limit">Building heights are partly estimated. The map projects building footprints only; it does not include every tree, awning or local obstruction, and it does not estimate air temperature.</p>
+          <p class="shade-info-source">Sun position: NOAA solar calculation · Building footprints and mapped heights: OpenStreetMap.</p>
         </section>
       </details>
       <label class="destination-toggle"><input id="destination-toggle" type="checkbox" checked><span>Walking<br>Hotspots</span></label>

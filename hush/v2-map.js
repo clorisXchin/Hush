@@ -1,6 +1,5 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
-import { loadCloudCover, cloudCoverAt } from './v2-weather.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget } from './v2-street-plan.mjs';
@@ -17,7 +16,6 @@ const timeOutput = document.getElementById('time-output');
 const timeClock = document.getElementById('time-clock');
 const clockHourHand = document.getElementById('clock-hour-hand');
 const clockMinuteHand = document.getElementById('clock-minute-hand');
-const shadeInfoPanel = document.getElementById('shade-info-panel');
 const streetDetail = document.getElementById('street-detail');
 const budgetDialog = document.getElementById('budget-dialog');
 const budgetForm = document.getElementById('budget-form');
@@ -117,8 +115,6 @@ const currentKualaLumpurHour = (() => {
 timeSlider.value = String(Math.round(currentKualaLumpurHour * 4) / 4);
 
 let shadowBuildings = [];
-let cloudCoverByHour = null;
-let weatherStatus = 'loading';
 let googleMap;
 let googleShadows = [];
 let googleSelection;
@@ -518,16 +514,12 @@ map.on('move', updateEdgeIndicators);
 map.on('resize', updateEdgeIndicators);
 
 function renderShadows() {
-  updateShadeInfo();
   const source = map.getSource('sun-shadows');
   if (!source) return;
   const shadows = [];
   const hour = Number(timeSlider.value);
   const endpoint = Math.round(hour) === 7 || Math.round(hour) === 19;
-  const geometricOpacity = endpoint ? .5 : .76;
-  const cloudCover = cloudCoverAt(hour, cloudCoverByHour);
-  const directSunFactor = cloudCover === null ? 1 : 1 - cloudCover / 100;
-  const shadowOpacity = geometricOpacity * directSunFactor;
+  const shadowOpacity = endpoint ? .5 : .76;
   if (sunToggle.checked && shadowBuildings.length) {
     const sun = sunPosition(sunDate, hour, defaultCenter[1], defaultCenter[0]);
     if (sun.altitude > 0 || endpoint) {
@@ -552,33 +544,6 @@ function renderShadows() {
     clickable: false,
     zIndex: 1,
   })) : [];
-}
-
-function updateShadeInfo() {
-  if (!shadeInfoPanel) return;
-  const hour = Number(timeSlider.value);
-  const cloudCover = cloudCoverAt(hour, cloudCoverByHour);
-  const weatherLine = shadeInfoPanel.querySelector('[data-weather-summary]');
-  const exposureLine = shadeInfoPanel.querySelector('[data-exposure-factor]');
-  const shadowLine = shadeInfoPanel.querySelector('[data-shadow-factor]');
-  if (weatherLine) weatherLine.textContent = weatherStatus === 'loading' ? 'Loading hourly cloud cover…'
-    : cloudCover === null ? 'Cloud cover unavailable for this hour; showing geometry only.'
-      : `${Math.round(cloudCover)}% cloud cover · hourly forecast/model for the ${formatHour(Math.round(hour))} hour`;
-  if (exposureLine) exposureLine.textContent = cloudCover === null ? 'Geometry only · cloud factor unavailable'
-    : `${Math.round(100 - cloudCover)}% direct-sun factor`;
-  if (shadowLine) shadowLine.textContent = `${Math.round((cloudCover === null ? 1 : 1 - cloudCover / 100) * 100)}% opacity multiplier`;
-}
-
-async function loadWeather() {
-  try {
-    cloudCoverByHour = await loadCloudCover();
-    weatherStatus = 'ready';
-  } catch (error) {
-    cloudCoverByHour = null;
-    weatherStatus = 'unavailable';
-    console.warn('Hourly cloud-cover data unavailable; using geometric shadows only.', error?.message || 'Weather request failed');
-  }
-  renderShadows();
 }
 
 function streetCameraOffset() {
@@ -1660,5 +1625,4 @@ budgetDialog.querySelectorAll('[data-close-budget]').forEach(button =>
   button.addEventListener('click', () => budgetDialog.close()));
 sunToggle.addEventListener('change', renderShadows);
 updateTime();
-loadWeather();
 loadMap();
