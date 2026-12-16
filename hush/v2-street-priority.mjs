@@ -41,6 +41,16 @@ const streetWeight = {
   'Jalan Rakyat': .5,
 };
 
+function hourlyValue(profile, hour) {
+  const hours = Object.keys(profile).map(Number).sort((a, b) => a - b);
+  if (hour <= hours[0]) return profile[hours[0]];
+  if (hour >= hours.at(-1)) return profile[hours.at(-1)];
+  const lower = hours.findLast(value => value <= hour);
+  const upper = hours.find(value => value >= hour);
+  const fraction = (hour - lower) / (upper - lower);
+  return profile[lower] + (profile[upper] - profile[lower]) * fraction;
+}
+
 export function inPilotArea(road) {
   if (!['secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian', 'footway', 'path'].includes(road.kind)) return false;
   return streetGeometry(road).coordinates.length > 0;
@@ -144,7 +154,7 @@ export function priorityFactors(road, hour, { reportCount = 0, supportCount = 0,
   const base = streetWeight[road.name]
     ?? (road.kind === 'residential' ? .54 : road.kind === 'tertiary' ? .6 : .43);
   const baseWalkers = road.name === featuredStreetName ? 120 : Math.round(120 * Math.pow(base, .25));
-  const hourPattern = routeHourWeight[road.name]?.[hour] ?? hourWeight[hour] ?? hourWeight[13];
+  const hourPattern = hourlyValue(routeHourWeight[road.name] || hourWeight, hour);
   const walkerCount = Math.round(baseWalkers * hourPattern
     + Math.max(0, reportCount) * 8 + Math.max(0, supportCount) * 4);
   const daylight = hour <= 7 || hour >= 19 ? 0 : Math.sin(Math.PI * (hour - 7) / 12);

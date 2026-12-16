@@ -25,6 +25,8 @@ node scripts/build-brickfields.mjs
 
 **Building heights.** A building uses its OpenStreetMap `height` if it has one. Otherwise it uses `building:levels` × 3.2 m. Otherwise it uses a typical height for its type, such as 7 m for a house or 60 m for a hotel. Each building records which method was used (`heightSource`). Only 26 buildings have a mapped height and 145 have mapped levels, so most heights are estimates.
 
+**Night map shading.** The time slider spans the full day. The map gradually dims from 7 PM, reaches a steady night level by 8:30 PM, stays there until 6 AM, and fades back to its normal level by 6:30 AM.
+
 **Walking routes** (`brickfields-walk-routes.json`) run from KL Sentral (node 5391767170) to Little India (node 4327707896) over walkable OpenStreetMap ways.
 - *Shortest route:* the fewest metres.
 - *Hush shaded route:* each segment is weighted by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and by crossing type. Signalised and marked crossings are preferred over unmarked ones.
