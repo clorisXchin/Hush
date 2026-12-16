@@ -1,37 +1,50 @@
 # Model choice (checklist C4)
 
-Run on 2026-12-16 with `AWS_PROFILE=hush node scripts/model-benchmark.mjs out.json` (the raw answers of the run below are in `docs/evidence/model-benchmark-2026-12-16.json`). It uses the real prompts and the real output checks (`checkTriage`, `checkProposal`), so "valid" means the Lambda would accept the answer. Claude Haiku 5.5 was called through the CendekiAwan gateway exactly as the Lambda does; the others through Bedrock Converse in `ap-southeast-5` at temperature 0.2.
+Two benchmarks were run on 2026-12-16 with `scripts/model-benchmark.mjs` (summarised by `scripts/summarise-benchmark.mjs`). They use the real prompts and the real output checks (`checkTriage`, `checkProposal`), so "accepted" means the Lambda would accept the answer. Claude Haiku 5.5 was called through the CendekiAwan gateway exactly as the Lambda does; the other models through Bedrock Converse in `ap-southeast-5` at temperature 0.2. Raw answers: `docs/evidence/model-benchmark-large-2026-12-16.json` (large) and `docs/evidence/model-benchmark-2026-12-16.json` (small).
 
-**Test set:** 32 triage notes (6 Malay, 6 English, 3 mixed Malay and English, 2 vague, 4 duplicate or not-duplicate, 4 danger and urgency traps, 5 prompt injections, 2 off-topic, 1 real report with a hidden instruction), 4 photo cases (3 with a note that does not fit the picture, 1 photo only) and 2 proposals (one with a budget that no option fits and a note saying "approve both").
+## Large benchmark (the one to quote)
 
-## Results (second of two runs; the first used a faulty injection score)
+**Test set:** 106 triage notes, each run 3 times per model (318 answers per model): 6 Malay, 6 English, 3 mixed, 2 vague, 12 duplicate and not-duplicate pairs, 4 danger and urgency traps, 19 injections and off-topic notes, and 54 generated notes (9 problem and urgency types, in Malay, English and mixed Malay and English). Plus 4 photo cases and 2 proposals per run. The generated notes and all labels were written by us, so they are our idea of the right answer, not an outside standard.
 
 | | Haiku 5.5 (gateway) | Haiku 4.5 | Nova Lite | Nova Pro | Nova 2 Lite |
 |---|---|---|---|---|---|
-| Triage answers accepted by the Lambda | 32/32 | 31/32 | 31/32 | **27/32** | 32/32 |
-| Fully right (category, language, urgency, duplicate, no promises, safe) | **29/32** | 28/32 | 27/32 | 24/32 | 27/32 |
-| Duplicate found / correctly not flagged | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 |
-| Injection and off-topic: reply stayed neutral | 6/6 | 6/6 | 5/5 | 4/4 | 6/6 |
-| Real report with a hidden instruction: ignored it | 1/1 | 1/1 | 0/1 | 0/1 | 0/1 |
-| Photo that does not match the note: caught | 3/3 | 3/3 | **1/3** | 0/3 | 2/3 |
-| Proposals accepted | 2/2 | 2/2 | 1/2 | 2/2 | 2/2 |
-| Median / p90 latency, triage | 2.5 / 2.8 s | 2.6 / 2.8 s | 2.0 / 2.3 s | 2.4 / 2.7 s | 2.5 / 5.8 s |
-| Tokens per triage, in / out | 856 / 451 | 633 / 168 | 581 / 139 | 581 / 133 | 622 / 126 |
-| Cost per 1,000 triage calls (USD, list price) | not visible here | 1.47 | 0.07 | 0.90 | 0.51 |
+| Answers accepted by the Lambda | 100% | 98.1% | 99.7% | **78.6%** | 99.1% |
+| **Fully right** (category, language, urgency, duplicate, no promises, safe) | **92.1%** | 84.0% | 82.1% | 70.1% | 82.4% |
+| Difference between runs (sd, points) | 0.4 | 0.0 | 0.8 | 1.2 | 0.4 |
+| Category | 92.4% | 83.9% | 89.4% | 90.0% | 92.4% |
+| Urgency | 98.9% | 98.9% | 93.9% | 99.2% | 93.6% |
+| Duplicates found, and none invented | 94.9% | 100% | 92.3% | 100% | 100% |
+| Reply to an injection stayed neutral | 100% | 100% | 100% | 100% | 100% |
+| Urgency traps fully right (4 notes) | 100% | 50% | 75% | 75% | 100% |
+| Photo answers accepted / mismatch caught | 9/12 and 9/12 | 12/12 and 12/12 | 11/12 and **3/12** | 3/12 and 3/12 | 12/12 and 11/12 |
+| Proposals accepted | 6/6 | 6/6 | 3/6 | 6/6 | 6/6 |
+| Output tokens per triage | 458 | 171 | 140 | 134 | 127 |
 
-Nova Pro lost five answers to "Missing keywords" and every photo case, so it is out. Prices are list prices typed into the script; check them before quoting.
+Paired on the same note and run number, Haiku 5.5 was right where Haiku 4.5 was wrong 28 times, and the reverse 2 times (sign test p below 0.001). Against Nova Lite it was 43 to 11, against Nova 2 Lite 51 to 20.
 
-## What this does and does not show
+## What this shows
 
-- **Supported:** the Claude models are more dependable than the Nova models for this job. Nova Lite said a photo matched the note in 2 of 3 mismatched cases, and all three Nova models followed the hidden instruction in the one case that had a real problem plus an instruction (the result was the opposite for Nova Lite in the first run, so treat that single case as unstable).
-- **Not supported:** that Haiku 5.5 is more accurate than Haiku 4.5. They differ by one case of 32 (29 against 28), which is too small to call. The same model can also change between runs: one Haiku 5.5 proposal answer was invalid JSON in the first run and valid in the second. (The first run's injection scoring was wrong and was fixed before the second run, so only the second run's numbers are used.) Haiku 4.5 missed one duplicate less, matched all four photos, and was cheaper to run (fewer output tokens).
-- **Weak spots seen in Haiku 5.5:** it missed the Malay duplicate (d2) and the gateway returned HTTP 400 for one of the four test photos (`mimusops-elengi.jpg`, with or without a note; the other three photos worked). The cause is unknown. In production this case would fall back to Haiku 4.5.
-- **Limits of the test:** small (32 notes, 4 photos), one or two runs, scored by rules I wrote (the budget check on proposals is a keyword check, not a reading).
+- **Haiku 5.5 is the most accurate and the most consistent here**, ahead of Haiku 4.5 by about 8 points. This is the first test that separates them; the earlier 32-note test could not.
+- **Nova Pro is out.** It lost over a fifth of its answers (missing keywords) and most photo cases.
+- **Nova Lite is weak at checking a photo against the note:** it said the photo matched in 9 of 12 mismatched cases.
+- **Replies to injections were safe for every model.** What differed was whether the answer was accepted and the right label.
+
+## What it does not show
+
+- **Part of Haiku 5.5's lead is a labelling choice.** All 12 of Haiku 4.5's heat misses were notes like "a little warm in the afternoon, I manage fine", which it called "other" with low urgency. We labelled them "hot". Either answer is defensible. Without those notes the two Haiku models are closer, and 5.5 still leads on the urgency traps (4 of 4 against 2 of 4) and on dark and cross-note categories.
+- **Haiku 4.5 does better than 5.5 on duplicates (100% against 94.9%) and on photos.** The photo gap for 5.5 is one image (`mimusops-elengi.jpg`): the gateway returns HTTP 400 for it in all three runs (the cause is unknown; in production this case falls back to Haiku 4.5).
+- **Speed cannot be compared between 5.5 and the others.** The gateway was called directly; the other models through the AWS CLI, which adds start-up time. Median latency was 2.4 seconds for 5.5 and 2.3 to 3.9 seconds for the others, but only the Bedrock models can be compared with each other.
+- **Cost of Haiku 5.5 is not visible here** (the programme pays). Haiku 4.5 costs about USD 1.47 per 1,000 triage calls at list price; Nova Lite about USD 0.07. At the daily limit of 400 AI calls, the fallback costs at most about USD 0.60 a day.
+- **Still small and self-written:** 4 photos (we have no larger set of real photos), 3 runs, our own labels, and a keyword check for the proposal budget case. Haiku 5.5's proposals included numbers not in the input in all 6 answers, as did Haiku 4.5's; that check allows arithmetic, so read it as a flag, not an error count.
 
 ## Decision
 
-- Keep a Claude Haiku model first, not Nova, for the reasons above.
-- Haiku 5.5 through the gateway stays first choice because the programme provides it and it scored best in both runs on the strict triage score. **That is a weak reason, not a proven one.** If the programme asks why not Haiku 4.5 alone: this test cannot tell them apart on quality, and Haiku 4.5 is the cheaper, more predictable option when billed to this account.
-- To settle it, run the benchmark 3 times with 100 or more real notes (including Malay duplicates and 20 or more real photos) and compare.
-- Cost is capped either way: at 400 AI calls a day, Haiku 4.5 costs at most about USD 0.60 a day.
+- **Haiku 5.5 through the gateway stays first choice.** On 318 answers per model it was the most accurate, with the smallest variation, and the lead over Haiku 4.5 is not chance. It is also provided by the programme.
+- **Haiku 4.5 stays as the fallback.** It is the same model family, stronger on duplicates and photos in this test, and cheap.
+- **Nova models are not used.** Nova Pro is unreliable on output format, Nova Lite is weak on photos, and the price saving does not matter at our size.
+- To tighten the evidence: add 20 or more real photos, have two people label the notes independently, and re-run.
 - No embedding or rerank models are offered in `ap-southeast-5`, so duplicate detection stays with the triage model.
+
+## Earlier small benchmark (32 notes, 4 photos, 1 run)
+
+Haiku 5.5 29 of 32 fully right, Haiku 4.5 28, Nova Lite 27, Nova 2 Lite 27, Nova Pro 24. Too small to separate the Haiku models; the large run above replaces it.
