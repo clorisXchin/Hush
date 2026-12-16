@@ -45,6 +45,27 @@ node scripts/build-brickfields.mjs
 
 **Moovit.** The resident app is a proposed partner integration, not an official Moovit product or API, and uses no Moovit logo or code. Station positions and line names come from OpenStreetMap. Line colours are approximate.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| CF[CloudFront<br/>security headers]
+  CF -->|/ static files| S3[(S3 site bucket)]
+  CF -->|/report-photos/*| S3P[(S3 photos bucket, private)]
+  CF -->|/api/ai/* and /api/reports*| API[HTTP API<br/>throttled]
+  API --> L[Lambda alias live<br/>nodejs22.x arm64]
+  L --> G[Bedrock Guardrails<br/>ApplyGuardrail]
+  L --> R[Rekognition<br/>photo moderation]
+  L --> GW[CendekiAwan gateway<br/>Claude Haiku 5.5]
+  L -.fallback.-> BR[Bedrock Converse<br/>Claude Haiku 4.5]
+  L --> D[(DynamoDB reports<br/>PITR, TTL counters)]
+  L --> S3P
+  L --> CW[CloudWatch logs 7 days<br/>alarms] --> SNS[SNS email]
+  BUD[AWS Budgets USD 20] --> EM[Email]
+```
+
+All of it runs in `ap-southeast-5`. Nothing here bills by the hour while idle: no EC2, NAT gateway, RDS or WAF.
+
 ## AI features (Amazon Bedrock)
 
 Both features run on Amazon Bedrock. The browser never talks to Bedrock directly: requests go to `/api/ai/*` on the same CloudFront site, then to API Gateway and a Lambda function.
@@ -52,7 +73,7 @@ Both features run on Amazon Bedrock. The browser never talks to Bedrock directly
 - **First choice: Claude Haiku 5.5**, through the CendekiAwan AI gateway (`haiku-5.5`). The gateway is run by the AWS CendekiAwan programme in its own AWS account and calls Bedrock there. Lambda signs each request with SigV4 using its own IAM role, so there is no API key. Gateway use is paid by the programme (quota USD 1 per team per day); when it is used up the gateway answers 429. The gateway gets at most 10 seconds for triage and 14 seconds for a proposal.
 - **Fallback: Claude Haiku 4.5** on Bedrock in this account (`global.anthropic.claude-haiku-4-5-20251001-v1:0`, Converse API, temperature 0.2). Lambda uses it when the gateway fails, times out, is over quota or returns an answer that fails the checks.
 
-The whole request finishes within about 24 seconds. Each answer shows which model wrote it. Output is capped at 2,000 tokens for proposals (Haiku 5.5 ran out at 800), 1,500 for the report digest and 450 for triage.
+The whole request finishes within about 24 seconds. Each answer shows which model wrote it. Output is capped at 2,000 tokens for proposals (Haiku 5.5 ran out at 800), 1,500 for the report digest and 1,500 for triage (Haiku 5.5 counts hidden reasoning in the cap).
 
 - **Draft proposal** (Brickfields portal street panel). It sends the street's name, priority score, rank, estimated walkers, walking hotspots within 1 km, report counts by type, up to 10 report notes, the budget and Plans A to C with their costs. Bedrock returns an explanation, a comparison of the plans, a recommendation, steps and 3 KPIs. The result is shown as "AI draft for council review". It does not change scores, plans, budgets or report status. Each plan's cost and whether it fits the budget come from the app, not from the model. Lambda flags any date or duration the model adds that is not in the street data.
 - **Check my report with AI** (resident report form). It sends the note, the street name and, if the resident added one, the photo; Lambda reads up to 20 existing reports on that street from DynamoDB (id and note only). Bedrock writes a one-sentence English summary, flags a likely duplicate, writes a short reply in Malay or English, and suggests a problem type, which the app shows only when it differs from the resident's choice. With a photo, the model also describes what the photo shows and, when there is a note, says whether the photo matches it; it uses the photo for the type, keywords and urgency, and can judge a report from the photo alone. The prompt tells it to describe only what is visible, never identify people, faces or number plates, and ignore text in the photo. If the check fails or times out, the report form still works with the type the resident chose. The same check runs again when the report is saved, so the council sees the photo finding in the planner.
@@ -101,6 +122,33 @@ On the deployed site, resident reports are shared through CloudFront → API Gat
 `infra/template.yaml` (AWS SAM) creates a private S3 bucket behind CloudFront for the site and another for report photos, an HTTP API with throttling (5 requests per second, burst 10) and the Lambda function in `backend/ai/`. The Lambda role may only call the CendekiAwan gateway (`execute-api:Invoke` on its `/prod/*/v1/*` routes), the Claude Haiku 4.5 inference profile and model, and `bedrock:ApplyGuardrail` on this stack's guardrail. After pulling the guardrail change, redeploy `infra/bootstrap.yaml` once with your own sign-in so the deploy role may manage guardrails, alarms and the SNS topic. `infra/bootstrap.yaml` creates the GitHub OIDC provider and the deploy role once; deploy it with your own sign-in after a new sandbox lease. `.github/workflows/deploy.yml` runs on every push to `main`: it runs the tests, assumes the deploy role through GitHub OIDC, deploys the stack in `ap-southeast-5`, uploads `hush/` to S3 with `Cache-Control: no-cache` (browsers check for a newer copy on each visit, so a deploy shows without a hard refresh) and clears the CloudFront cache. No AWS keys are stored in GitHub. The role ARN is the repository variable `AWS_DEPLOY_ROLE_ARN`.
 
 Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`), and the buttons say AI is unavailable. To try them against the deployed API, set `aiApiBase` to the CloudFront URL in your local copy and don't commit that change. The API allows `http://127.0.0.1:8765` and `http://localhost:8765` for this.
+
+### Redeploy
+
+Push to `main` (or run the workflow by hand). Set the repository variable `ALERT_EMAIL` first (Settings, Secrets and variables, Actions, Variables), then click "Confirm subscription" in the first email from AWS Notifications. Without it the alarms have no one to email and the budget is not created. Optional variable `AI_DAILY_LIMIT` (default 400).
+
+### Roll back
+
+Every deploy publishes a numbered Lambda version behind the alias `live`, and the site files come from git, so there are two quick ways back:
+
+1. **Whole app** (site and Lambda): Actions, "Deploy Hush to AWS", Run workflow on `main`, and set `ref` to the last good tag (for example `stable-2026-12-16`). Tag a good state with `git tag stable-YYYY-MM-DD && git push origin stable-YYYY-MM-DD`.
+2. **Lambda only, in about a minute:** `aws lambda list-versions-by-function --function-name <function> --region ap-southeast-5`, then `aws lambda update-alias --function-name <function> --name live --function-version <older version>`. The function name is in the stack resources (`aws cloudformation describe-stack-resources --stack-name hush`).
+
+### Limits and costs
+
+| Control | Value |
+|---|---|
+| Monthly budget (AWS Budgets, `BudgetUsd`) | USD 20, email at 50% and 75% of actual spend, credits not netted off |
+| AI calls per day, all routes (`AI_DAILY_LIMIT`) | 400, then 503 "The AI has reached its limit for today" (reports still save) |
+| Tokens per answer | triage 1,500, digest 1,500, proposal 2,000 |
+| API throttle | 5 requests per second, burst 10, lower on the AI routes |
+| "Me too" | one per browser, 20 per report per hour |
+| Note length | 800 characters, request body 440 KB |
+| Log retention | 7 days; logs hold task, model, timing and policy names, never report text |
+
+### Deploy role expiry
+
+`infra/bootstrap.yaml` takes a required parameter `DeployRoleExpiry` (UTC time, for example `2026-12-31T23:59:59Z`). After that time GitHub can no longer assume the deploy role. When the event is over, delete the `hush-bootstrap` stack to remove the role and the OIDC provider.
 
 ## Run locally
 

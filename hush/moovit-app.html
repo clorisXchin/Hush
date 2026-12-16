@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="./vendor/leaflet.css">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./vendor/maplibre-gl/maplibre-gl.css">
 <style>
 :root{--hdr:#ffffff;--red:#f26b21;--red2:#ff7a33;--cream:#fff2e9;--ink:#1d1d1d;--muted:#6b6b6b;--line:#ececec;--bg:#ffffff;--stage:#e9e6e2;--hush:#12302a;
  --cool:#2e9d6c;--warm:#e0a019;--hot:#d2412a;--night:#4b5f8a;--brown:#7a6a58;--map:#eef0ec;--block:#dcdfd9;--park:#cfe6cf;--water:#cfe1ec}
@@ -227,7 +227,7 @@ textarea{width:100%;border:1px solid #dedede;border-radius:12px;padding:10px 12p
 <script src="./config.js"></script>
 <script src="./static-api.js"></script>
 <script type="module">
-import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
+import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { legacyReports } from './v2-report-references.mjs';
 import { walkingDestinations } from './v2-destinations.mjs';
 import { nearestNamedRoad, reportsOnStreet } from './resident-report-model.mjs';
@@ -341,7 +341,7 @@ const unread=()=>st.notifs.filter(n=>n.un).length;
     ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}
     <p class="browser-note">After you add the report, you get a reply in the language you wrote in.</p></div>`;}
   else if(!hasNote&&!hasPhoto)body=`<p class="browser-note">Add a photo or describe the problem in your own words, in Malay or English. Hush's AI looks at both, writes a summary for the council and checks whether someone already reported it.</p>`;
-  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my report with AI"}</button><p class="browser-note">Your note${hasPhoto?" and photo are":" is"} sent to Amazon Bedrock for this check. Location data is removed from photos; names and exact locations are not sent.</p></div>`;}
+  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my report with AI"}</button><p class="browser-note">Your note${hasPhoto?" and photo are":" is"} sent to Amazon Bedrock for this check. Location data is removed from photos; names and exact locations are not sent. The check is written by AI and can be wrong, so read it before you add your report.</p></div>`;}
  // Only JPEG photos taken or chosen in this form are sent to the AI (compactPhoto re-encodes to JPEG).
  function triagePhoto(d){return typeof d?.photo==="string"&&d.photo.startsWith("data:image/jpeg;base64,")?d.photo:null;}
  function updateTriage(){const box=app.querySelector("[data-triage-box]");if(box)box.innerHTML=triageMarkup();}
@@ -679,6 +679,7 @@ pin:()=>{const d=st.draft;
   <div data-matches>${matchesMarkup()}</div>
   ${`<div class="photo-box"><div class="photo-box-title"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M3 8h5l2-3h8l2 3h5v15H3V8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="14" cy="15" r="4" stroke="currentColor" stroke-width="2"/></svg><span><b>Add a photo</b><small>Show what needs attention (optional)</small></span></div>${d.photo?`<div class="photo-preview"><img class="thumb" src="${d.photo}" alt="Photo attached to your report"><span>Photo added</span><button type="button" data-remove-photo>Remove</button></div>`:""}<div class="photo-actions"><label>Take photo<input type="file" accept="image/*" capture="environment" data-photo aria-label="Take a photo"></label><label>Choose photo<input type="file" accept="image/*" data-photo aria-label="Choose an existing photo"></label></div></div>`}
   <textarea data-note placeholder="${d.kind==='other'?'Describe the problem, in Malay or English':'Describe the problem in your own words (optional, Malay or English)'}" aria-label="Report details" maxlength="800">${esc(d.note||"")}</textarea>
+  <small class="browser-note" data-note-count aria-live="off">${(d.note||"").length}/800</small>
   <div data-triage-box>${triageMarkup()}</div>
   ${errorLine()}<button class="btn" data-send ${!st.saving&&d.coordinates&&d.roadName&&(d.kind!=='other'||d.note?.trim())?"":"disabled"}>${st.saving?"Saving report…":"Add report"}</button><p class="browser-note">${SHARED?"Reports and photos are shared with the council in the Hush planner. Avoid faces and car plates in photos.":"Saved reports appear in the Hush planner in this browser."}</p></div>`;},
  sent:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
@@ -730,6 +731,7 @@ app.addEventListener("click",e=>{
  if(d.notif){const n=st.notifs[+d.notif];n.un=false;if(n.rid){st.rid=n.rid;go("track");}else go(n.go);render();return;}
 });
 app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.note=e.target.value;
+  const counter=app.querySelector("[data-note-count]");if(counter)counter.textContent=`${e.target.value.length}/800`;
   // A check describes the note it read; once the note changes, it no longer applies.
   if(st.draft.triage&&st.draft.triage.state!=="loading"&&st.draft.triage.note!==st.draft.note)st.draft.triage=null;
   updatePinDetails();updateTriage();}});

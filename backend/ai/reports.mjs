@@ -1,17 +1,20 @@
 // Shared resident reports in Amazon DynamoDB.
 // Table: partition key id. Index by_road (road_name, created_at) and by_time (scope, created_at).
 // No reporter names, contact details or IP addresses are stored.
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import { KINDS, RequestError, redact, decodePhoto } from './core.mjs';
+
+// The AWS SDK is always present in Lambda. It is loaded here and tolerated when missing, so the pure
+// functions in this file (and the handler tests) can run with plain Node on a laptop.
+const sdk = await Promise.all([import('@aws-sdk/client-dynamodb'), import('@aws-sdk/lib-dynamodb'), import('@aws-sdk/client-s3')])
+  .then(([a, b, c]) => ({ ...a, ...b, ...c }), () => ({}));
+const { DynamoDBClient, DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand, S3Client, PutObjectCommand } = sdk;
 
 export const TABLE = process.env.REPORTS_TABLE;
 // Private bucket for report photos, served by CloudFront at /report-photos/<report id>.jpg.
 export const PHOTOS_BUCKET = process.env.PHOTOS_BUCKET;
-const s3 = PHOTOS_BUCKET ? new S3Client({}) : null;
-const db = TABLE ? DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }) : null;
+const s3 = PHOTOS_BUCKET && S3Client ? new S3Client({}) : null;
+const db = TABLE && DynamoDBClient ? DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } }) : null;
 
 const NOTE_LIMIT = 800;
 // Same Brickfields bounds static-api.js uses.
@@ -29,7 +32,8 @@ export function publicReport(item) {
       photo_summary: item.triage.photo_summary ?? null, photo_matches: item.triage.photo_matches ?? null } : null;
   return {
     id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
-    coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(Number) : null,
+    // Rounded to 3 decimals (about 100 m): the public list does not need the exact point.
+    coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(value => Number(Number(value).toFixed(3))) : null,
     source: item.source, status: item.status, reply: item.reply || '',
     photo: typeof item.photo_key === 'string' ? `/${item.photo_key}` : null,
     me_too_count: Number(item.support_count) || 0,
@@ -154,4 +158,24 @@ export function streetSummary(items) {
     if (item.note && notes.length < 10) notes.push(String(item.note).slice(0, 300));
   }
   return { report_counts: counts, report_notes: notes, support_count: support };
+}
+
+// A counter with a limit, kept in the Reports table (item "cache#slot#<key>", removed by DynamoDB TTL
+// after ttlSeconds). Used for the daily AI cap and the hourly "me too" limit per report.
+// Returns false when the limit is reached. If the counter itself fails it returns true, so a counter
+// problem cannot take the site down.
+export async function takeSlot(key, limit, ttlSeconds) {
+  try {
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { id: `cache#slot#${key}` },
+      UpdateExpression: 'ADD calls :one SET #scope = :cache, expires_at = :expires',
+      ConditionExpression: 'attribute_not_exists(calls) OR calls < :limit',
+      ExpressionAttributeNames: { '#scope': 'scope' },
+      ExpressionAttributeValues: { ':one': 1, ':cache': 'cache', ':limit': limit,
+        ':expires': Math.floor(Date.now() / 1000) + ttlSeconds } }));
+    return true;
+  } catch (error) {
+    if (error?.name === 'ConditionalCheckFailedException') return false;
+    console.error(JSON.stringify({ task: 'slot', error: error?.name || 'Error' }));
+    return true;
+  }
 }

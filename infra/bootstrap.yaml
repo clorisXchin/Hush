@@ -18,6 +18,13 @@ Parameters:
   AppStackName:
     Type: String
     Default: hush
+  DeployRoleExpiry:
+    Type: String
+    AllowedPattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    ConstraintDescription: 'UTC time like 2026-12-31T23:59:59Z'
+    Description: >-
+      After this time GitHub can no longer assume the deploy role (checklist S7). No default on
+      purpose: set it to the end of the event. Deleting the hush-bootstrap stack removes the role.
 
 Resources:
   GitHubOidcProvider:
@@ -45,6 +52,8 @@ Resources:
                 token.actions.githubusercontent.com:sub:
                   - !Sub 'repo:${GitHubRepo}:ref:refs/heads/${GitHubBranch}'
                   - !Sub 'repo:${GitHubRepoWithIds}:ref:refs/heads/${GitHubBranch}'
+              DateLessThan:
+                aws:CurrentTime: !Ref DeployRoleExpiry
       Policies:
         - PolicyName: hush-deploy
           PolicyDocument:
@@ -77,6 +86,7 @@ Resources:
                   - dynamodb:DescribeContinuousBackups
                   - dynamodb:UpdateContinuousBackups
                   - dynamodb:DescribeTimeToLive
+                  - dynamodb:UpdateTimeToLive
                   - dynamodb:TagResource
                   - dynamodb:UntagResource
                   - dynamodb:ListTagsOfResource
@@ -115,6 +125,12 @@ Resources:
                   - cloudfront:GetOriginRequestPolicy
                   - cloudfront:ListCachePolicies
                   - cloudfront:ListOriginRequestPolicies
+                  - cloudfront:CreateResponseHeadersPolicy
+                  - cloudfront:UpdateResponseHeadersPolicy
+                  - cloudfront:DeleteResponseHeadersPolicy
+                  - cloudfront:GetResponseHeadersPolicy
+                  - cloudfront:GetResponseHeadersPolicyConfig
+                  - cloudfront:ListResponseHeadersPolicies
                 Resource: '*'
               - Sid: LambdaExecutionRoleOnly
                 Effect: Allow
@@ -151,6 +167,10 @@ Resources:
                   - bedrock:UntagResource
                   - bedrock:ListTagsForResource
                 Resource: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*'
+              - Sid: MonthlyBudget
+                Effect: Allow
+                Action: [budgets:ModifyBudget, budgets:ViewBudget, budgets:TagResource, budgets:UntagResource, budgets:ListTagsForResource]
+                Resource: !Sub 'arn:aws:budgets::${AWS::AccountId}:budget/${AppStackName}-*'
               - Sid: AlertsSns
                 Effect: Allow
                 Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe, sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:TagResource, sns:UntagResource, sns:ListTagsForResource]
