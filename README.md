@@ -4,6 +4,8 @@ Hush helps Klang Valley councils see where walking is hottest and least safe, ra
 
 The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little India. Hush includes a street planner, budget flow and 3D map.
 
+**Deployed project:** [Open the Hush map](https://d4d35pj1d2252.cloudfront.net/v2-map.html).
+
 ## Pages
 
 | Page | What it does |
@@ -153,6 +155,7 @@ Every deploy publishes a numbered Lambda version behind the alias `live`, and th
 ## Run locally
 
 ```
+cd hush
 node serve.mjs . 8765
 ```
 
