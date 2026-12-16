@@ -42,6 +42,7 @@ const streetWeight = {
 };
 
 function hourlyValue(profile, hour) {
+  if (Object.hasOwn(profile, hour)) return profile[hour];
   const hours = Object.keys(profile).map(Number).sort((a, b) => a - b);
   if (hour <= hours[0]) return profile[hours[0]];
   if (hour >= hours.at(-1)) return profile[hours.at(-1)];
