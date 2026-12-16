@@ -179,6 +179,7 @@ textarea{width:100%;border:1px solid #dedede;border-radius:12px;padding:10px 12p
 .mv-walk{position:relative;height:100%;overflow:hidden;background:#eef0ec}
 .mv-walk-map{position:absolute;inset:0}
 .mv-walk-top{position:absolute;z-index:5;top:36px;left:10px;right:10px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.mv-simulation-switch{min-height:36px;padding:7px 12px;border:1px solid #dadce0;border-radius:18px;background:#fff;color:#3c4043;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .mv-nav-card{align-self:stretch;display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:#0b5e51;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .mv-nav-turn{width:34px;flex:none;text-align:center;font-size:30px;font-weight:800;line-height:1}
 .mv-nav-text b{display:block;font-size:19px;font-weight:700;line-height:1.2}
@@ -260,7 +261,7 @@ const photoSrc=photo=>typeof photo!=="string"?null:/^data:image\/(jpeg|png|webp)
 const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function seed(){return{screen:"home",route:"cool",hist:[],toast:null,draft:null,rid:null,sheet:null,quickExpanded:true,reports:[],notifs:[],loading:true,error:"",saving:false};}
  let st=seed();
- const app=document.getElementById("app");let tt=null,reportMap=null,currentMarker=null,locationRequest=0;
+ const app=document.getElementById("app");let tt=null,reportMap=null,currentMarker=null,locationRequest=0,walkStartRequest=0;
  const legacyKey="hush-brickfields-report-updates-v1",supportKey="hush-brickfields-resident-support-v1",mineKey="hush-resident-own-reports-v2",followKey="hush-resident-followed-reports-v2";
  let mappedRoads=[];
  function saved(key,fallback){try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}}
@@ -538,10 +539,11 @@ function updateWalk(dt=0){if(!walk||!walk.ready)return;const {route,cum,map:m}=w
  // Easing: exponential lerp toward the locked angle, about 95% of the way in 400 ms.
  const ease=dt?1-Math.exp(-dt*3000/HEADING_EASE_MS):1;
  walk.heading=(walk.heading+angleDelta(walk.heading,walk.lockedBearing)*ease+360)%360;
- walk.marker.setLngLat(at.point);
+ const walkerPoint=walk.gpsPosition||at.point;
+ walk.marker.setLngLat(walkerPoint);
  walk.map.getSource("walk-ahead").setData(shadeRuns(route,at));
  walk.map.getSource("walk-done").setData(lineData([...route.coordinates.slice(0,at.index),at.point]));
- m.jumpTo({center:at.point,bearing:walk.headingUp?walk.heading:0,pitch:WALK_PITCH});
+ m.jumpTo({center:walkerPoint,bearing:walk.headingUp?walk.heading:0,pitch:WALK_PITCH});
  for(const bridge of walk.bridgeMarkers){const on=walk.distance>=bridge.point.at-6&&walk.distance<=bridge.point.at+bridge.point.metres+6;bridge.marker.getElement().classList.toggle("is-crossing",on);}
  const needle=app.querySelector("[data-w-needle]");if(needle)needle.style.transform=`rotate(${-m.getBearing()}deg)`;
  const next=route.steps.find(step=>step.at>walk.distance+3)||route.steps.at(-1);
@@ -559,15 +561,20 @@ function walkFrame(time){if(!walk)return;const dt=walk.last?Math.min(.25,(time-w
 async function startWalk(){const el=app.querySelector("#walk-map");if(!el||walk)return;
  if(!walkData){try{await loadWalkRoutes();}catch(error){walkSet("[data-w-next]",error.message);return;}}
  if(st.screen!=="walk"||!el.isConnected||walk)return;
+ const {route,cum}=prepareRoute(st.route||"cool"),mode=st.walkMode||"gps",startLocation=mode==="gps"?st.walkStartLocation:null;
+ st.walkStartLocation=null;
  const style=await fetch(VECTOR_STYLE,{signal:AbortSignal.timeout(6000)}).then(r=>r.ok?r.json():Promise.reject()).then(googleLikeStyle).catch(()=>RASTER_STYLE);
  if(st.screen!=="walk"||!el.isConnected||walk)return;
- const {route,cum}=prepareRoute(st.route||"cool"),vector=style!==RASTER_STYLE;
- const m=new maplibregl.Map({container:el,style,center:route.coordinates[0],zoom:WALK_ZOOM,pitch:WALK_PITCH,
+ const vector=style!==RASTER_STYLE;
+ const startSnap=startLocation?snapToRoute(route,cum,startLocation):null;
+ const startDistance=startSnap&&startSnap.off<=60?startSnap.along:0;
+ const m=new maplibregl.Map({container:el,style,center:startLocation||route.coordinates[0],zoom:WALK_ZOOM,pitch:WALK_PITCH,
   bearing:bearingTo(route.coordinates[0],route.coordinates[1]),maxPitch:60,pitchWithRotate:false,attributionControl:false,
   // First-person lock: the camera always follows the walker; only zoom is left to the user.
   dragPan:false,dragRotate:false,keyboard:false,boxZoom:false});
  m.touchZoomRotate.disableRotation();
- walk={route,cum,map:m,distance:0,playing:true,gps:false,follow:true,headingUp:true,heading:bearingTo(route.coordinates[0],route.coordinates[1]),
+ walk={route,cum,map:m,distance:startDistance,playing:mode!=="gps",gps:mode==="gps",gpsPosition:startLocation,gpsTarget:startDistance,
+  follow:true,headingUp:true,heading:bearingTo(route.coordinates[0],route.coordinates[1]),
   raf:null,watch:null,gpsMarker:null,crossMarkers:[],bridgeMarkers:[],ready:false,last:0};
  const credit=app.querySelector("[data-w-credit]");
  if(credit)credit.innerHTML=vector?'© <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a>'
@@ -590,9 +597,10 @@ async function startWalk(){const el=app.querySelector("#walk-map");if(!el||walk)
   m.addLayer({id:"walk-ahead",type:"line",source:"walk-ahead",layout:round,paint:{"line-color":["match",["get","shade"],"shade",SHADE_COLOUR.shade,SHADE_COLOUR.sun],"line-width":9}});
   new maplibregl.Marker({element:pinEl("#f26b21","B"),pitchAlignment:"viewport"}).setLngLat(route.coordinates.at(-1)).addTo(m);
   for(const place of walkingDestinations)new maplibregl.Marker({element:placeEl(place),anchor:"bottom",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(place.coordinates).addTo(m);
-  walk.marker=new maplibregl.Marker({element:avatarElement(),anchor:"center",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(route.coordinates[0]).addTo(m);
+  walk.marker=new maplibregl.Marker({element:avatarElement(),anchor:"center",pitchAlignment:"viewport",rotationAlignment:"viewport"})
+   .setLngLat(walk.gpsPosition||route.coordinates[0]).addTo(m);
   walk.marker.getElement().style.zIndex="50";
-  drawCrossings();walk.ready=true;updateRoutePills();updateWalk(0);walk.raf=requestAnimationFrame(walkFrame);});}
+  drawCrossings();walk.ready=true;updateRoutePills();if(walk.gps)setGps(true);updateWalk(0);walk.raf=requestAnimationFrame(walkFrame);});}
 function stopWalk(){if(!walk)return;if(walk.raf)cancelAnimationFrame(walk.raf);if(walk.watch!=null)navigator.geolocation.clearWatch(walk.watch);walk.map.remove();walk=null;}
 function finishWalk(){const w=walk;if(!w)return;st.lastWalk={label:w.route.label,metres:w.route.metres,minutes:w.route.minutes,shade:w.route.shadePercent,gps:w.gps};
  stopWalk();st.hist=["home","route"];st.screen="arrived";app.scrollTop=0;render();}
@@ -602,16 +610,18 @@ function switchWalkRoute(id){if(!walk||!walk.ready||walk.route.id===id)return;co
  // The next animation frame eases the map onto the new route's bearing rather than snapping to it.
  drawCrossings();updateRoutePills();walk.follow=true;}
 function setGps(on){if(!walk)return;const button=app.querySelector("[data-walk=gps]");
- if(!on){if(walk.watch!=null)navigator.geolocation.clearWatch(walk.watch);walk.watch=null;walk.gps=false;walk.gpsMarker?.remove();walk.gpsMarker=null;
+ if(!on){if(walk.watch!=null)navigator.geolocation.clearWatch(walk.watch);walk.watch=null;walk.gps=false;walk.gpsPosition=null;walk.gpsMarker?.remove();walk.gpsMarker=null;
   button?.setAttribute("aria-pressed","false");walkToast("");return;}
  if(!navigator.geolocation){walkToast("Location is not available in this browser.");return;}
- walk.gps=true;button?.setAttribute("aria-pressed","true");walkToast("Finding your location…");
+ walk.gps=true;walk.playing=false;button?.setAttribute("aria-pressed","true");walkToast("Finding your location…");
  walk.watch=navigator.geolocation.watchPosition(position=>{if(!walk||!walk.gps)return;const c=[position.coords.longitude,position.coords.latitude];
-  if(walk.gpsMarker)walk.gpsMarker.setLngLat(c);else walk.gpsMarker=new maplibregl.Marker({element:dotEl()}).setLngLat(c).addTo(walk.map);
+  walk.gpsPosition=c;
   const snap=snapToRoute(walk.route,walk.cum,c);
-  if(snap.off>60){walkToast(`You are ${Math.round(snap.off)} m from the route.`);return;}
+  if(snap.off>60){if(walk.gpsMarker)walk.gpsMarker.setLngLat(c);else walk.gpsMarker=new maplibregl.Marker({element:dotEl()}).setLngLat(c).addTo(walk.map);
+   walkToast(`You are ${Math.round(snap.off)} m from the route.`);return;}
+  walk.gpsMarker?.remove();walk.gpsMarker=null;
   walkToast("");walk.gpsTarget=snap.along;},
-  ()=>{if(!walk)return;walkToast("Location permission was refused or unavailable.");setGps(false);},
+  ()=>{if(!walk)return;setGps(false);walk.playing=false;walkToast("GPS was lost. Tap Use simulated walk to continue.");},
   {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
 function walkControl(action,button){if(!walk)return;
  if(action==="route-usual"||action==="route-cool"){switchWalkRoute(action.slice(6));return;}
@@ -620,6 +630,7 @@ function walkControl(action,button){if(!walk)return;
  // Always first person: the compass needle shows north, and tapping it snaps back to the first-person view.
  if(action==="compass"){walk.follow=true;walk.headingUp=true;walk.map.easeTo({zoom:WALK_ZOOM,duration:400});return;}
  if(action==="gps"){setGps(!walk.gps);return;}
+ if(action==="simulate"){setGps(false);walk.playing=true;walk.marker?.getElement().classList.remove("is-paused");walkToast("Simulated walk started.");return;}
  if(action==="recenter"){walk.follow=true;walk.headingUp=true;walk.map.easeTo({zoom:WALK_ZOOM,duration:400});app.querySelector("[data-walk=compass]")?.setAttribute("aria-pressed","false");return;}
  if(action==="end"){stopWalk();st.screen=st.hist.pop()||"route";render();}}
 const TAB_ICONS={directions:"M3 11 21 3l-8 18-2-8z",stations:"M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",lines:"M4 6h16M4 12h16M4 18h10",street:"M5 21 9 3M19 21 15 3M12 6v2M12 11v2M12 16v2"};
@@ -643,11 +654,15 @@ home:()=>`<div class="mv-screen"><div class="mv-map"><div id="home-map" class="m
   return `<div class="mv-screen">${top("Walk to Little India","From KL Sentral · Brickfields")}<div class="pad">
   <div id="route-map" class="mv-route-map" aria-label="Map of walking routes from KL Sentral to Little India"></div>
   ${walkData.routes.map(o=>`<button class="mv-route${sel===o.id?" on":""}" data-route="${o.id}" aria-pressed="${sel===o.id}"><span class="mv-route-dot" style="background:${routeColour(o.id)}"></span><span class="mv-route-main"><b>${esc(o.label)}</b><small>${o.minutes} min · ${o.metres} m · ${o.shadePercent}% shaded</small><small class="${o.crossings.unmarked?"mv-warn":"mv-ok"}">${crossText(o.crossings)}</small></span>${o.id==="cool"?'<span class="mv-tag">Cooler</span>':""}</button>`).join("")}
-  <button class="btn" data-go="walk">Start walking</button>
+  ${st.walkStartError?`<p class="report-error" role="alert">${esc(st.walkStartError)}</p>`:""}
+  <button class="btn" data-start-gps ${st.gpsStartPending?"disabled":""}>${st.gpsStartPending?"Finding your location…":"Start with GPS"}</button>
+  <button class="btn ghost" data-start-simulation>Preview simulated walk</button>
+  <p class="browser-note">GPS location is used on this device and is not sent to Hush. Simulation moves the walker along the selected route.</p>
   <div class="metoo"><span>Too hot or unsafe on the way?</span><button data-go="kind">Report it</button></div>
   <p class="browser-note">Routes follow OpenStreetMap footpaths and crossings. Shade is a Hush estimate from covered walkways, mapped trees and tall buildings beside the path. Walking time assumes 80 m per minute.</p></div>${tabs("directions")}</div>`;},
  walk:()=>{const sel=st.route||"cool";return `<div class="mv-walk"><div id="walk-map" class="mv-walk-map" aria-label="Live walking map"></div>
   <div class="mv-walk-top"><div class="mv-nav-card" role="status" aria-live="polite"><span class="mv-nav-turn" data-w-turn aria-hidden="true">↑</span><span class="mv-nav-text"><b data-w-next>Starting…</b><small data-w-next-dist></small></span></div>
+   <button class="mv-simulation-switch" type="button" data-walk="simulate">Use simulated walk</button>
    <div class="mv-route-toggle" role="group" aria-label="Route"><button type="button" data-walk="route-usual" aria-pressed="${sel==="usual"}">Normal Route</button><button type="button" data-walk="route-cool" aria-pressed="${sel==="cool"}">Shaded Route</button></div>
    <div class="mv-shade-key" aria-label="Route colour key"><span><i style="background:${SHADE_COLOUR.sun}"></i>Sun</span></div></div>
   <div class="mv-fabs"><button type="button" class="mv-fab" data-walk="compass" aria-label="North. Tap to return to the first-person view"><svg data-w-needle viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2 16.5 12h-9Z" fill="#e53935"/><path d="M12 22 7.5 12h9Z" fill="#9aa0a6"/></svg></button>
@@ -709,9 +724,29 @@ function render(){if(st.screen==="walk"&&walk&&app.querySelector("#walk-map"))re
  if(st.screen==="walk")startWalk();
  if(key==="note"){const n=app.querySelector("[data-note]");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}}
 function go(s){if(s===st.screen)return;st.hist.push(st.screen);st.screen=s;st.sheet=null;app.scrollTop=0;}
+function startGpsWalk(){
+ if(!navigator.geolocation){st.walkStartError="Location is not available in this browser. Choose the simulated walk instead.";render();return;}
+ const request=++walkStartRequest;
+ st.gpsStartPending=true;st.walkStartError="";render();
+ navigator.geolocation.getCurrentPosition(position=>{
+  if(request!==walkStartRequest)return;
+  st.gpsStartPending=false;st.walkStartError="";st.walkMode="gps";
+  st.walkStartLocation=[position.coords.longitude,position.coords.latitude];
+  go("walk");render();
+ },error=>{
+  if(request!==walkStartRequest)return;
+  st.gpsStartPending=false;
+  st.walkStartError=error?.code===1
+   ?"Location permission was not granted. Choose the simulated walk, or allow location and try again."
+   :"Could not get your location. Check the device location setting or choose the simulated walk.";
+  render();
+ },{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+}
 app.addEventListener("click",e=>{
  const wc=e.target.closest("[data-walk]");if(wc){walkControl(wc.dataset.walk,wc);return;}
-  const b=e.target.closest("[data-go],[data-back],[data-route],[data-toast],[data-kind],[data-support],[data-send],[data-track],[data-notif],[data-tap],[data-reportat],[data-use-location],[data-remove-photo],[data-quick-toggle],[data-retry],[data-triage],[data-triage-accept]");if(!b)return;const d=b.dataset;
+  const b=e.target.closest("[data-go],[data-back],[data-route],[data-toast],[data-kind],[data-support],[data-send],[data-track],[data-notif],[data-tap],[data-reportat],[data-use-location],[data-remove-photo],[data-quick-toggle],[data-retry],[data-triage],[data-triage-accept],[data-start-gps],[data-start-simulation]");if(!b)return;const d=b.dataset;
+  if(d.startGps!==undefined){startGpsWalk();return;}
+  if(d.startSimulation!==undefined){walkStartRequest++;st.gpsStartPending=false;st.walkStartError="";st.walkMode="simulation";st.walkStartLocation=null;go("walk");render();return;}
   if(d.retry!==undefined){loadReports();return;}
   if(d.triage!==undefined){runTriage();return;}
   if(d.triageAccept&&KIND[d.triageAccept]){st.draft.kind=d.triageAccept;updateTriage();updatePinDetails();
