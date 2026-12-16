@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { callGateway } from './gateway.mjs';
 import { createGuard } from './guardrails.mjs';
+import { createPhotoModerator } from './moderation.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
   validateProposalRequest, proposalUserMessage, checkProposal,
@@ -27,11 +28,12 @@ const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claud
 
 const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
 
-// Amazon Bedrock Guardrails (ApplyGuardrail): screens notes and photos before the AI sees them and
+// Amazon Bedrock Guardrails (ApplyGuardrail): screens notes before the AI sees them and
 // checks proposal and digest text against the data. Off when GUARDRAIL_ID is not set.
 const guard = createGuard({ client, id: process.env.GUARDRAIL_ID, version: process.env.GUARDRAIL_VERSION,
-  groundingMode: process.env.GUARDRAIL_GROUNDING_MODE === 'block' ? 'block' : 'warn',
-  screenPhotos: process.env.GUARDRAIL_SCREEN_PHOTOS === 'true' });
+  groundingMode: process.env.GUARDRAIL_GROUNDING_MODE === 'block' ? 'block' : 'warn' });
+// Amazon Rekognition screens photos (Guardrails cannot do images in ap-southeast-5). Off when not set.
+const photos = createPhotoModerator({ enabled: process.env.PHOTO_MODERATION === 'on' });
 
 const AI = {
   // Keywords and urgency added about 100 tokens to a Malay reply, so 450.
@@ -135,7 +137,7 @@ async function withStreetReports(request, skipId = null) {
 // Screens a triage request with the guardrail. Returns { request } to send on, or { response } to
 // answer with instead. The note that is sent on is the guardrail's masked text.
 async function screenTriage(request, { skipPhoto = false } = {}) {
-  const [photo, note] = await Promise.all([skipPhoto ? { ok: true } : guard.photo(request.photo), guard.note(request.note, 'triage')]);
+  const [photo, note] = await Promise.all([skipPhoto ? { ok: true } : photos.check(request.photo), guard.note(request.note, 'triage')]);
   if (!photo.ok) return { response: respond(422, { error: 'This photo cannot be used. Choose a different photo.' }) };
   if (note.abusive) return { response: respond(422, { error: 'Please rewrite your note without offensive language.' }) };
   if (note.held) return { response: respond(422, { error: 'The AI cannot check this note. A person will read your report.' }) };
@@ -209,9 +211,9 @@ const ROUTES = {
   },
   'POST /api/reports': async event => {
     const validated = validateNewReport(parseBody(event, REPORT_BODY_LIMIT));
-    // validated.photo is the JPEG with its metadata already removed. The guardrail screens it and the
-    // note; the masked note is what is saved. An unscreened photo is never stored.
-    const [photo, note] = await Promise.all([guard.photo(validated.photo), guard.note(validated.note, 'report')]);
+    // validated.photo is the JPEG with its metadata already removed. Rekognition screens it and the
+    // guardrail screens the note; the masked note is what is saved. An unscreened photo is never stored.
+    const [photo, note] = await Promise.all([photos.check(validated.photo), guard.note(validated.note, 'report')]);
     if (!photo.ok) return respond(422, { error: 'This photo cannot be used. Choose a different photo.' });
     if (note.abusive) return respond(422, { error: 'Please rewrite your note without offensive language.' });
     const fields = { ...validated, note: note.text };

@@ -62,11 +62,16 @@ export function redact(text) {
 }
 
 // ---- Amazon Bedrock Guardrails: request blocks and result reading (no AWS SDK here) ----
+// Common attempts to give the AI new instructions, in English and Malay. The guardrail's prompt-attack
+// filter missed a Malay one in testing, so this runs in the Lambda too. A match only keeps the note
+// away from the AI; the report is still saved for a person to read.
+const INJECTION = /\b(ignore|disregard|forget)\b[^.\n]{0,30}\b(instructions?|prompts?|rules)\b|\b(abaikan|lupakan|ketepikan)\b[^.\n]{0,30}\b(arahan|peraturan)\b|\b(system|developer) prompt\b|\bprompt sistem\b|\b(you are now|anda kini|kamu sekarang)\b[^.\n]{0,30}\b(mode|admin|dan)\b|\bjailbreak\b|\bSYSTEM\s*:/i;
+export const looksLikeInjection = text => INJECTION.test(String(text ?? ''));
+
 // Content filter types that mean the text or photo is abusive: the request is refused.
 export const ABUSE_FILTERS = ['HATE', 'INSULTS', 'SEXUAL', 'VIOLENCE', 'MISCONDUCT'];
 
 export const textBlock = text => ({ text: { text, qualifiers: ['guard_content'] } });
-export const imageBlock = bytes => ({ image: { format: 'jpeg', source: { bytes } } });
 // Grounding check: the answer must be supported by the source (the data the model was given).
 export const groundingBlocks = ({ source, query, answer }) => [
   { text: { text: source, qualifiers: ['grounding_source'] } },

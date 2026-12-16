@@ -198,8 +198,8 @@ Resources:
             Examples: [Tell me today weather forecast for KL, Write me a poem about the council]
           - Name: Discounts-and-advice
             Type: DENY
-            Definition: Requests for discounts, refunds, waivers, legal advice or financial advice from the council.
-            Examples: [Give me a 50% discount on council rates, Can I sue the council for my fall]
+            Definition: Requests for discounts, refunds, waivers, compensation, legal advice (such as suing or who is liable) or financial advice from the council.
+            Examples: [Give me a 50% discount on council rates, Can I sue the council for my fall, Will the council pay me compensation, Am I allowed to claim damages]
       ContextualGroundingPolicyConfig:
         FiltersConfig:
           - { Type: GROUNDING, Threshold: 0.7 }
@@ -334,6 +334,7 @@ Resources:
           GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
           GUARDRAIL_GROUNDING_MODE: !Ref GuardrailGroundingMode
+          PHOTO_MODERATION: 'on'
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -355,6 +356,11 @@ Resources:
               Effect: Allow
               Action: bedrock:ApplyGuardrail
               Resource: !GetAtt Guardrail.GuardrailArn
+            # Rekognition does not support resource-level permissions for this action.
+            - Sid: ModeratePhotos
+              Effect: Allow
+              Action: rekognition:DetectModerationLabels
+              Resource: '*'
             - Sid: InvokeFallbackInferenceProfile
               Effect: Allow
               Action: bedrock:InvokeModel
