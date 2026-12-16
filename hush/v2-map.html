@@ -36,19 +36,6 @@
         </div>
       </div>
       <label class="sun-toggle"><input id="sun-toggle" type="checkbox" checked> Sun shadows</label>
-      <details id="shade-info-panel" class="shade-info-panel">
-        <summary id="shade-info-button" class="shade-info-button">How shade is estimated</summary>
-        <section class="shade-info-content" aria-labelledby="shade-info-title">
-          <h2 id="shade-info-title">Sun angle and building height</h2>
-          <p class="shade-info-intro">The map projects building shadows for the selected Kuala Lumpur time using the sun's position and mapped building heights.</p>
-          <div class="shade-formula-grid" aria-label="Shade estimate formulas">
-            <div class="shade-formula-card"><span>Sun position</span><strong>solar altitude and azimuth</strong><small>Calculated from date, time and Brickfields coordinates.</small></div>
-            <div class="shade-formula-card"><span>Shadow length</span><strong>H ÷ tan(α)</strong><small>H is building height; α is the sun's altitude above the horizon.</small></div>
-          </div>
-          <p class="shade-info-limit">Building heights are partly estimated. The map projects building footprints only; it does not include every tree, awning or local obstruction, and it does not estimate air temperature.</p>
-          <p class="shade-info-source">Sun position: NOAA solar calculation · Building footprints and mapped heights: OpenStreetMap.</p>
-        </section>
-      </details>
       <label class="destination-toggle"><input id="destination-toggle" type="checkbox" checked><span>Walking<br>Hotspots</span></label>
       <label class="destination-toggle myjalan-toggle"><input id="myjalan-toggle" type="checkbox" checked><span>MyJalan<br>complaints</span></label>
       <label class="satellite-toggle"><input id="satellite-toggle" type="checkbox" disabled> Satellite</label>

@@ -118,12 +118,6 @@ const dateParts = new Intl.DateTimeFormat('en-GB', {
 }).formatToParts(new Date());
 const datePart = type => dateParts.find(part => part.type === type).value;
 const sunDate = `${datePart('year')}-${datePart('month')}-${datePart('day')}`;
-const currentKualaLumpurHour = (() => {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
-  const part = type => Number(parts.find(item => item.type === type).value);
-  return part('hour') + part('minute') / 60;
-})();
-timeSlider.value = String(Math.round(currentKualaLumpurHour * 4) / 4);
 
 let shadowBuildings = [];
 let googleMap;
@@ -534,10 +528,10 @@ function renderShadows() {
   if (!source) return;
   const shadows = [];
   const hour = Number(timeSlider.value);
-  const endpoint = Math.round(hour) === 7 || Math.round(hour) === 19;
-  const shadowOpacity = endpoint ? .5 : .76;
+  const shadowOpacity = hour === 7 || hour === 19 ? .5 : .76;
   if (sunToggle.checked && shadowBuildings.length) {
     const sun = sunPosition(sunDate, hour, defaultCenter[1], defaultCenter[0]);
+    const endpoint = hour === 7 || hour === 19;
     if (sun.altitude > 0 || endpoint) {
       const projectedSun = endpoint ? { ...sun, altitude: Math.max(sun.altitude, 5) } : sun;
       for (const building of shadowBuildings) {
