@@ -1,18 +1,18 @@
 // Amazon Bedrock Guardrails through the ApplyGuardrail API (this account, same region as the Lambda).
-// ApplyGuardrail works on any text or JPEG, so it covers the CendekiAwan gateway path too, which
+// ApplyGuardrail works on any text, so it covers the CendekiAwan gateway path too, which
 // cannot carry a guardrail itself. Report text is never logged here.
 //
 // Failure rules:
 //   text   fails open: if the guardrail call fails, the regex redaction in core.mjs has already run.
-//   photos fail closed when screening is on (screenPhotos): an unscreened photo is not stored or sent.
+//   photos are not handled here: ApplyGuardrail refuses images in ap-southeast-5 (see moderation.mjs).
 // With no GUARDRAIL_ID (local runs, tests) every check passes through unchanged.
 // The AWS SDK is loaded on first use, so this module can be checked locally with plain Node.
-import { textBlock, imageBlock, groundingBlocks, readGuardrail } from './core.mjs';
+import { textBlock, groundingBlocks, readGuardrail, looksLikeInjection } from './core.mjs';
 
 const TIMEOUT_MS = 4000;
 
 // client and makeCommand can be replaced in tests; by default the Lambda's bundled SDK is used.
-export function createGuard({ client, makeCommand, id, version = 'DRAFT', groundingMode = 'warn', screenPhotos = false, log = entry => console.log(JSON.stringify(entry)) } = {}) {
+export function createGuard({ client, makeCommand, id, version = 'DRAFT', groundingMode = 'warn', log = entry => console.log(JSON.stringify(entry)) } = {}) {
   const enabled = Boolean(id);
   let bedrock = client ?? null;
   let command = makeCommand ?? null;
@@ -47,6 +47,10 @@ export function createGuard({ client, makeCommand, id, version = 'DRAFT', ground
     // Resident note, before it is saved or sent to the AI.
     // -> { text, held, abusive, checked }   held: keep the note away from the AI; abusive: refuse it.
     async note(text, stage = 'note') {
+      if (text && looksLikeInjection(text)) {
+        log({ task: 'guardrail', stage, blocked: true, policies: ['PROMPT_ATTACK_PATTERN'] });
+        return { text, held: true, abusive: false, checked: true };
+      }
       if (!enabled || !text) return { text, held: false, abusive: false, checked: false };
       try {
         const result = await apply(stage, 'INPUT', [textBlock(text)]);
@@ -54,20 +58,6 @@ export function createGuard({ client, makeCommand, id, version = 'DRAFT', ground
       } catch {
         log({ task: 'guardrail', stage, error: 'unavailable' });
         return { text, held: false, abusive: false, checked: false };
-      }
-    },
-
-    // Photo bytes (JPEG, metadata already removed). -> { ok, checked }
-    // Off unless screenPhotos is set: ApplyGuardrail refuses image blocks in ap-southeast-5, and a
-    // fail-closed check there would refuse every photo. Turn it on where image filters exist.
-    async photo(bytes) {
-      if (!enabled || !screenPhotos || !bytes) return { ok: true, checked: false };
-      try {
-        const result = await apply('photo', 'INPUT', [imageBlock(bytes)]);
-        return { ok: !result.blocked, checked: true };
-      } catch {
-        log({ task: 'guardrail', stage: 'photo', error: 'unavailable' });
-        return { ok: false, checked: false };
       }
     },
 
