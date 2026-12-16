@@ -55,7 +55,16 @@ jobs:
           use-installer: true
 
       - name: Deploy stack (S3, CloudFront, API Gateway, Lambda)
+        env:
+          # Optional repository variables. When unset, the template defaults apply
+          # (no alert email, 400 AI calls a day). SAM rejects an empty "Key=" value,
+          # so each one is passed only when it has a value.
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          AI_DAILY_LIMIT: ${{ vars.AI_DAILY_LIMIT }}
         run: |
+          overrides=("GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID")
+          if [ -n "$ALERT_EMAIL" ]; then overrides+=("AlertEmail=$ALERT_EMAIL"); fi
+          if [ -n "$AI_DAILY_LIMIT" ]; then overrides+=("AiDailyLimit=$AI_DAILY_LIMIT"); fi
           sam deploy \
             --template-file infra/template.yaml \
             --stack-name "$STACK_NAME" \
@@ -64,7 +73,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides "GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID" "AlertEmail=$ALERT_EMAIL" "AiDailyLimit=$AI_DAILY_LIMIT"
+            --parameter-overrides "${overrides[@]}"
 
       - name: Read stack outputs
         id: stack
