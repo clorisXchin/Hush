@@ -25,6 +25,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 #ui>*{pointer-events:none}
 #ui button,#ui input,#ui .sheet,#ui .page,#ui .tabs,#ui .navbar{pointer-events:auto}
 .searchbar{position:absolute;top:56px;left:12px;right:12px;display:flex;gap:10px;align-items:center}
+.hush-logo{display:block;width:28px;height:28px;flex:none}
 .search{flex:1;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:24px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);color:var(--sub);font-size:16px;text-align:left}
 .avatar{width:42px;height:42px;flex:none;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;box-shadow:0 1px 6px rgba(32,33,36,.28)}
 .locbtn{position:absolute;right:14px;bottom:234px;width:48px;height:48px;border-radius:50%;background:#fff;color:#3c4043;display:grid;place-items:center;box-shadow:0 1px 5px rgba(0,0,0,.25);z-index:601}
@@ -229,7 +230,7 @@ const I={
  pause:ic('<path d="M8 5v14M16 5v14"/>',24,2.6),
  play:ic('<path d="M8 5v14l11-7z"/>',24,2,'currentColor'),
  gps:ic('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
- g:'<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.5S5 14.9 5 9.5a7 7 0 0 1 14 0c0 5.4-7 13-7 13z" fill="#ea4335"/><path d="M5 9.5a7 7 0 0 1 7-7v7z" fill="#fbbc04"/><path d="M5 9.5h7v13S5 14.9 5 9.5z" fill="#34a853"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg>'
+ g:'<img class="hush-logo" src="./assets/hush-icon-navbar.svg" width="28" height="28" alt="" aria-hidden="true">',
 };
 const TABS=[['explore','Explore',I.pin],['you','You',I.book],['contribute','Contribute',I.plus]];
 
