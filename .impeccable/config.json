@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "hush/v2-map.html"
+        ],
+        "createdAt": "2026-12-16T04:59:01.769Z",
+        "reason": "Agent: budget result shell contains padded header, body, and footer; full-width outer canvas is intentional (verified in CSS)."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "hush/v2-map.html"
+        ],
+        "createdAt": "2026-12-16T04:59:19.989Z",
+        "reason": "Agent: established Hush map canvas from base commit 0ead9f75; feature addition preserves the existing visual system."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "hush/moovit-app.html"
+        ],
+        "createdAt": "2026-12-16T04:59:20.044Z",
+        "reason": "Agent: established resident app stage from base commit 0ead9f75; feature addition preserves the existing visual system."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "hush/v2-map.html"
+        ],
+        "createdAt": "2026-12-16T04:59:25.823Z",
+        "reason": "Agent: the flagged value is the 12%-alpha offset elevation shadow on the light budget result shell, not a colored glow on a dark surface."
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "hush/v2-map.html"
+        ],
+        "createdAt": "2026-12-16T04:59:25.879Z",
+        "reason": "Agent: this repeating dash is the semantic mapped-footpath symbol in the map legend, not surface decoration."
+      }
+    ]
+  }
+}
