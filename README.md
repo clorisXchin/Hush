@@ -10,7 +10,7 @@ The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little I
 |---|---|
 | `v2-map.html` | **Klang Valley portal** (default): the regional overview with MyJalan complaint pins. |
 | `v2-map.html?portal=brickfields` | **Brickfields portal**: the street planner, with street priority by hour, sun shadows from real building heights, walking hotspots, budgets and proposed changes. Both portals keep the same toolbar (portal switch, 2.5D view, Proposed changes, Reports, Resident app). |
-| `moovit-app.html` | Moovit-style resident app: nearby stations, street reports, and **Cooler walk to Little India** with a live walking figure (simulated, or your GPS). `?report=1` opens the report flow. |
+| `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking routes to Little India** with shade and crossing counts, walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
 | `map-3d.html` | 3D view of Brickfields buildings and proposed fixes. Opened from a saved plan on Jalan Tun Sambanthan. |
 | `map.html` | Older 2D editor: trace a route on the walking graph and place proposed fixes. |
 

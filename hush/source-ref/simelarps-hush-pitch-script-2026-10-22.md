@@ -46,7 +46,7 @@ The current planner ranks streets by modelled walking demand, issue condition, a
 
 ### [2:15 - 3:45] SECTION 3: LIVE DEMO WALKTHROUGH
 
-**[Sheikh Aqil / Product & Data Lead]** (Controlling live demo at sazweena.github.io/hush-demo)
+**[Sheikh Aqil / Product & Data Lead]**
 
 Now, let's see these formulas execute live across Elmina City Centre.
 

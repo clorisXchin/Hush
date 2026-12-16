@@ -1,6 +1,6 @@
 # Hush project context
 
-This working directory is the team repository, `sazweena/hush-demo`. Make product and UI changes here.
+This working directory is the team repository, `clorisXchin/Hush`. Make product and UI changes here.
 
 ## Reference archive
 

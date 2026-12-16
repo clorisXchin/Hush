@@ -5,3 +5,6 @@
 hush/v2-local-config.json
 .env
 .env.*
+
+# Kiro workspace settings and specs (local to each machine)
+.kiro/
