@@ -23,10 +23,22 @@ Parameters:
     Type: String
     Default: anthropic.claude-haiku-4-5-20251001-v1:0
     Description: Foundation model the fallback profile routes to (for the IAM policy).
+  GuardrailGroundingMode:
+    Type: String
+    Default: warn
+    AllowedValues: [warn, block]
+    Description: warn adds a warning to proposals and digests that fail the grounding check; block rejects them.
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Optional. Email address for CloudWatch alarm notifications (confirm the subscription email).
   LocalDevOrigins:
     Type: CommaDelimitedList
     Default: http://127.0.0.1:8765,http://localhost:8765
     Description: Exact origins allowed to call the API cross-origin during local development.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
 
 Resources:
   SiteBucket:
@@ -129,9 +141,152 @@ Resources:
             - { AttributeName: created_at, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
       PointInTimeRecoverySpecification:
-        PointInTimeRecoveryEnabled: false
+        PointInTimeRecoveryEnabled: true
       SSESpecification:
         SSEEnabled: true
+
+  # Amazon Bedrock Guardrail, applied by the Lambda through ApplyGuardrail (see backend/ai/guardrails.mjs).
+  # Input: resident notes and photos. Output: grounding check on proposals and report digests.
+  # Text only: image blocks are not allowed for ApplyGuardrail in ap-southeast-5 (checked on this account).
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub '${AWS::StackName}-guardrail'
+      Description: Hush resident reports, photos, proposals and digests
+      BlockedInputMessaging: This content cannot be processed by the Hush AI.
+      BlockedOutputsMessaging: This AI answer was blocked by a safety check.
+      ContentPolicyConfig:
+        FiltersConfig:
+          - { Type: HATE, InputStrength: MEDIUM, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+          - { Type: INSULTS, InputStrength: MEDIUM, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+          - { Type: SEXUAL, InputStrength: MEDIUM, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+          # LOW: residents describe near-misses with traffic, which should not be blocked as violence.
+          - { Type: VIOLENCE, InputStrength: LOW, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+          - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+          - { Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE, InputModalities: [TEXT], OutputModalities: [TEXT] }
+      SensitiveInformationPolicyConfig:
+        # NAME and ADDRESS are left out on purpose: Brickfields street names are people's names.
+        # InputAction/InputEnabled are required: with only Action, the policy was skipped in testing.
+        PiiEntitiesConfig:
+          - { Type: EMAIL, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: PHONE, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: CREDIT_DEBIT_CARD_NUMBER, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: CREDIT_DEBIT_CARD_CVV, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: CREDIT_DEBIT_CARD_EXPIRY, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: LICENSE_PLATE, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: PASSWORD, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+          - { Type: PIN, Action: ANONYMIZE, InputAction: ANONYMIZE, OutputAction: ANONYMIZE, InputEnabled: true, OutputEnabled: true }
+        # Malaysian IC (NRIC) is not a built-in type.
+        RegexesConfig:
+          - Name: malaysian-ic
+            Description: Malaysian IC number, 6-2-4 digits with optional dashes or spaces
+            Pattern: '\b\d{6}[- ]?\d{2}[- ]?\d{4}\b'
+            Action: ANONYMIZE
+            InputAction: ANONYMIZE
+            OutputAction: ANONYMIZE
+            InputEnabled: true
+            OutputEnabled: true
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: Politics
+            Type: DENY
+            Definition: Opinions about political parties, elections or politicians, not about a street problem.
+            Examples: [Which party should I vote for, The minister is corrupt and should resign]
+          - Name: General-chat-and-requests
+            Type: DENY
+            Definition: Requests for weather, trivia, jokes, coding help or any task that is not reporting a walking or street problem.
+            Examples: [Tell me today weather forecast for KL, Write me a poem about the council]
+          - Name: Discounts-and-advice
+            Type: DENY
+            Definition: Requests for discounts, refunds, waivers, legal advice or financial advice from the council.
+            Examples: [Give me a 50% discount on council rates, Can I sue the council for my fall]
+      ContextualGroundingPolicyConfig:
+        FiltersConfig:
+          - { Type: GROUNDING, Threshold: 0.7 }
+          - { Type: RELEVANCE, Threshold: 0.5 }
+
+  # Bump Description whenever the guardrail above changes. CloudFormation only creates a new
+  # version when this resource changes, and the Lambda uses this numbered version.
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt Guardrail.GuardrailId
+      Description: v1 PII, content, prompt attack, topics, grounding
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-alerts'
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # Counts guardrail actions from the structured log lines (policy names only, no report text).
+  GuardrailInterventionsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AiFunctionLogs
+      FilterPattern: '{ $.task = "guardrail" && $.policies = * }'
+      MetricTransformations:
+        - { MetricNamespace: Hush, MetricName: GuardrailInterventions, MetricValue: '1', DefaultValue: 0 }
+
+  GuardrailUnavailableFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AiFunctionLogs
+      FilterPattern: '{ $.task = "guardrail" && $.error = "unavailable" }'
+      MetricTransformations:
+        - { MetricNamespace: Hush, MetricName: GuardrailUnavailable, MetricValue: '1', DefaultValue: 0 }
+
+  GuardrailUnavailableAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-guardrail-unavailable'
+      AlarmDescription: Guardrail calls are failing, so photos are being refused and notes rely on regex redaction only.
+      Namespace: Hush
+      MetricName: GuardrailUnavailable
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # A burst of interventions means someone is probing the report form.
+  GuardrailSpikeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-guardrail-spike'
+      Namespace: Hush
+      MetricName: GuardrailInterventions
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-lambda-errors'
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref AiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
 
   AiApi:
     Type: AWS::Serverless::HttpApi
@@ -176,6 +331,9 @@ Resources:
           FALLBACK_MODEL_ID: !Ref FallbackModelId
           REPORTS_TABLE: !Ref ReportsTable
           PHOTOS_BUCKET: !Ref PhotosBucket
+          GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
+          GUARDRAIL_GROUNDING_MODE: !Ref GuardrailGroundingMode
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -193,6 +351,10 @@ Resources:
               Effect: Allow
               Action: execute-api:Invoke
               Resource: !Ref GatewayInvokeArn
+            - Sid: ApplyHushGuardrail
+              Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource: !GetAtt Guardrail.GuardrailArn
             - Sid: InvokeFallbackInferenceProfile
               Effect: Allow
               Action: bedrock:InvokeModel

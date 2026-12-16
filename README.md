@@ -61,6 +61,22 @@ The whole request finishes within about 24 seconds. Each answer shows which mode
 
 Lambda accepts only listed fields, applies the 800-character note limit, removes email addresses, phone numbers and Malaysian IC numbers from notes, and checks the model's JSON before returning it. It does not log report text, prompts, photos or model output. Names and exact coordinates are not sent to the AI. A photo is sent only for report triage, after Lambda has removed its metadata (EXIF, including GPS position). The report digest and proposal drafts never receive photos. Proposal drafts are not stored; a draft lasts only until the panel closes.
 
+## Guardrails (Amazon Bedrock Guardrails)
+
+`infra/template.yaml` creates one guardrail. The Lambda applies it with the `ApplyGuardrail` API (`backend/ai/guardrails.mjs`), which also covers the CendekiAwan gateway path, because the gateway cannot carry a guardrail itself. It is off when `GUARDRAIL_ID` is not set, as in local runs.
+
+| Policy | Applied to | When it triggers |
+|---|---|---|
+| Sensitive information (email, phone, card number, CVV, expiry, licence plate, password, PIN, and a custom Malaysian IC pattern) | Resident notes | The text is masked; the masked text is what is saved and sent to the AI. Names and addresses are not masked, because Brickfields street names are people's names. |
+| Content filters (hate, insults, sexual, violence, misconduct) | Notes | The report is refused with a 422 so the resident can rewrite it. |
+| Prompt attack | Notes | The report is saved, but the AI never sees it. Its triage is marked unavailable and `held`, so a person reads it. |
+| Denied topics (politics, general chat, discounts and legal or financial advice) | Notes | Same as prompt attack. |
+| Contextual grounding | Proposal drafts and report digests | The text is compared with the street or report data the model was given. By default a warning is added to the result; set `GuardrailGroundingMode=block` to reject it. |
+
+The regex redaction in `core.mjs` still runs first (email, phone, IC, and now card numbers, also in street names and the report source), so Malaysian IC numbers and contact details are removed even if the guardrail is down. If a guardrail call fails, text carries on with the regex-redacted note. Logs record only the stage and policy names, never report text. CloudWatch alarms (to the `hush-alerts` SNS topic, optional `AlertEmail` parameter) cover guardrail failures, bursts of interventions and Lambda errors.
+
+Guardrail definition changes need a new version: edit the `Description` of `GuardrailVersion` in the template. Checked on the sandbox account (16 Dec 2026): in ap-southeast-5 the text policies, denied topics, prompt attack, PII and contextual grounding can be created, but **image filters are not available and `ApplyGuardrail` refuses image blocks**. So photos are not screened by the guardrail (`GUARDRAIL_SCREEN_PHOTOS` is off); they still get EXIF removal and the prompt tells the AI to ignore text in them. Amazon Rekognition `DetectModerationLabels` does respond in ap-southeast-5 and is the likely replacement. The PII policy only works with explicit `InputAction`/`InputEnabled`; with just `Action` it was silently skipped.
+
 ## Shared reports (Amazon DynamoDB)
 
 On the deployed site, resident reports are shared through CloudFront → API Gateway → Lambda → DynamoDB, so a report sent from a phone appears in the Brickfields portal on any other device.
@@ -75,7 +91,7 @@ On the deployed site, resident reports are shared through CloudFront → API Gat
 
 ## Deploy to AWS
 
-`infra/template.yaml` (AWS SAM) creates a private S3 bucket behind CloudFront for the site and another for report photos, an HTTP API with throttling (5 requests per second, burst 10) and the Lambda function in `backend/ai/`. The Lambda role may only call the CendekiAwan gateway (`execute-api:Invoke` on its `/prod/*/v1/*` routes) and the Claude Haiku 4.5 inference profile and model. `infra/bootstrap.yaml` creates the GitHub OIDC provider and the deploy role once; deploy it with your own sign-in after a new sandbox lease. `.github/workflows/deploy.yml` runs on every push to `main`: it runs the tests, assumes the deploy role through GitHub OIDC, deploys the stack in `ap-southeast-5`, uploads `hush/` to S3 with `Cache-Control: no-cache` (browsers check for a newer copy on each visit, so a deploy shows without a hard refresh) and clears the CloudFront cache. No AWS keys are stored in GitHub. The role ARN is the repository variable `AWS_DEPLOY_ROLE_ARN`.
+`infra/template.yaml` (AWS SAM) creates a private S3 bucket behind CloudFront for the site and another for report photos, an HTTP API with throttling (5 requests per second, burst 10) and the Lambda function in `backend/ai/`. The Lambda role may only call the CendekiAwan gateway (`execute-api:Invoke` on its `/prod/*/v1/*` routes), the Claude Haiku 4.5 inference profile and model, and `bedrock:ApplyGuardrail` on this stack's guardrail. After pulling the guardrail change, redeploy `infra/bootstrap.yaml` once with your own sign-in so the deploy role may manage guardrails, alarms and the SNS topic. `infra/bootstrap.yaml` creates the GitHub OIDC provider and the deploy role once; deploy it with your own sign-in after a new sandbox lease. `.github/workflows/deploy.yml` runs on every push to `main`: it runs the tests, assumes the deploy role through GitHub OIDC, deploys the stack in `ap-southeast-5`, uploads `hush/` to S3 with `Cache-Control: no-cache` (browsers check for a newer copy on each visit, so a deploy shows without a hard refresh) and clears the CloudFront cache. No AWS keys are stored in GitHub. The role ARN is the repository variable `AWS_DEPLOY_ROLE_ARN`.
 
 Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`), and the buttons say AI is unavailable. To try them against the deployed API, set `aiApiBase` to the CloudFront URL in your local copy and don't commit that change. The API allows `http://127.0.0.1:8765` and `http://localhost:8765` for this.
 

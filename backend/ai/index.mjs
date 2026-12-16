@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { callGateway } from './gateway.mjs';
+import { createGuard } from './guardrails.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
   validateProposalRequest, proposalUserMessage, checkProposal,
@@ -25,6 +26,12 @@ const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
 const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
 
 const client = new BedrockRuntimeClient({ maxAttempts: 2, retryMode: 'standard' });
+
+// Amazon Bedrock Guardrails (ApplyGuardrail): screens notes and photos before the AI sees them and
+// checks proposal and digest text against the data. Off when GUARDRAIL_ID is not set.
+const guard = createGuard({ client, id: process.env.GUARDRAIL_ID, version: process.env.GUARDRAIL_VERSION,
+  groundingMode: process.env.GUARDRAIL_GROUNDING_MODE === 'block' ? 'block' : 'warn',
+  screenPhotos: process.env.GUARDRAIL_SCREEN_PHOTOS === 'true' });
 
 const AI = {
   // Keywords and urgency added about 100 tokens to a Malay reply, so 450.
@@ -125,11 +132,33 @@ async function withStreetReports(request, skipId = null) {
   return { ...request, existing };
 }
 
+// Screens a triage request with the guardrail. Returns { request } to send on, or { response } to
+// answer with instead. The note that is sent on is the guardrail's masked text.
+async function screenTriage(request, { skipPhoto = false } = {}) {
+  const [photo, note] = await Promise.all([skipPhoto ? { ok: true } : guard.photo(request.photo), guard.note(request.note, 'triage')]);
+  if (!photo.ok) return { response: respond(422, { error: 'This photo cannot be used. Choose a different photo.' }) };
+  if (note.abusive) return { response: respond(422, { error: 'Please rewrite your note without offensive language.' }) };
+  if (note.held) return { response: respond(422, { error: 'The AI cannot check this note. A person will read your report.' }) };
+  return { request: { ...request, note: note.text } };
+}
+
+// Checks AI text against the data it was given. Returns a response to send instead when the
+// guardrail is set to block; otherwise adds a warning to the result and returns null.
+async function groundingGate(stage, source, query, result, parts) {
+  const check = await guard.grounding({ stage, source, query, answer: parts.filter(Boolean).join('\n') });
+  if (check.grounded) return null;
+  if (guard.groundingMode === 'block') return respond(502, { error: 'The AI answer could not be checked against the data. Try again later.' });
+  result.warnings = [...(result.warnings ?? []), 'Some statements could not be matched to the street or report data. Check before use.'];
+  return null;
+}
+
 const savedTriage = answer => ({ ...answer.checked, model: answer.model, model_name: modelName(answer.model) });
 
 const ROUTES = {
   'POST /api/ai/triage': async event => {
-    const request = await withStreetReports(validateTriageRequest(parseBody(event, REPORT_BODY_LIMIT)));
+    const screened = await screenTriage(validateTriageRequest(parseBody(event, REPORT_BODY_LIMIT)));
+    if (screened.response) return screened.response;
+    const request = await withStreetReports(screened.request);
     const answer = await runAi('triage', request, 24000);
     return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
   },
@@ -138,7 +167,12 @@ const ROUTES = {
     // Counts and notes come from the shared reports, not from the browser.
     if (TABLE) request = { ...request, ...streetSummary(await streetReports(request.street)) };
     const answer = await runAi('proposal', request, 24000);
-    return answer.checked ? aiSuccess(answer) : aiFailure(answer.attempts);
+    if (!answer.checked) return aiFailure(answer.attempts);
+    const draft = answer.checked;
+    const blocked = await groundingGate('proposal', JSON.stringify(request),
+      'Explain why this street is high priority, compare the options against the budget and recommend one.',
+      draft, [draft.why, draft.recommendation, ...draft.options.map(o => o.assessment), ...draft.steps, ...draft.kpis]);
+    return blocked ?? aiSuccess(answer);
   },
   // Digest of the newest shared reports. Reports are read here, not taken from the browser, so the
   // endpoint cannot be used for other text. The digest is cached until those reports change.
@@ -149,7 +183,8 @@ const ROUTES = {
     if (!TABLE) return respond(503, { error: 'Shared reports are not configured' });
     const reports = digestRecords(await listReports());
     if (!reports.length) return respond(422, { error: 'There are no reports to summarise yet.' });
-    const fingerprint = createHash('sha256').update(JSON.stringify(reports)).digest('hex');
+    // The prompt is part of the fingerprint, so changing it never serves an answer written under the old one.
+    const fingerprint = createHash('sha256').update(DIGEST_SYSTEM_PROMPT).update(JSON.stringify(reports)).digest('hex');
     const cached = await getDigestCache();
     if (cached?.fingerprint === fingerprint) {
       console.log(JSON.stringify({ task: 'digest', cached: true }));
@@ -157,6 +192,11 @@ const ROUTES = {
     }
     const answer = await runAi('digest', { reports }, 24000);
     if (!answer.checked) return aiFailure(answer.attempts);
+    const digest = answer.checked;
+    const blocked = await groundingGate('digest', JSON.stringify(reports),
+      'Summarise the patterns in these resident reports.',
+      digest, [digest.overview, ...digest.patterns.map(p => p.summary)]);
+    if (blocked) return blocked;
     const response = { result: answer.checked, model: answer.model, model_name: modelName(answer.model),
       generated_at: new Date().toISOString(), reports_included: reports.length, usage: answer.usage };
     await putDigestCache(fingerprint, response);
@@ -168,10 +208,17 @@ const ROUTES = {
     return respond(200, { reports: (await listReports({ road })).map(publicReport) });
   },
   'POST /api/reports': async event => {
-    const fields = validateNewReport(parseBody(event, REPORT_BODY_LIMIT));
+    const validated = validateNewReport(parseBody(event, REPORT_BODY_LIMIT));
+    // validated.photo is the JPEG with its metadata already removed. The guardrail screens it and the
+    // note; the masked note is what is saved. An unscreened photo is never stored.
+    const [photo, note] = await Promise.all([guard.photo(validated.photo), guard.note(validated.note, 'report')]);
+    if (!photo.ok) return respond(422, { error: 'This photo cannot be used. Choose a different photo.' });
+    if (note.abusive) return respond(422, { error: 'Please rewrite your note without offensive language.' });
+    const fields = { ...validated, note: note.text };
     let triage = { unavailable: true };
-    if (fields.note.length >= 3 || fields.photo) {
-      // fields.photo is the JPEG with its metadata already removed by validateNewReport.
+    // A held note (off-topic or an attack on the AI) is still saved for a person to read, but the AI never sees it.
+    if (note.held) triage = { unavailable: true, held: 'guardrail' };
+    else if (fields.note.length >= 3 || fields.photo) {
       const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [], photo: fields.photo || null });
       const answer = await runAi('triage', request, 15000);
       if (answer.checked) triage = savedTriage(answer);
@@ -189,7 +236,9 @@ const ROUTES = {
     if (item.triage?.urgency) return respond(200, { report: publicReport(item) });
     const note = String(item.note || '').trim();
     if (note.length < 3) return respond(422, { error: 'This report has no note for the AI to sort.' });
-    const request = await withStreetReports({ note: note.slice(0, 800), street: item.road_name, existing: [] }, item.id);
+    const screened = await screenTriage({ note: note.slice(0, 800), street: item.road_name, existing: [], photo: null }, { skipPhoto: true });
+    if (screened.response) return screened.response;
+    const request = await withStreetReports(screened.request, item.id);
     const answer = await runAi('triage', request, 24000);
     if (!answer.checked) return aiFailure(answer.attempts);
     return respond(200, { report: publicReport(await saveTriage(item.id, savedTriage(answer))) });

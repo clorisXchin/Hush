@@ -19,7 +19,8 @@ const validPoint = point => Array.isArray(point) && point.length === 2 && point.
   && point[0] >= 101.6775 && point[0] <= 101.6955 && point[1] >= 3.1215 && point[1] <= 3.1405;
 
 export function publicReport(item) {
-  const triage = item.triage?.unavailable ? { unavailable: true }
+  // held: a Bedrock guardrail kept the note away from the AI, so a person should read it.
+  const triage = item.triage?.unavailable ? { unavailable: true, held: Boolean(item.triage.held) }
     : item.triage ? { category: item.triage.category, language: item.triage.language,
       english_summary: item.triage.english_summary, possible_duplicate_of: item.triage.possible_duplicate_of ?? null,
       reply: item.triage.reply, model_name: item.triage.model_name,
@@ -42,13 +43,13 @@ export function validateNewReport(body) {
   if (extra.length) throw new RequestError('Request has unsupported fields');
   if (!KINDS.includes(body.kind) || !validPoint(body.coordinates))
     throw new RequestError('Choose a valid problem and location inside Brickfields');
-  const road = typeof body.road_name === 'string' ? body.road_name.trim() : '';
+  const road = typeof body.road_name === 'string' ? redact(body.road_name.trim()) : '';
   if (!road || road.length > 160) throw new RequestError('Choose a street');
   if (body.note !== undefined && typeof body.note !== 'string') throw new RequestError('note must be text');
   const note = (body.note || '').trim();
   if (note.length > NOTE_LIMIT) throw new RequestError('note is too long');
   if (body.kind === 'other' && !note) throw new RequestError('Describe the problem');
-  const source = typeof body.source === 'string' && body.source.trim() ? body.source.trim().slice(0, 40) : 'Resident app';
+  const source = typeof body.source === 'string' && body.source.trim() ? redact(body.source.trim().slice(0, 40)) : 'Resident app';
   // A photo is checked and stripped of its metadata here; it is stored in S3, not in the table.
   const photo = body.photo === undefined || body.photo === null || !PHOTOS_BUCKET ? null : decodePhoto(body.photo);
   return { kind: body.kind, coordinates: body.coordinates.map(value => Number(value.toFixed(6))),
