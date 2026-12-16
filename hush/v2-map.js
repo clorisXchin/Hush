@@ -81,10 +81,12 @@ const skyTones = {
 const maxNightOpacity = .72;
 function nightOpacityAt(hour) {
   if (hour >= 19 && hour < 20.5) return maxNightOpacity * (hour - 19) / 1.5;
-  return hour >= 20.5 || hour < 6.25 ? maxNightOpacity : 0;
+  if (hour >= 20.5 || hour < 6) return maxNightOpacity;
+  if (hour < 6.5) return maxNightOpacity * (6.5 - hour) / .5;
+  return 0;
 }
 function skyToneAt(hour) {
-  return skyTones[Math.round(hour)] ?? (hour >= 19 || hour < 6.25 ? skyTones[19] : undefined);
+  return skyTones[Math.round(hour)] ?? (hour >= 19 || hour < 6.5 ? skyTones[19] : undefined);
 }
 const map = new maplibregl.Map({
   container: 'map',
