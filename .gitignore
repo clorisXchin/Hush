@@ -1,3 +1,7 @@
 .DS_STORE
 .playwright-mcp
 .impeccable
+# Local keys and environment files
+hush/v2-local-config.json
+.env
+.env.*

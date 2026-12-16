@@ -1,4 +1,4 @@
-import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
+import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import * as THREE from 'three';
 import { budgetMin, budgetMax, defaultBudget, planForBudget, fixedPlanForBudget } from './v2-street-plan.mjs';
 import { featuredStreetName } from './v2-street-priority.mjs';

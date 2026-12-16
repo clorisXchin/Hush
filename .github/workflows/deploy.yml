@@ -64,7 +64,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides "GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID"
+            --parameter-overrides "GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID" "AlertEmail=$ALERT_EMAIL" "AiDailyLimit=$AI_DAILY_LIMIT"
 
       - name: Read stack outputs
         id: stack

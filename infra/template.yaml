@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/* to an
-  HTTDP API and a Lambda function that calls Amazon Bedrock. Resident reports stay in the browser.
+  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/* and /api/reports*
+  to an HTTP API and a Lambda function that calls Amazon Bedrock (with Guardrails) and Amazon
+  Rekognition. Resident reports are shared in DynamoDB; report photos go to a private S3 bucket.
 
 Parameters:
   GatewayModel:
@@ -28,6 +29,14 @@ Parameters:
     Default: warn
     AllowedValues: [warn, block]
     Description: warn adds a warning to proposals and digests that fail the grounding check; block rejects them.
+  AiDailyLimit:
+    Type: Number
+    Default: 400
+    Description: Most AI model calls per day (UTC) across all routes. A hard stop on cost; the Lambda answers 503 after it.
+  BudgetUsd:
+    Type: Number
+    Default: 20
+    Description: Monthly cost budget in USD. Alerts go to AlertEmail at 50% and 75% of actual spend. Credits are not netted off.
   AlertEmail:
     Type: String
     Default: ''
@@ -140,6 +149,10 @@ Resources:
             - { AttributeName: scope, KeyType: HASH }
             - { AttributeName: created_at, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
+      # Counters for the daily AI cap and the hourly "me too" limit expire on their own.
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
       SSESpecification:
@@ -283,10 +296,43 @@ Resources:
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1
-      Threshold: 5
+      Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
+
+  ApiServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-api-5xx'
+      AlarmDescription: The API answered with a server error.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions: [{ Name: ApiId, Value: !Ref AiApi }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # Budgets email the address directly. Credits are not netted off, so credit-paid usage still counts.
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlertEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-monthly'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 75, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
 
   AiApi:
     Type: AWS::Serverless::HttpApi
@@ -324,6 +370,8 @@ Resources:
       Architectures: [arm64]
       MemorySize: 256
       Timeout: 25
+      # Every deploy publishes a numbered version behind the alias "live", so rollback is one command (README).
+      AutoPublishAlias: live
       Environment:
         Variables:
           GATEWAY_URL: !Ref GatewayUrl
@@ -331,6 +379,7 @@ Resources:
           FALLBACK_MODEL_ID: !Ref FallbackModelId
           REPORTS_TABLE: !Ref ReportsTable
           PHOTOS_BUCKET: !Ref PhotosBucket
+          AI_DAILY_LIMIT: !Ref AiDailyLimit
           GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
           GUARDRAIL_GROUNDING_MODE: !Ref GuardrailGroundingMode
@@ -413,7 +462,30 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AiFunction}'
-      RetentionInDays: 14
+      RetentionInDays: 7
+
+  # Security headers on every response. The CSP is report-only for now: pages use inline scripts and
+  # styles, Google Fonts and map tiles, so it is switched to enforcing after a browser check (README).
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-security-headers'
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Preload: false, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: 'geolocation=(self), camera=(self), microphone=()', Override: true }
+            - Header: Content-Security-Policy-Report-Only
+              Override: true
+              Value: >-
+                default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+                font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:;
+                connect-src 'self' https://tiles.openfreemap.org https://tile.openstreetmap.org;
+                worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'
 
   Distribution:
     Type: AWS::CloudFront::Distribution
@@ -448,6 +520,7 @@ Resources:
           AllowedMethods: [GET, HEAD]
           CachedMethods: [GET, HEAD]
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
         CacheBehaviors:
           - PathPattern: /report-photos/*
             TargetOriginId: report-photos
@@ -456,6 +529,7 @@ Resources:
             AllowedMethods: [GET, HEAD]
             CachedMethods: [GET, HEAD]
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
           - PathPattern: /api/ai/*
             TargetOriginId: ai-api
             ViewerProtocolPolicy: https-only
@@ -463,6 +537,7 @@ Resources:
             CachedMethods: [GET, HEAD]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
           - PathPattern: /api/reports*
             TargetOriginId: ai-api
             ViewerProtocolPolicy: https-only
@@ -470,8 +545,12 @@ Resources:
             CachedMethods: [GET, HEAD]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
 
 Outputs:
+  FunctionAlias:
+    Description: Alias the API calls. Point it at an older version to roll back (README).
+    Value: !Ref AiFunction.Alias
   ReportsTableName:
     Value: !Ref ReportsTable
   SiteUrl:
