@@ -1,5 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
+import { loadCloudCover, cloudCoverAt } from './v2-weather.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget } from './v2-street-plan.mjs';
@@ -15,6 +16,8 @@ const timeSlider = document.getElementById('time-slider');
 const timeOutput = document.getElementById('time-output');
 const timeClock = document.getElementById('time-clock');
 const clockHourHand = document.getElementById('clock-hour-hand');
+const clockMinuteHand = document.getElementById('clock-minute-hand');
+const shadeInfoPanel = document.getElementById('shade-info-panel');
 const streetDetail = document.getElementById('street-detail');
 const budgetDialog = document.getElementById('budget-dialog');
 const budgetForm = document.getElementById('budget-form');
@@ -106,8 +109,16 @@ const dateParts = new Intl.DateTimeFormat('en-GB', {
 }).formatToParts(new Date());
 const datePart = type => dateParts.find(part => part.type === type).value;
 const sunDate = `${datePart('year')}-${datePart('month')}-${datePart('day')}`;
+const currentKualaLumpurHour = (() => {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const part = type => Number(parts.find(item => item.type === type).value);
+  return part('hour') + part('minute') / 60;
+})();
+timeSlider.value = String(Math.round(currentKualaLumpurHour * 4) / 4);
 
 let shadowBuildings = [];
+let cloudCoverByHour = null;
+let weatherStatus = 'loading';
 let googleMap;
 let googleShadows = [];
 let googleSelection;
@@ -302,16 +313,19 @@ function createPriorityPin(name) {
 }
 
 function formatHour(hour) {
-  return `${hour % 12 || 12}:00 ${hour < 12 ? 'AM' : 'PM'}`;
+  const minutes = Math.round(hour * 60) % 1440;
+  const hours = Math.floor(minutes / 60);
+  return `${hours % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
 function updateTime() {
   const hour = Number(timeSlider.value);
   timeOutput.value = formatHour(hour);
   timeSlider.setAttribute('aria-valuetext', timeOutput.value);
-  const tone = skyTones[hour];
+  const tone = skyTones[Math.round(hour)];
   timeClock.style.setProperty('--clock-face', tone?.color ?? '#e7eee8');
-  timeClock.style.setProperty('--clock-ink', hour === 7 || hour === 19 ? '#fff' : '#173029');
+  timeClock.style.setProperty('--clock-ink', Math.round(hour) === 7 || Math.round(hour) === 19 ? '#fff' : '#173029');
+  clockMinuteHand.setAttribute('transform', `rotate(${Math.round(hour * 60) % 60 * 6} 20 20)`);
   clockHourHand.setAttribute('transform', `rotate(${hour * 30} 20 20)`);
   renderShadows();
   renderPriority();
@@ -320,7 +334,7 @@ function updateTime() {
 
 function renderSkyTone() {
   if (!map.getLayer('sky-tone-wash')) return;
-  const tone = skyTones[Number(timeSlider.value)];
+  const tone = skyTones[Math.round(Number(timeSlider.value))];
   map.setPaintProperty('osm', 'raster-brightness-max', tone?.brightness ?? 1);
   map.setPaintProperty('osm', 'raster-saturation', tone?.saturation ?? 0);
   map.setPaintProperty('sky-tone-wash', 'background-color', tone?.color ?? '#ffffff');
@@ -504,14 +518,18 @@ map.on('move', updateEdgeIndicators);
 map.on('resize', updateEdgeIndicators);
 
 function renderShadows() {
+  updateShadeInfo();
   const source = map.getSource('sun-shadows');
   if (!source) return;
   const shadows = [];
   const hour = Number(timeSlider.value);
-  const shadowOpacity = hour === 7 || hour === 19 ? .5 : .76;
+  const endpoint = Math.round(hour) === 7 || Math.round(hour) === 19;
+  const geometricOpacity = endpoint ? .5 : .76;
+  const cloudCover = cloudCoverAt(hour, cloudCoverByHour);
+  const directSunFactor = cloudCover === null ? 1 : 1 - cloudCover / 100;
+  const shadowOpacity = geometricOpacity * directSunFactor;
   if (sunToggle.checked && shadowBuildings.length) {
     const sun = sunPosition(sunDate, hour, defaultCenter[1], defaultCenter[0]);
-    const endpoint = hour === 7 || hour === 19;
     if (sun.altitude > 0 || endpoint) {
       const projectedSun = endpoint ? { ...sun, altitude: Math.max(sun.altitude, 5) } : sun;
       for (const building of shadowBuildings) {
@@ -534,6 +552,33 @@ function renderShadows() {
     clickable: false,
     zIndex: 1,
   })) : [];
+}
+
+function updateShadeInfo() {
+  if (!shadeInfoPanel) return;
+  const hour = Number(timeSlider.value);
+  const cloudCover = cloudCoverAt(hour, cloudCoverByHour);
+  const weatherLine = shadeInfoPanel.querySelector('[data-weather-summary]');
+  const exposureLine = shadeInfoPanel.querySelector('[data-exposure-factor]');
+  const shadowLine = shadeInfoPanel.querySelector('[data-shadow-factor]');
+  if (weatherLine) weatherLine.textContent = weatherStatus === 'loading' ? 'Loading hourly cloud cover…'
+    : cloudCover === null ? 'Cloud cover unavailable for this hour; showing geometry only.'
+      : `${Math.round(cloudCover)}% cloud cover · hourly forecast/model for the ${formatHour(Math.round(hour))} hour`;
+  if (exposureLine) exposureLine.textContent = cloudCover === null ? 'Geometry only · cloud factor unavailable'
+    : `${Math.round(100 - cloudCover)}% direct-sun factor`;
+  if (shadowLine) shadowLine.textContent = `${Math.round((cloudCover === null ? 1 : 1 - cloudCover / 100) * 100)}% opacity multiplier`;
+}
+
+async function loadWeather() {
+  try {
+    cloudCoverByHour = await loadCloudCover();
+    weatherStatus = 'ready';
+  } catch (error) {
+    cloudCoverByHour = null;
+    weatherStatus = 'unavailable';
+    console.warn('Hourly cloud-cover data unavailable; using geometric shadows only.', error?.message || 'Weather request failed');
+  }
+  renderShadows();
 }
 
 function streetCameraOffset() {
@@ -1615,4 +1660,5 @@ budgetDialog.querySelectorAll('[data-close-budget]').forEach(button =>
   button.addEventListener('click', () => budgetDialog.close()));
 sunToggle.addEventListener('change', renderShadows);
 updateTime();
+loadWeather();
 loadMap();

@@ -25,17 +25,19 @@ node scripts/build-brickfields.mjs
 
 **Building heights.** A building uses its OpenStreetMap `height` if it has one. Otherwise it uses `building:levels` × 3.2 m. Otherwise it uses a typical height for its type, such as 7 m for a house or 60 m for a hotel. Each building records which method was used (`heightSource`). Only 26 buildings have a mapped height and 145 have mapped levels, so most heights are estimates.
 
+**Map shadows.** The time slider starts at the current Kuala Lumpur time and spans the full day; moving it selects a time for the map. Building shadow length is estimated as `height ÷ tan(sun altitude)`, with sun altitude and azimuth calculated from the date, time and Brickfields coordinates. Hourly cloud cover from [Open-Meteo](https://open-meteo.com/) scales the shadow overlay by `1 − cloud cover / 100`. This changes shadow strength, not shadow geometry. If weather data is unavailable, the map shows geometry-only shadows. The “How shade is estimated” panel shows the selected hour, cloud cover and factors. This is a forecast/model estimate, not a street-level shade or temperature measurement.
+
 **Walking routes** (`brickfields-walk-routes.json`) run from KL Sentral (node 5391767170) to Little India (node 4327707896) over walkable OpenStreetMap ways.
 - *Shortest route:* the fewest metres.
 - *Hush shaded route:* each segment is weighted by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and by crossing type. Signalised and marked crossings are preferred over unmarked ones.
 - Walking time assumes 80 m per minute. Turn instructions come from the street names and angles in the route.
 
 **Live walk.** A flat heading-up map on the [OpenFreeMap](https://openfreemap.org/) Liberty style, like Google Maps walking navigation. If that style can't load, it falls back to OpenStreetMap tiles. A solid blue stick figure sits low on the screen and the map turns so the walking direction points up. The Normal Route / Shaded Route pill switches routes mid-walk, keeping your place.
-- *Without GPS:* the avatar moves along the route at walking pace (80 m per minute).
-- *GPS on* (locate button): the phone's position is snapped to the route. If it's more than 60 m away, the app tells the walker they're off the route.
+- *Start with GPS:* the resident app asks for location when the walker chooses this option. The map follows the live device position; route progress is snapped to the selected route when within 60 m. A blue dot and message show when the device is farther away. GPS loss stops route progress and offers the simulated walk.
+- *Preview simulated walk:* the avatar moves along the route at walking pace (80 m per minute). This option remains available when the user prefers not to share device location with the browser.
 - The camera is locked in first person behind the walker and turns with the route; only pinch zoom is free. The route not being walked shows in grey, and the walker is drawn above bridge, tree and place icons (a bridge icon fades while it is crossed).
 - The map is recoloured to a Google Maps-like palette. It has no traffic colours, because Hush has no traffic data.
-- Positions stay in the browser and are not sent anywhere.
+- Device coordinates are used only in the browser and are not sent to Hush.
 
 **Estimates, not measurements.** Street priority, walker numbers, shade share, fix costs and impact are planning inputs. The seeded resident reports on six real Brickfields streets are sample activity. None of these have been checked on site.
 
