@@ -19,7 +19,7 @@
 | T1 Clear message when the AI fails | Live | 502/503 messages in `index.mjs`; route tests for both models failing, quota, and the daily limit |
 | T2 Throttling | Live | API stage 5 requests per second, burst 10, lower per AI route |
 | T3 Rollback | **After deploy** | Lambda alias `live`, `workflow_dispatch` `ref`, README "Roll back". Tag `stable-<date>` after the evidence run |
-| T4 Three typical uses | **After deploy** | `docs/evidence/` |
+| T4 Three typical uses | **After deploy** | `docs/evidence/` (a model benchmark is already there) |
 
 ## Cost-controlled
 | ID | Status | Evidence |
