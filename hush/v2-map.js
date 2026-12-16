@@ -15,6 +15,8 @@ const timeSlider = document.getElementById('time-slider');
 const timeOutput = document.getElementById('time-output');
 const timeClock = document.getElementById('time-clock');
 const clockHourHand = document.getElementById('clock-hour-hand');
+const clockMinuteHand = document.getElementById('clock-minute-hand');
+const nightOverlay = document.getElementById('night-overlay');
 const streetDetail = document.getElementById('street-detail');
 const budgetDialog = document.getElementById('budget-dialog');
 const budgetForm = document.getElementById('budget-form');
@@ -76,6 +78,16 @@ const skyTones = {
   18: { color: '#e5a164', opacity: .21, brightness: .84 },
   19: { color: '#2f405e', opacity: .3, brightness: .7, saturation: -.2 },
 };
+const maxNightOpacity = .72;
+function nightOpacityAt(hour) {
+  if (hour >= 19 && hour < 20.5) return maxNightOpacity * (hour - 19) / 1.5;
+  if (hour >= 20.5 || hour < 6) return maxNightOpacity;
+  if (hour < 6.5) return maxNightOpacity * (6.5 - hour) / .5;
+  return 0;
+}
+function skyToneAt(hour) {
+  return skyTones[Math.round(hour)] ?? (hour >= 19 || hour < 6.5 ? skyTones[19] : undefined);
+}
 const map = new maplibregl.Map({
   container: 'map',
   style: {
@@ -302,16 +314,23 @@ function createPriorityPin(name) {
 }
 
 function formatHour(hour) {
-  return `${hour % 12 || 12}:00 ${hour < 12 ? 'AM' : 'PM'}`;
+  const minutes = Math.round(hour * 60) % 1440;
+  const hours = Math.floor(minutes / 60);
+  return `${hours % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
 function updateTime() {
   const hour = Number(timeSlider.value);
+  const nightOpacity = nightOpacityAt(hour);
+  const night = nightOpacity > 0;
   timeOutput.value = formatHour(hour);
   timeSlider.setAttribute('aria-valuetext', timeOutput.value);
-  const tone = skyTones[hour];
-  timeClock.style.setProperty('--clock-face', tone?.color ?? '#e7eee8');
-  timeClock.style.setProperty('--clock-ink', hour === 7 || hour === 19 ? '#fff' : '#173029');
+  const tone = skyToneAt(hour);
+  timeClock.style.setProperty('--clock-face', night ? '#05070c' : tone?.color ?? '#e7eee8');
+  timeClock.style.setProperty('--clock-ink', night || Math.round(hour) === 7 || Math.round(hour) === 19 ? '#fff' : '#173029');
+  nightOverlay.style.opacity = String(nightOpacity);
+  nightOverlay.hidden = nightOpacity === 0;
+  clockMinuteHand.setAttribute('transform', `rotate(${Math.round(hour * 60) % 60 * 6} 20 20)`);
   clockHourHand.setAttribute('transform', `rotate(${hour * 30} 20 20)`);
   renderShadows();
   renderPriority();
@@ -320,7 +339,8 @@ function updateTime() {
 
 function renderSkyTone() {
   if (!map.getLayer('sky-tone-wash')) return;
-  const tone = skyTones[Number(timeSlider.value)];
+  const hour = Number(timeSlider.value);
+  const tone = skyToneAt(hour);
   map.setPaintProperty('osm', 'raster-brightness-max', tone?.brightness ?? 1);
   map.setPaintProperty('osm', 'raster-saturation', tone?.saturation ?? 0);
   map.setPaintProperty('sky-tone-wash', 'background-color', tone?.color ?? '#ffffff');
