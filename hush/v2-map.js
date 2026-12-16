@@ -78,7 +78,14 @@ const skyTones = {
   18: { color: '#e5a164', opacity: .21, brightness: .84 },
   19: { color: '#2f405e', opacity: .3, brightness: .7, saturation: -.2 },
 };
-const isNightHour = hour => hour >= 19.5 || hour < 6.25;
+const maxNightOpacity = .72;
+function nightOpacityAt(hour) {
+  if (hour >= 19 && hour < 20.5) return maxNightOpacity * (hour - 19) / 1.5;
+  return hour >= 20.5 || hour < 6.25 ? maxNightOpacity : 0;
+}
+function skyToneAt(hour) {
+  return skyTones[Math.round(hour)] ?? (hour >= 19 || hour < 6.25 ? skyTones[19] : undefined);
+}
 const map = new maplibregl.Map({
   container: 'map',
   style: {
@@ -318,13 +325,15 @@ function formatHour(hour) {
 
 function updateTime() {
   const hour = Number(timeSlider.value);
-  const night = isNightHour(hour);
+  const nightOpacity = nightOpacityAt(hour);
+  const night = nightOpacity > 0;
   timeOutput.value = formatHour(hour);
   timeSlider.setAttribute('aria-valuetext', timeOutput.value);
-  const tone = skyTones[Math.round(hour)];
+  const tone = skyToneAt(hour);
   timeClock.style.setProperty('--clock-face', night ? '#05070c' : tone?.color ?? '#e7eee8');
   timeClock.style.setProperty('--clock-ink', night || Math.round(hour) === 7 || Math.round(hour) === 19 ? '#fff' : '#173029');
-  nightOverlay.hidden = !night;
+  nightOverlay.style.opacity = String(nightOpacity);
+  nightOverlay.hidden = nightOpacity === 0;
   clockMinuteHand.setAttribute('transform', `rotate(${Math.round(hour * 60) % 60 * 6} 20 20)`);
   clockHourHand.setAttribute('transform', `rotate(${hour * 30} 20 20)`);
   renderShadows();
@@ -335,12 +344,11 @@ function updateTime() {
 function renderSkyTone() {
   if (!map.getLayer('sky-tone-wash')) return;
   const hour = Number(timeSlider.value);
-  const night = isNightHour(hour);
-  const tone = skyTones[Math.round(hour)];
+  const tone = skyToneAt(hour);
   map.setPaintProperty('osm', 'raster-brightness-max', tone?.brightness ?? 1);
   map.setPaintProperty('osm', 'raster-saturation', tone?.saturation ?? 0);
-  map.setPaintProperty('sky-tone-wash', 'background-color', night ? '#000000' : tone?.color ?? '#ffffff');
-  map.setPaintProperty('sky-tone-wash', 'background-opacity', night ? 1 : tone?.opacity ?? 0);
+  map.setPaintProperty('sky-tone-wash', 'background-color', tone?.color ?? '#ffffff');
+  map.setPaintProperty('sky-tone-wash', 'background-opacity', tone?.opacity ?? 0);
 }
 
 function renderPriority() {
