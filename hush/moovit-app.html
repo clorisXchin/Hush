@@ -1,758 +1,698 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hush | Moovit integration</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="./assets/hush-icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
+<title>Hush | Moovit integration</title>
 <link rel="stylesheet" href="./vendor/leaflet.css">
-<link rel="stylesheet" href="./vendor/maplibre-gl/maplibre-gl.css">
 <style>
-:root{--hdr:#ffffff;--red:#f26b21;--red2:#ff7a33;--cream:#fff2e9;--ink:#1d1d1d;--muted:#6b6b6b;--line:#ececec;--bg:#ffffff;--stage:#e9e6e2;--hush:#12302a;
- --cool:#2e9d6c;--warm:#e0a019;--hot:#d2412a;--night:#4b5f8a;--brown:#7a6a58;--map:#eef0ec;--block:#dcdfd9;--park:#cfe6cf;--water:#cfe1ec}
+:root{--blue:#1a73e8;--teal:#0b806f;--ink:#202124;--sub:#5f6368;--line:#e8eaed;--red:#ea4335}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%}
-body{min-height:100dvh;flex-direction:column;align-items:center;font-family:"Montserrat","Gotham","Helvetica Neue",Arial,sans-serif;background:var(--stage);color:var(--ink);display:flex;justify-content:flex-start;padding:16px 12px 24px}
-button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid var(--red);outline-offset:2px}
-.phone-fit{position:relative;flex:none;width:397px;height:834px}
-.phone-fit>.phone{position:absolute;top:0;left:0;transform-origin:0 0}
-.phone *{box-sizing:border-box}
-.phone{width:397px;height:834px;box-sizing:border-box;background:var(--bg);border:11px solid #111;border-radius:48px;overflow:hidden;position:relative;box-shadow:0 30px 60px -30px rgba(0,0,0,.5);display:flex;flex-direction:column;flex:none}
-.scroll{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none;-ms-overflow-style:none}
-.scroll::-webkit-scrollbar{display:none}
-.hdr{background:var(--hdr);border-radius:0 0 26px 26px;padding:40px 20px 22px;display:flex;align-items:center;gap:16px;color:#fff}
-.hdr img{height:48px;display:block}
-.hdr .sp{flex:1}
-.ib{border:0;background:transparent;color:#fff;width:40px;height:40px;display:grid;place-items:center;position:relative;padding:0}
-.ib .dot{position:absolute;top:4px;right:4px;min-width:16px;height:16px;border-radius:8px;background:var(--red2);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
-.av{width:52px;height:52px;border-radius:50%;background:#d9d9d9;border:0;display:grid;place-items:center;overflow:hidden;padding:0}
-.sec{padding:22px 20px 8px}
-.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
-.sh h2{margin:0;font-size:17px;font-weight:600}
-.vl{border:0;background:none;font-size:15px;font-weight:500;display:flex;align-items:center;gap:8px;color:var(--ink);padding:0}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 6px}
-.qa{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:700;text-align:center;line-height:1.25;color:var(--ink);padding:0;position:relative}
-.circ{width:62px;height:62px;border-radius:50%;background:var(--cream);display:grid;place-items:center}
-.qa .new{position:absolute;top:-6px;right:4px;background:var(--red2);color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;letter-spacing:.03em}
-.qa.hl .circ{box-shadow:0 0 0 2px var(--red2)}
-.qa.hl .circ img{display:block;width:40px;height:40px;object-fit:contain}
-.div{height:8px;background:#f6f6f6;margin:18px 0 0;border-top:1px solid var(--line)}
-.card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 6px 16px -12px rgba(0,0,0,.25)}
-.heat{background:linear-gradient(120deg,var(--red),#e8823d);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
-.heat b{font-size:34px;font-weight:800;line-height:1;display:block}
-.heat small{font-size:12px;font-weight:500;opacity:.95}
-.cardbody{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
-svg.mm{display:block;width:100%;height:auto;border-radius:12px;background:var(--map)}
-.btn{display:block;border:0;border-radius:12px;background:var(--red);color:#fff;font-weight:600;font-size:15px;padding:14px;width:100%;text-align:center;text-decoration:none}
-.btn.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.legend{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
-.ramp{display:inline-block;width:60px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--warm),var(--hot));vertical-align:middle;margin:0 4px}
-.voucher{width:200px}
-.voucher .img{height:200px;background:linear-gradient(160deg,#c9a487,#7d5a45);display:grid;place-items:center;color:#fff;font-weight:700;text-align:center;font-size:18px;line-height:1.2}
-.vt{font-size:16px;font-weight:600;margin:10px 0 24px}
-.top{background:var(--hdr);color:#fff;border-radius:0 0 22px 22px;padding:40px 16px 16px;display:flex;align-items:center;gap:12px}
-.top .hush-mark{width:30px;height:30px;padding:3px;border-radius:8px;background:var(--hush);object-fit:contain;flex:none}
-.back{border:0;background:rgba(255,255,255,.12);color:#fff;width:36px;height:36px;border-radius:50%;font-size:20px;line-height:1;display:grid;place-items:center;padding:0}
-.top h1{margin:0;font-size:17px;font-weight:700}
-.top small{display:block;font-size:11.5px;opacity:.75;font-weight:500}
-.pad{padding:16px 18px 24px;display:flex;flex-direction:column;gap:14px}
-.row{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
-.row h3{margin:0;font-size:14px;font-weight:700}
-.row p{margin:2px 0 0;font-size:12px;color:var(--muted)}
-.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
-.p-Received{background:#f1f1f1}.p-Seen{background:#e5e9f4;color:#33457a}.p-Planned{background:#fbecd2;color:#8a5a00}.p-Built{background:#dff1e8;color:#1d6b49}
-.opt{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px;display:flex;gap:14px;align-items:center;text-align:left;width:100%}
-.opt .circ{width:48px;height:48px;flex:none}
-.opt b{display:block;font-size:14px}
-.opt small{font-size:12px;color:var(--muted)}
-.metoo{background:var(--cream);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px}
-.metoo button{border:0;background:var(--red);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;white-space:nowrap}
-.report-map-wrap{height:230px;position:relative;overflow:hidden;border-radius:13px;background:#e9eee8}
-.report-map{height:100%;width:100%}
-.report-map-wrap .leaflet-control-attribution{font-size:9px}
-.report-pin{position:absolute;left:50%;top:50%;z-index:500;transform:translate(-50%,-100%);pointer-events:none;filter:drop-shadow(0 2px 3px #0005)}
-.location-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);line-height:1.35}
-.location-row button{border:1px solid #e5d5ca;border-radius:9px;background:#fff8f3;color:#a9482c;padding:8px 9px;font-size:11px;font-weight:700;flex:none}
-.location-row p{margin:0}
-.pin-help{font-size:12px;margin:0;color:#444}
-.photo-box{border:1px solid #e6d8ce;border-radius:13px;padding:10px 12px;background:#fffaf6}
-.photo-box-title{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.photo-box-title svg{color:var(--red);flex:none}
-.photo-box-title b{display:block;font-size:13px}
-.photo-box-title small{display:block;font-size:11px;color:var(--muted)}
-.photo-actions{display:flex;gap:8px}
-.photo-actions label{display:grid;place-items:center;position:relative;flex:1;min-height:42px;border:1px solid var(--red);border-radius:9px;color:var(--red);font-size:11px;font-weight:700;cursor:pointer;text-align:center}
-.photo-actions label:first-child{background:var(--red);color:#fff}
-.photo-actions input{position:absolute;width:1px;height:1px;opacity:0}
-.photo-actions label:focus-within{outline:3px solid var(--red);outline-offset:2px}
-.photo-preview{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:11px}
-.photo-preview button{border:0;background:none;color:var(--red);font-weight:700}
+html,body{height:100%;margin:0}
+body{background:#dfe2e6;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.phone{position:relative;width:393px;height:852px;border-radius:48px;overflow:hidden;background:#fff;box-shadow:0 0 0 12px #111,0 30px 60px -20px rgba(0,0,0,.5);transform-origin:center}
+@media (max-width:500px){body{background:#fff}.phone{width:100vw;height:100dvh;border-radius:0;box-shadow:none;transform:none!important}}
+#map{position:absolute;inset:0;z-index:0}
+.gm-pin{background:none;border:0}
+.leaflet-control-attribution{font-size:9px}
+.status{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
+.sicons{display:flex;gap:6px;align-items:center}
+#ui{position:absolute;inset:0;z-index:500;pointer-events:none}
+#ui>*{pointer-events:none}
+#ui button,#ui input,#ui .sheet,#ui .page,#ui .tabs,#ui .navbar{pointer-events:auto}
+.searchbar{position:absolute;top:56px;left:12px;right:12px;display:flex;gap:10px;align-items:center}
+.search{flex:1;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:24px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);color:var(--sub);font-size:16px;text-align:left}
+.avatar{width:42px;height:42px;flex:none;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;box-shadow:0 1px 6px rgba(32,33,36,.28)}
+.locbtn{position:absolute;right:14px;bottom:234px;width:48px;height:48px;border-radius:50%;background:#fff;color:#3c4043;display:grid;place-items:center;box-shadow:0 1px 5px rgba(0,0,0,.25);z-index:601}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:200px;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14);display:flex;flex-direction:column;transition:height .25s ease;z-index:600}
+.sheet.tabbed{bottom:84px}
+.sheet.dragging{transition:none}
+.grab{height:26px;flex:none;display:grid;place-items:center;touch-action:none;cursor:grab}
+.grab::before{content:"";width:36px;height:4px;border-radius:2px;background:#dadce0}
+.sheet-body{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 24px;overscroll-behavior:contain}
+.sheet-title{margin:6px 0 10px;font-size:20px;font-weight:500}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;display:grid;grid-template-columns:repeat(3,1fr);padding:6px 0 20px;background:#fff;border-top:1px solid var(--line);z-index:700}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--sub)}
+.tab-ico{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+.tabs button.on{color:#0b5e51;font-weight:600}
+.tabs button.on .tab-ico{background:#d3ece7;color:#0b5e51}
+.page{position:absolute;inset:0;z-index:650;background:#fff;padding:54px 16px 0;display:flex;flex-direction:column;overflow:hidden}
+.page.tabbed{padding-bottom:84px}
+.page-title{font-size:28px;font-weight:500;margin:10px 0 14px}
+.page-scroll{flex:1;min-height:0;overflow-y:auto;padding-bottom:24px}
+.topbar{display:flex;align-items:center;gap:8px;height:52px;flex:none}
+.field{flex:1;min-width:0;height:46px;border:0;border-radius:23px;background:#f1f3f4;padding:0 16px;font-size:16px;outline:none}
+.iconbtn{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;color:#3c4043}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;flex:none;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:34px;padding:0 14px;border-radius:17px;border:1px solid #dadce0;font-size:14px;font-weight:500}
+.chip.on{background:#e8f0fe;color:#1967d2;border-color:#d2e3fc}
+.rows{list-style:none;margin:0;padding:0}
+.rows li:last-child .row{border-bottom:0}
+.row{width:100%;display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);text-align:left}
+.ico{width:36px;height:36px;flex:none;border-radius:50%;color:#fff;font-size:15px;font-weight:700;display:grid;place-items:center}
+.row-txt{flex:1;min-width:0;display:grid;gap:2px}
+.row-txt b{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-txt small{font-size:13px;color:var(--sub)}
+.row .bm{color:var(--blue);flex:none}
+.note-foot{font-size:12.5px;color:var(--sub);line-height:1.4;margin:14px 0 0}
+.empty{padding:40px 8px;text-align:center;color:var(--sub)}
+.empty b{display:block;color:var(--ink);font-size:17px;font-weight:500;margin-bottom:6px}
+.empty p{margin:0;font-size:14px;line-height:1.4}
+.ph{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.ph h2{margin:4px 0 2px;font-size:22px;font-weight:500;line-height:1.2}
+.ph p{margin:0;color:var(--sub);font-size:14px}
+.ph-btns{display:flex;gap:4px;flex:none}
+.ph-btns .iconbtn{width:38px;height:38px;background:#f1f3f4}
+.actions{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 6px;padding:0 16px;scrollbar-width:none}
+.actions::-webkit-scrollbar{display:none}
+.pill{flex:none;height:40px;padding:0 16px;border-radius:20px;background:#f1f3f4;display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:500}
+.pill.primary{background:var(--teal);color:#fff;font-weight:600}
+.pill[aria-pressed="true"]{background:#e8f0fe;color:#1967d2}
+.sheet h3{font-size:15px;margin:16px 0 8px;font-weight:500}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0}
+.link{display:inline-block;margin-top:14px;color:var(--blue);font-size:14px;font-weight:500}
+.route-card{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;align-items:center;gap:4px;padding:6px 10px 6px 4px;border-radius:16px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);pointer-events:none}
+.ends{flex:1;min-width:0;font-size:15px}
+.end{display:flex;align-items:center;gap:12px;height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.end+.end{border-top:1px solid var(--line)}
+.dot-you{width:12px;height:12px;flex:none;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px #d2e3fc}
+.dot-to{width:12px;height:12px;flex:none;border-radius:50%;background:var(--red)}
+.opts{list-style:none;margin:0;padding:0}
+.opt{width:100%;display:flex;align-items:center;gap:14px;padding:14px 4px;border-bottom:1px solid var(--line);text-align:left}
+.opt-ico{width:36px;height:36px;flex:none;display:grid;place-items:center;color:var(--sub)}
+.opt-txt{flex:1;min-width:0;display:grid;gap:2px}
+.opt-txt b{font-size:16px;font-weight:500}
+.opt-txt small{font-size:13px;color:var(--sub)}
+.opt-time{font-size:16px;color:var(--sub)}
+.opt.on .opt-txt b,.opt.on .opt-time,.opt.on .opt-ico{color:var(--teal)}
+.opt .check{flex:none;color:var(--teal)}
+.start{margin-top:14px;width:100%;height:50px;border-radius:25px;background:var(--blue);color:#fff;font-size:16px;font-weight:600}
+.navcard{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:16px;background:#202124;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none}
+.navcard b{display:block;font-size:17px;font-weight:500}
+.navcard small{font-size:13px;color:#c4c7c5}
+.nav-ico{width:40px;height:40px;flex:none;display:grid;place-items:center;color:#fff}
+.navbar{position:absolute;left:0;right:0;bottom:0;z-index:600;height:116px;display:flex;align-items:center;justify-content:space-between;padding:0 20px 24px;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14)}
+.navinfo b{display:block;font-size:24px;font-weight:500;color:#188038}
+.navinfo small{font-size:14px;color:var(--sub)}
+.exit{height:44px;padding:0 22px;border-radius:22px;background:#f1f3f4;color:#d93025;font-size:15px;font-weight:600}
+#toast{position:absolute;left:50%;top:118px;transform:translate(-50%,-8px);background:#323232;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;white-space:nowrap;opacity:0;transition:opacity .2s,transform .2s;z-index:1200;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.route-note{font-size:14px;color:var(--sub);margin:4px 0 8px}
+.route-error{font-size:13.5px;color:#b3261e;margin:4px 0 8px;line-height:1.4}
+.navctl{display:flex;align-items:center;gap:8px}
+.round{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:#f1f3f4;color:#3c4043}
+.round[aria-pressed="true"]{background:#d2e3fc;color:#1967d2}
+/* Step 3: street reports */
+.pin{position:absolute;left:50%;margin-left:-16px;width:32px;height:44px;z-index:550;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.float-top{position:absolute;top:56px;left:12px;right:12px;z-index:600;display:flex;align-items:center;gap:10px;pointer-events:none}
+.fab{width:44px;height:44px;flex:none;border-radius:50%;background:#fff;color:#3c4043;display:grid;place-items:center;box-shadow:0 1px 5px rgba(0,0,0,.25)}
+.float-title{padding:10px 16px;border-radius:20px;background:#fff;font-size:14px;font-weight:600;box-shadow:0 1px 5px rgba(0,0,0,.25)}
+.title-sm{font-size:20px;margin:0 0 0 4px}
+.step{margin:4px 0 8px}
+.loc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.loc-row b{display:block;font-size:15px;font-weight:500}
+.loc-row small{font-size:13px;color:var(--sub)}
+.field-label{display:block;font-size:14px;font-weight:500;margin:14px 0 6px}
+textarea#note{display:block;width:100%;min-height:72px;border:1px solid #dadce0;border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;resize:none}
+.photo-row{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:44px}
+.photo-add{position:relative;cursor:pointer}
+.photo-add input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .thumb{width:52px;height:52px;border-radius:10px;object-fit:cover}
-textarea{width:100%;border:1px solid #dedede;border-radius:12px;padding:10px 12px;resize:none;min-height:60px}
-.ok{width:76px;height:76px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:36px;font-weight:800;margin:24px auto 0}
-.center{text-align:center}
-.center h2{margin:8px 0 4px;font-size:22px}
-.center p{margin:0;color:var(--muted);font-size:13px}
+.start:disabled{background:#c4c7c5;cursor:not-allowed}
+.pill-wide{width:100%;display:flex;align-items:center;gap:12px;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;text-align:left}
+.center-page{align-items:center;justify-content:center;text-align:center}
+.okmark{width:72px;height:72px;border-radius:50%;background:#188038;color:#fff;display:grid;place-items:center;font-size:34px;margin:0 auto 12px}
+.done-title{font-size:22px;font-weight:500;margin:0 0 8px}
+.done-text{font-size:14px;color:var(--sub);line-height:1.45;margin:0 0 20px;max-width:300px}
+.center-page .start{max-width:300px}
+.center-page .pill-wide{max-width:300px}
+.rstatus{flex:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#f1f3f4;color:#3c4043;white-space:nowrap}
+.s-Received{background:#f1f3f4}.s-Seen{background:#e8f0fe;color:#1967d2}.s-Planned{background:#fef7e0;color:#8a5a00}.s-Built{background:#e6f4ea;color:#188038}
+.track-head{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.track-head>div{flex:1;min-width:0;display:grid;gap:2px}
+.track-head b{font-size:16px;font-weight:500}
+.track-head small{font-size:13px;color:var(--sub)}
+.track-photo{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-bottom:12px}
+.track-note{font-size:15px;line-height:1.45;margin:0 0 12px}
+.sec-h{font-size:15px;font-weight:500;margin:16px 0 10px}
 .steps{list-style:none;margin:0;padding:0}
 .steps li{display:grid;grid-template-columns:28px 1fr;gap:12px;padding-bottom:16px;position:relative}
-.steps li::after{content:"";position:absolute;left:13px;top:26px;bottom:2px;width:2px;background:#e6e6e6}
+.steps li::after{content:"";position:absolute;left:13px;top:28px;bottom:2px;width:2px;background:#e0e0e0}
 .steps li:last-child::after{display:none}
-.sd{width:28px;height:28px;border-radius:50%;border:2px solid #ddd;display:grid;place-items:center;font-size:12px;font-weight:800;color:#999;background:#fff;z-index:1}
-.sd.done{background:var(--red);border-color:var(--red);color:#fff}
-.sd.now{border-color:var(--red);color:var(--red)}
-.steps b{display:block;font-size:14px}
-.steps span{font-size:12px;color:var(--muted)}
-.reply{background:var(--cream);border-radius:12px;padding:10px 12px;font-size:13px}
-.reply small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
-.notif{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;gap:12px;text-align:left;width:100%;background:#fff}
-.notif.un{background:var(--cream);border-color:#f0dccb}
-.notif b{display:block;font-size:13.5px}
-.notif span{font-size:12px;color:var(--muted)}
-.ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
-.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#222;color:#fff;font-size:13px;font-weight:600;padding:10px 14px;border-radius:12px;white-space:nowrap;z-index:10}
-.sheet{background:var(--cream);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.report-feed{display:grid;gap:9px}.report-feed h3{font-size:15px;margin:2px 0 0}.report-feed .row{min-height:58px}.report-feed .row span:last-child{flex:none}
-.report-match{border:1px solid #ead7ca;border-radius:13px;background:#fffaf6;padding:12px;display:grid;gap:9px}.report-match h3{font-size:14px;margin:0}.report-match p{font-size:12px;color:var(--muted);margin:0}.report-match-item{display:grid;gap:5px;padding:9px 0;border-top:1px solid #ead7ca}.report-match-item:first-of-type{border-top:0}.report-match-item .row{padding:0;border:0;background:transparent}.report-match-item .btn{min-height:42px;padding:10px 12px;font-size:12px}.report-match-item .btn:disabled{opacity:1;background:#e8eee9;color:#285c47}
-.report-error{border:1px solid #dba79d;border-radius:11px;background:#fff4f1;color:#8c3126;padding:11px;font-size:12px}.report-error button{display:block;margin-top:7px;border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;padding:7px 0}
-.street-select{display:grid;gap:5px;font-size:12px;font-weight:700}.street-select select{width:100%;min-height:42px;border:1px solid #d8d8d8;border-radius:10px;background:#fff;padding:8px;color:var(--ink)}
-.ai-box{display:grid;gap:8px}.ai-box .btn{padding:11px;font-size:14px}.ai-card{display:grid;gap:8px;border:1px solid #cfe2dc;border-radius:12px;background:#f3faf7;padding:11px;font-size:13px}.ai-card small{font-size:11px;color:var(--muted)}.ai-card p{margin:0;line-height:1.4}
-.ai-dup{display:grid;gap:6px;border-top:1px solid #cfe2dc;padding-top:8px}.ai-dup p{font-size:12px;color:var(--muted)}.ai-status{margin:0;font-size:12px;color:var(--muted)}.ai-error{margin:0;border:1px solid #dba79d;border-radius:11px;background:#fff4f1;color:#8c3126;padding:10px;font-size:12px}
-.browser-note{font-size:11px;color:var(--muted);line-height:1.4;margin:0}.report-mini{display:grid;gap:4px;min-width:0}.report-mini small{font-size:11px;color:var(--muted)}
-/* Moovit-style shell for the Hush resident integration */
-.top{background:#fff;color:var(--ink);border-radius:0;border-bottom:1px solid var(--line);padding:40px 14px 12px}
-.top .back{background:#f2f2f2;color:var(--ink)}
-.top small{opacity:1;color:var(--muted)}
-.mv-screen{min-height:100%;display:flex;flex-direction:column}
-.mv-screen>.pad{flex:1}
-.mv-map{position:relative;background:var(--map);padding:96px 0 0}
-.mv-map svg.mm{border-radius:0}
-.mv-search{position:absolute;top:38px;left:14px;right:14px;display:flex;gap:10px;align-items:center}
-.mv-search-box{flex:1;display:flex;align-items:center;gap:10px;height:50px;padding:0 16px;border:0;border-radius:25px;background:#fff;color:var(--muted);font-size:16px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.16);text-align:left}
-.mv-search-box svg{color:var(--red)}
-.mv-avatar{width:46px;height:46px;border:0;border-radius:50%;background:var(--red);display:grid;place-items:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.16)}
-.mv-avatar svg{width:30px;height:30px}
-.mv-shortcuts{position:absolute;top:98px;left:14px;display:flex;gap:8px}
-.mv-shortcuts button{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:0;border-radius:17px;background:#fff;font-size:12.5px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.14)}
-.mv-shortcuts span{color:var(--red)}
-.mv-sheet{flex:1;margin-top:-18px;position:relative;background:#fff;border-radius:20px 20px 0 0;padding:16px 16px 20px;box-shadow:0 -6px 16px -10px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:16px}
-.mv-sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#ddd;margin:-6px auto 0}
-.mv-hush{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:1px solid #cfe7df;border-radius:14px;background:#eef8f4;text-align:left}
-.mv-hush-icon{width:48px;height:48px;border-radius:12px;background:#fff;display:grid;place-items:center;flex:none}
-.mv-hush b{display:block;font-size:15px}
-.mv-hush small{display:block;font-size:12px;color:var(--muted)}
-.mv-new{display:inline-block;margin-bottom:2px;padding:1px 7px;border-radius:999px;background:#0b806f;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.03em}
-.mv-chev{margin-left:auto;font-size:24px;color:#0b806f}
-.mv-section h2{margin:0;font-size:16px;font-weight:700}
-.mv-sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.mv-sh button{border:0;background:none;color:var(--red);font-weight:700;font-size:13px;padding:4px 0}
-.mv-stop{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
-.mv-stop-icon{width:34px;height:34px;border-radius:50%;background:#f2f2f2;display:grid;place-items:center;font-weight:800;color:var(--ink);flex:none}
-.mv-stop-main{flex:1;min-width:0}
-.mv-stop-main b{display:block;font-size:14px}
-.mv-stop-main small{font-size:12px;color:var(--muted)}
-.mv-lines{display:flex;gap:4px}
-.mv-lines i{font-style:normal;color:#fff;font-size:10.5px;font-weight:800;padding:3px 7px;border-radius:5px}
-.mv-foot{text-align:center}
-.mv-route{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left}
-.mv-route.on{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
-.mv-route-dot{width:12px;height:36px;border-radius:6px;flex:none}
-.mv-route-main{flex:1;display:grid;gap:2px}
-.mv-route-main b{font-size:14.5px}
-.mv-route-main small{font-size:12px;color:var(--muted)}
-.mv-route-main .mv-ok{color:#0b6b5c;font-weight:600}
-.mv-route-main .mv-warn{color:#9b5b00;font-weight:600}
-.mv-tag{padding:3px 9px;border-radius:999px;background:#0b806f;color:#fff;font-size:11px;font-weight:800}
-.mv-tabs{position:sticky;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);margin-top:auto;padding:6px 4px 14px;background:#fff;border-top:1px solid var(--line)}
-.mv-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:#8a8a8a;font-size:11px;font-weight:700;padding:4px 0}
-.mv-tabs button.on{color:var(--red)}
-/* Brickfields maps and live walk */
-.mv-map{padding:0}
-.mv-home-map{height:300px;width:100%;background:#e9eee8}
-.mv-search,.mv-shortcuts{z-index:600}
-.mv-route-map{height:250px;border-radius:13px;overflow:hidden;background:#e9eee8}
-.mv-pin span{display:grid;place-items:center;width:26px;height:26px;border:2px solid #fff;border-radius:50%;color:#fff;font:800 11px/1 Arial,sans-serif;box-shadow:0 2px 5px #0005}
-.mv-cross{display:grid!important;place-items:center;border:2px solid #fff;border-radius:5px;color:#fff;font:800 11px/1 Arial,sans-serif;box-shadow:0 1px 4px #0005}
-.mv-cross-signals,.mv-cross-marked{background:#0b806f}
-.mv-cross-unmarked{background:#e0a019}
-.mv-walk{position:relative;height:100%;overflow:hidden;background:#eef0ec}
-.mv-walk-map{position:absolute;inset:0}
-.mv-walk-top{position:absolute;z-index:5;top:36px;left:10px;right:10px;display:flex;flex-direction:column;align-items:center;gap:10px}
-.mv-nav-card{align-self:stretch;display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:#0b5e51;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25)}
-.mv-nav-turn{width:34px;flex:none;text-align:center;font-size:30px;font-weight:800;line-height:1}
-.mv-nav-text b{display:block;font-size:19px;font-weight:700;line-height:1.2}
-.mv-nav-text small{font-size:13px;opacity:.85}
-.mv-route-toggle{display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.97);box-shadow:0 3px 12px rgba(0,0,0,.18)}
-.mv-route-toggle button{border:0;background:none;border-radius:999px;padding:8px 15px;font-size:12.5px;font-weight:700;color:#3c4043}
-.mv-route-toggle button[aria-pressed="true"]{background:#0b5e51;color:#fff}
-.mv-route-toggle button[data-walk="route-usual"][aria-pressed="true"]{background:#1a73e8}
-.mv-fabs{position:absolute;z-index:5;right:12px;bottom:118px;display:flex;flex-direction:column;gap:14px}
-.mv-fab{width:54px;height:54px;padding:0;border:0;border-radius:50%;background:#fff;color:#3c4043;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-.mv-fab[aria-pressed="true"]{color:#1a73e8;box-shadow:0 0 0 2px #1a73e8,0 2px 8px rgba(0,0,0,.25)}
-.mv-fab .i-play{display:none}.mv-fab.is-paused .i-play{display:block}.mv-fab.is-paused .i-pause{display:none}
-[data-w-needle]{transition:transform .2s linear}
-.mv-recentre{position:absolute;z-index:5;left:12px;bottom:118px;display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border:0;border-radius:26px;background:#fff;color:#0b5e51;font-size:15px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-.mv-walk-toast{position:absolute;z-index:6;left:12px;right:80px;bottom:182px;margin:0;padding:9px 12px;border-radius:12px;background:#202124;color:#fff;font-size:12px}
-.mv-walk-toast[hidden]{display:none}
-.mv-credit{position:absolute;z-index:4;right:6px;bottom:96px;font-size:8px;color:#5f6368;opacity:.85}
-.mv-credit a{color:inherit;text-decoration:none}
-.mv-walk-bar{position:absolute;z-index:5;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:14px 18px 22px;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 14px rgba(0,0,0,.12)}
-.mv-close{width:50px;height:50px;padding:0;flex:none;border:1px solid #dadce0;border-radius:50%;background:#fff;color:#3c4043;display:grid;place-items:center}
-.mv-walk-eta{flex:1;text-align:center}
-.mv-walk-eta b{display:block;font-size:26px;font-weight:700;color:#202124;font-variant-numeric:tabular-nums}
-.mv-walk-eta small{font-size:14px;color:#5f6368;font-variant-numeric:tabular-nums}
-.mv-bar-spacer{width:50px;flex:none}
-.mv-gps-dot{width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:#1a73e8;box-shadow:0 0 0 6px rgba(26,115,232,.2)}
-.walk-avatar{width:40px;height:64px;pointer-events:none}
-.walk-figure{display:block;width:40px;height:64px;transform-origin:50% 100%}
-.walk-avatar .av{display:block}
-.mv-shade-key{display:flex;gap:10px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.95);font-size:11px;font-weight:700;color:#3c4043;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-.mv-shade-key span{display:flex;align-items:center;gap:5px}
-.mv-shade-key i{width:9px;height:9px;border-radius:50%}
-.mv-place{display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.mv-place-name{max-width:110px;padding:2px 7px;border-radius:8px;background:#fff;color:#202124;font-size:10.5px;font-weight:700;line-height:1.25;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-.mv-place-dot{order:2;width:10px;height:10px;margin-top:2px;border:2px solid #fff;border-radius:50%;background:#d93025;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-.mv-bridge{display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.mv-bridge span{margin-top:1px;padding:1px 6px;border-radius:7px;background:#fff;color:#3d3189;font-size:10px;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.mv-tree{pointer-events:none}
-.mv-bridge{transition:opacity .3s,transform .3s}
-.mv-bridge.is-crossing{opacity:.35;transform-origin:50% 100%}
-@media (max-width:480px){body{padding:8px 8px 16px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></head>
+.sd{width:28px;height:28px;border-radius:50%;border:2px solid #dadce0;display:grid;place-items:center;font-size:12px;font-weight:700;color:#80868b;background:#fff;position:relative;z-index:1}
+.sd.done{background:var(--blue);border-color:var(--blue);color:#fff}
+.sd.now{border-color:var(--blue);color:var(--blue)}
+.steps div b{display:block;font-size:15px;font-weight:500}
+.steps div span{font-size:13px;color:var(--sub)}
+.lbadges{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:140px;flex:none}
+.kv dd.lbadges{justify-content:flex-start;max-width:none}
+.lbadge{font-style:normal;color:#fff;font-size:10.5px;font-weight:700;padding:3px 6px;border-radius:5px;white-space:nowrap}
+.reply-card{background:#f1f3f4;border-radius:12px;padding:12px;font-size:14px;line-height:1.45;margin:12px 0;width:100%;max-width:300px;text-align:left}
+.reply-card small{display:block;color:var(--sub);font-size:12px;margin-bottom:4px}
+.ai-card{border:1px solid #cfe2dc;background:#f3faf7;border-radius:12px;padding:12px;margin-top:12px;font-size:14px;line-height:1.45}
+.ai-card small{color:var(--sub);font-size:12px}
+.ai-card p{margin:6px 0}
+.link-btn{color:var(--blue);font-weight:600;text-decoration:underline;padding:0}
+#ai-box{margin-top:10px}
+.note-count{display:block;text-align:right;font-size:11px;color:#5f6368;margin-top:4px}
+</style>
+</head>
 <body>
-<div class="phone-fit"><div class="phone"><div class="scroll" id="app"></div></div></div>
+<div class="phone" id="phone">
+  <div id="map" aria-label="Map"></div>
+  <div class="status" aria-hidden="true"><span id="clock"></span><span class="sicons">
+    <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+    <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.5 5.8 9.2a3.2 3.2 0 0 1 4.4 0zM3.5 6.9a6.4 6.4 0 0 1 9 0l-1.3 1.3a4.6 4.6 0 0 0-6.4 0zM1 4.4a10 10 0 0 1 14 0l-1.3 1.3a8.1 8.1 0 0 0-11.4 0z"/></svg>
+    <svg width="26" height="12" viewBox="0 0 26 12" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="22" height="11" rx="3" opacity=".4"/><rect x="2" y="2" width="19" height="8" rx="1.8" fill="currentColor" stroke="none"/><path d="M24 4v4" stroke-width="1.6"/></svg>
+  </span></div>
+  <div id="ui"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
 <script src="./vendor/leaflet.js"></script>
 <script src="./config.js"></script>
 <script src="./static-api.js"></script>
-<script type="module">
-import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
-import { legacyReports } from './v2-report-references.mjs';
-import { walkingDestinations } from './v2-destinations.mjs';
-import { nearestNamedRoad, reportsOnStreet } from './resident-report-model.mjs';
-import { aiAvailable, callAi, formatGeneratedAt } from './ai-client.mjs';
+<script>
 (function(){
-const LOGO="";
-const RED="#f26b21";
-const I={ // simple red icons
- search:`<svg width="30" height="30" viewBox="0 0 32 32" fill="none"><path d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="${RED}"/><circle cx="16" cy="19" r="4.2" stroke="#fff" stroke-width="2"/><path d="m19 22 3 3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`,
- mall:`<svg width="28" height="30" viewBox="0 0 28 30"><path d="M4 9h20l-1.5 18H5.5z" fill="${RED}"/><path d="M9 11V7a5 5 0 0 1 10 0v4" stroke="${RED}" stroke-width="2.2" fill="none"/><path d="M10 15v2a4 4 0 0 0 8 0v-2" stroke="#fff" stroke-width="2" fill="none"/></svg>`,
- enquiry:`<svg width="32" height="30" viewBox="0 0 32 30"><path d="M3 5h16v11H9l-4 4v-4H3z" fill="${RED}"/><path d="M12 11h17v12h-2v4l-4-4H12z" fill="${RED}" stroke="#fff" stroke-width="1.5"/><text x="20.5" y="21" font-size="9" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial">?</text></svg>`,
- news:`<svg width="32" height="30" viewBox="0 0 32 30"><path d="M4 11h5l12-7v22L9 19H4z" fill="${RED}"/><path d="M8 19l2 7h4l-2-7" fill="${RED}"/><path d="M25 10c2 1.5 2 8.5 0 10" stroke="${RED}" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`,
- events:`<svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="6" width="24" height="20" rx="3" fill="${RED}"/><rect x="3" y="6" width="24" height="5" fill="${RED}"/><g fill="#fff">${[0,1,2,3].map(c=>[0,1,2].map(r=>`<rect x="${7+c*4.5}" y="${14+r*3.6}" width="2.6" height="2.2"/>`).join("")).join("")}</g><path d="M9 3v5M21 3v5" stroke="${RED}" stroke-width="2.4" stroke-linecap="round"/></svg>`,
- hash:`<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 3a12 12 0 1 1-8.5 20.5L3 27l3.4-4.6A12 12 0 0 1 15 3z" fill="${RED}"/><text x="15" y="20" font-size="14" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial">#</text></svg>`,
- referral:`<svg width="32" height="30" viewBox="0 0 32 30"><circle cx="12" cy="15" r="9" fill="${RED}"/><circle cx="12" cy="12.5" r="2.6" fill="#fff"/><path d="M7.5 19.5a4.5 4.5 0 0 1 9 0" fill="#fff"/><circle cx="26" cy="7" r="3.2" fill="${RED}"/><circle cx="26" cy="23" r="3.2" fill="${RED}"/><path d="M20 12l5-4M20 18l5 4" stroke="${RED}" stroke-width="2"/></svg>`,
- qr:`<svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="${RED}" stroke-width="2.2"><path d="M3 9V5a2 2 0 0 1 2-2h4M21 3h4a2 2 0 0 1 2 2v4M27 21v4a2 2 0 0 1-2 2h-4M9 27H5a2 2 0 0 1-2-2v-4"/><rect x="8" y="8" width="5" height="5" fill="${RED}" stroke="none"/><rect x="17" y="8" width="5" height="5" fill="${RED}" stroke="none"/><rect x="8" y="17" width="5" height="5" fill="${RED}" stroke="none"/><path d="M17 17h5v5"/></svg>`,
- street:`<svg width="32" height="32" viewBox="0 0 32 32"><path d="M6 27c6-3 6-9 10-12s9-3 10-10" stroke="${RED}" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M6 27c6-3 6-9 10-12s9-3 10-10" stroke="#fff" stroke-width="1" stroke-dasharray="2 3" fill="none"/><circle cx="23" cy="20" r="6" fill="${RED}"/><path d="M23 16.5c1.8 1.2 1.8 5.8 0 7" stroke="#fff" stroke-width="1.6" fill="none"/><circle cx="9" cy="8" r="3.5" fill="${RED}"/></svg>`,
- ticket:`<svg width="30" height="22" viewBox="0 0 30 22"><path d="M2 3h26v5a3 3 0 0 0 0 6v5H2v-5a3 3 0 0 0 0-6z" fill="#fff"/><path d="M15 5v2M15 10v2M15 15v2" stroke="#2b2b2b" stroke-width="2"/></svg>`,
- bell:`<svg width="26" height="28" viewBox="0 0 26 28" fill="none" stroke="#fff" stroke-width="2.4"><path d="M6 19V12a7 7 0 0 1 14 0v7l2 3H4z" stroke-linejoin="round"/><path d="M10 24a3 3 0 0 0 6 0"/></svg>`,
- person:`<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="15" r="8" fill="#fff"/><path d="M5 38a15 13 0 0 1 30 0" fill="#fff"/></svg>`,
- chev:`<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="${RED}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 3 5 5 5-5M4 9l5 5 5-5"/></svg>`
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Simulated start point: KL Sentral station (OpenStreetMap node 5391767170).
+const HERE=[101.68652,3.13411];
+// Ten places from the Brickfields list, with OpenStreetMap coordinates as [lng, lat].
+const PLACES=[
+ {id:'nu-sentral',name:'NU Sentral',cat:'Mall',c:[101.68716,3.13326]},
+ {id:'kl-sentral',name:'KL Sentral station',cat:'Transit',c:[101.68652,3.13411],lines:['kj','ktm','erl','bus']},
+ {id:'little-india',name:'Little India, Jalan Tun Sambanthan',cat:'Shops',c:[101.68404,3.12905]},
+ {id:'pasar-malam-berhala',name:'Pasar Malam Jalan Berhala',cat:'Market',c:[101.68841,3.13009]},
+ {id:'buddhist-maha-vihara',name:'Buddhist Maha Vihara',cat:'Prayer',c:[101.68695,3.12828]},
+ {id:'our-lady-fatima',name:'Church of Our Lady Fatima',cat:'Prayer',c:[101.68432,3.12815]},
+ {id:'vivekananda-schools',name:'SJK(T) and SMK Vivekananda',cat:'School',c:[101.68684,3.13029]},
+ {id:'la-salle-school',name:'SK La Salle (1) Brickfields',cat:'School',c:[101.68383,3.12703]},
+ {id:'klinik-mediviron',name:'Klinik Mediviron',cat:'Clinic',c:[101.68362,3.13017]},
+ {id:'taman-dusun-bandar',name:'Taman Dusun Bandar',cat:'Park',c:[101.6944,3.13016]},
+ {id:'mr1-kl-sentral',name:'KL Sentral Monorail (MR1)',cat:'Transit',c:[101.68767,3.13292],lines:['mr']},
+ {id:'kg15-muzium-negara',name:'Muzium Negara (KG15)',cat:'Transit',c:[101.68706,3.13721],lines:['kg']},
+ {id:'mr2-tun-sambanthan',name:'Tun Sambanthan Monorail (MR2)',cat:'Transit',c:[101.69091,3.13146],lines:['mr']},
+ {id:'little-india-bus-stop',name:'Little India bus stop',cat:'Transit',c:[101.68395,3.12897],lines:['bus']}
+];
+// Step 7: transit line badges, from the station list in the Moovit file (OpenStreetMap station features).
+const LINE_STYLE={kj:['LRT KJ','#d50032'],kg:['MRT KG','#047940'],mr:['Monorail','#76b82a'],ktm:['KTM','#1d4f91'],erl:['ERL','#6c2c91'],bus:['Bus','#d9282f']};
+const lineBadges=p=>(p.lines||[]).map(k=>`<i class="lbadge" style="background:${LINE_STYLE[k][1]}">${LINE_STYLE[k][0]}</i>`).join('');
+const CAT_COLOR={Transit:'#1a73e8',Mall:'#1a73e8',Shops:'#e8710a',Market:'#e8710a',Prayer:'#a142f4',School:'#f9ab00',Clinic:'#d93025',Park:'#34a853'};
+// Speeds are metres per minute. Times are estimates from straight-line distance, not calculated routes.
+const MODES=[
+ {id:'walk',label:'Walk',speed:80,detour:1.3,wait:0,icon:'<path d="M13 4.5a1.8 1.8 0 1 0 0-.01M9.5 21l1.8-6.2 2.7 1.7V21M8 10.5l2.2-2.5 3.6 1 2.5 2.5"/>'},
+ {id:'drive',label:'Drive',speed:25000/60,detour:1.4,wait:0,icon:'<path d="M4 15v-4l2-5h12l2 5v4M3 15h18v3H3zM7 18v2M17 18v2"/>'},
+ {id:'transit',label:'Transit',speed:18000/60,detour:1.5,wait:5,icon:'<path d="M6 4h12v12H6zM6 11h12M8 20l-1.5-3M16 20l1.5-3M9 14.5h.01M15 14.5h.01"/>'}
+];
+const ic=(p,s=24,sw=2,fill='none')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I={
+ back:ic('<path d="M15 5 8 12l7 7"/>'),
+ close:ic('<path d="M6 6l12 12M18 6 6 18"/>'),
+ book:ic('<path d="M6 3h12v18l-6-4-6 4z"/>'),
+ bookFill:ic('<path d="M6 3h12v18l-6-4-6 4z"/>',24,2,'currentColor'),
+ share:ic('<path d="M12 3v12M8 7l4-4 4 4M5 13v7h14v-7"/>'),
+ turn:ic('<path d="M9 20V12a3 3 0 0 1 3-3h8M17 5l3 4-3 4"/>'),
+ check:ic('<path d="m5 12.5 4.5 4.5L19 7.5"/>',24,2.6),
+ pin:ic('<path d="M12 21s6-5.6 6-11a6 6 0 1 0-12 0c0 5.4 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/>'),
+ person:ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+ plus:ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),
+ locate:ic('<path d="M12 3 19 20l-7-4-7 4Z"/>',22,2.2),
+ pause:ic('<path d="M8 5v14M16 5v14"/>',24,2.6),
+ play:ic('<path d="M8 5v14l11-7z"/>',24,2,'currentColor'),
+ gps:ic('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+ g:'<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.5S5 14.9 5 9.5a7 7 0 0 1 14 0c0 5.4-7 13-7 13z" fill="#ea4335"/><path d="M5 9.5a7 7 0 0 1 7-7v7z" fill="#fbbc04"/><path d="M5 9.5h7v13S5 14.9 5 9.5z" fill="#34a853"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg>'
 };
-const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
-const STAT=["Received","Seen","Planned","Built"];
-// Deployed site: reports and their photos are shared through AWS.
-const SHARED=typeof window.HUSH_CONFIG?.aiApiBase==="string";
-// A photo is either a data URL kept in this browser or a shared /report-photos/<id>.jpg path.
-const photoSrc=photo=>typeof photo!=="string"?null:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)?photo
- :/^\/report-photos\/[A-Za-z0-9-]+\.jpg$/.test(photo)?`${(window.HUSH_CONFIG?.aiApiBase||"").replace(/\/$/,"")}${photo}`:null;
-const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function seed(){return{screen:"home",route:"cool",hist:[],toast:null,draft:null,rid:null,sheet:null,quickExpanded:true,reports:[],notifs:[],loading:true,error:"",saving:false};}
- let st=seed();
- const app=document.getElementById("app");let tt=null,reportMap=null,currentMarker=null,locationRequest=0;
- const legacyKey="hush-brickfields-report-updates-v1",supportKey="hush-brickfields-resident-support-v1",mineKey="hush-resident-own-reports-v2",followKey="hush-resident-followed-reports-v2";
- let mappedRoads=[];
- function saved(key,fallback){try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback));}catch{return fallback;}}
- function save(key,value){localStorage.setItem(key,JSON.stringify(value));}
- const mineIds=()=>new Set(saved(mineKey,[]));
- const followIds=()=>new Set(saved(followKey,[]));
- function remember(key,id){const ids=new Set(saved(key,[]));ids.add(id);save(key,[...ids]);}
- function localSupport(){const value=saved(supportKey,{});return value&&typeof value==="object"?value:{};}
- function normalizeReport(report){return{...report,kind:report.kind==="broken_path"?"broken":report.kind,
-   place:report.road_name||"Pinned location",n:Number(report.me_too_count)||0,
-   mine:mineIds().has(report.id),follow:followIds().has(report.id)};}
- async function loadReports(){st.loading=true;st.error="";render();try{
-   if(!mappedRoads.length){const roadsResponse=await fetch("./brickfields-priority-roads.json");if(!roadsResponse.ok)throw Error("Street map unavailable");mappedRoads=(await roadsResponse.json()).roads||[];}
-   const response=await fetch("/api/reports"),body=await response.json();
-   if(!response.ok||!Array.isArray(body.reports))throw Error(body.error||"Reports unavailable");
-   const support=localSupport(),updates=saved(legacyKey,{});
-   const legacy=legacyReports(updates,mappedRoads,new Map()).map(report=>({...report,me_too_count:Number(support[report.id])||0}));
-   // The shared table also holds the seeded street concerns (for AI duplicate checks); show the local copy once.
-   st.reports=[...body.reports.filter(r=>!String(r.id).startsWith("archive-")),...legacy].map(normalizeReport);st.error="";
-  }catch(error){st.error=error.message||"Could not load reports";}finally{st.loading=false;render();}}
- async function supportReport(id){if(st.saving||followIds().has(id)||mineIds().has(id))return;
-  const report=st.reports.find(item=>item.id===id);if(!report)return;st.saving=true;render();try{
-   if(report.legacy){const support=localSupport();support[id]=(Number(support[id])||0)+1;save(supportKey,support);}
-   else{const response=await fetch(`/api/reports/${encodeURIComponent(id)}/me-too`,{method:"POST"});
-    const body=await response.json();if(!response.ok)throw Error(body.error||"Could not add support");}
-   remember(followKey,id);await loadReports();st.rid=id;st.metoo=true;st.hist=["home"];st.screen="sent";
-  }catch(error){st.error=error.message||"Could not add support";}finally{st.saving=false;render();}}
- async function sendReport(){if(st.saving)return;const d=st.draft;
-  if(!d?.coordinates||!d.roadName||(d.kind==="other"&&!d.note?.trim()))return;
-  const triage=d.triage?.state==="done"&&d.triage.note===(d.note||"")&&d.triage.photo===triagePhoto(d)?d.triage.result:null;
-  st.saving=true;render();try{const response=await fetch("/api/reports",{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.roadName,note:d.note||"",photo:d.photo||null,source:"Moovit app"})});
-   const body=await response.json();if(!response.ok)throw Error(body.error||"Could not add report");
-   // The shared API runs triage again when it saves the report and returns that reply.
-   const savedReply=body.report.triage?.reply||triage?.reply;
-   st.lastReply=savedReply?{id:body.report.id,text:savedReply}:null;
-   remember(mineKey,body.report.id);await loadReports();st.rid=body.report.id;st.metoo=false;st.hist=["home"];st.screen="sent";
-  }catch(error){st.error=error.message||"Could not add report";}finally{st.saving=false;render();}}
- async function compactPhoto(file){const url=URL.createObjectURL(file),image=new Image();
-  try{await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error("Could not read this photo"));image.src=url;});
-   const scale=Math.min(1,1000/Math.max(image.width,image.height));
-   const canvas=document.createElement("canvas");canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
-   canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
-   for(const quality of [.82,.68,.54,.4]){const data=canvas.toDataURL("image/jpeg",quality);if(data.length<380000)return data;}
-   throw Error("Photo is too large to save. Choose a smaller image.");
-  }finally{URL.revokeObjectURL(url);}}
-if(new URLSearchParams(location.search).get("report")==="1"){
- st.screen="kind";st.hist=["home"];st.draft={kind:null,si:null,x:null,y:null,photo:null,note:""};
+const TABS=[['explore','Explore',I.pin],['you','You',I.book],['contribute','Contribute',I.plus]];
+
+const S={screen:'explore',sheetScreen:null,sheetH:200,query:'',cat:'All',placeId:null,destId:null,mode:'walk',
+ saved:new Set(loadSaved()),pos:HERE,navWatch:null,frameKey:null,remote:{},sending:false,submitError:''};
+function loadSaved(){try{return JSON.parse(localStorage.getItem('gm-saved')||'[]');}catch(e){return [];}}
+function persistSaved(){try{localStorage.setItem('gm-saved',JSON.stringify([...S.saved]));}catch(e){}}
+
+const ll=c=>[c[1],c[0]];
+const byId=id=>PLACES.find(p=>p.id===id);
+// The only destination with mapped walking routes in brickfields-walk-routes.json.
+const REAL_DEST='little-india';
+function metres(a,b){const kx=111320*Math.cos(a[1]*Math.PI/180),ky=110574;return Math.hypot((a[0]-b[0])*kx,(a[1]-b[1])*ky);}
+const fmtDist=m=>m<1000?`${Math.max(10,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(1)} km`;
+const minutesFor=(m,mode)=>Math.max(1,Math.round(m*mode.detour/mode.speed+mode.wait));
+const clock=d=>d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const osmUrl=p=>`https://www.openstreetmap.org/?mlat=${p.c[1]}&mlon=${p.c[0]}#map=18/${p.c[1]}/${p.c[0]}`;
+const modeOf=id=>MODES.find(m=>m.id===id)||MODES[0];
+
+// Map
+const map=L.map('map',{zoomControl:false}).setView(ll(HERE),16);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+let markers=[],youDot=null,routeLines=[];
+function pinIcon(big){const w=big?34:26,h=big?44:34;
+ return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
+  html:`<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big?'#c5221f':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>`});}
+function syncMap(){
+ markers.forEach(m=>m.remove());markers=[];
+ if(youDot){youDot.remove();youDot=null;}
+ routeLines.forEach(l=>l.remove());routeLines=[];
+ const s=S.screen;
+ if(['search','you','contribute','report-kind','report-pin','report-done'].includes(s))return;
+ const shown=s==='explore'?PLACES:[byId(s==='place'?S.placeId:S.destId)];
+ for(const p of shown){if(!p)continue;const selected=p.id===S.placeId||p.id===S.destId;
+  const m=L.marker(ll(p.c),{icon:pinIcon(selected),keyboard:false,title:p.name}).addTo(map);
+  if(s==='explore')m.on('click',()=>openPlace(p.id));
+  markers.push(m);}
+ if(!(s==='nav'&&walk))youDot=L.circleMarker(ll(S.pos),{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);
+ if(s==='route'||(s==='nav'&&!walk)){const p=byId(S.destId);
+  if(p){const real=walkRoutes(p),sel=real.find(r=>r.id===S.mode);
+   if(sel){for(const r of real)if(r!==sel)routeLines.push(L.polyline(r.coordinates.map(ll),{color:'#9aa0a6',weight:5,opacity:.9}).addTo(map));
+    routeLines.push(L.polyline(sel.coordinates.map(ll),{color:'#1a73e8',weight:7,opacity:1}).addTo(map));}
+   else routeLines.push(L.polyline([ll(S.pos),ll(p.c)],{color:'#1a73e8',weight:6,opacity:.9,dashArray:'0.1 9',lineCap:'round'}).addTo(map));}}
 }
-function toast(t){st.toast=t;clearTimeout(tt);tt=setTimeout(()=>{st.toast=null;render();},2400);}
-const top=(t,s)=>`<div class="top"><button class="back" data-back aria-label="Back">‹</button><div><h1>${t}</h1><small>${s}</small></div></div>`;
-const pill=s=>`<span class="pill p-${s}">${s}</span>`;
-const unread=()=>st.notifs.filter(n=>n.un).length;
- const reportPlace=r=>r.road_name||r.place||"Pinned location";
- const reportTitle=r=>r.title||KIND[r.kind]?.l||"Street issue";
- const reportRow=r=>`<button class="row" data-track="${esc(r.id)}"><span class="report-mini"><b>${esc(reportPlace(r))}</b><small>${r.legacy?"Street concern":"Resident report"} · ${esc(reportTitle(r))} · ${r.n} support</small></span>${pill(r.status)}</button>`;
- const errorLine=()=>st.error?`<div class="report-error" role="alert">${esc(st.error)}<button type="button" data-retry>Try again</button></div>`:"";
- function matchesMarkup(){const d=st.draft;if(!d?.roadName||!d.kind)return"";
-  const matches=reportsOnStreet(st.reports,d.roadName,d.kind);
-  return `<div class="report-match"><h3>Already noted on ${esc(d.roadName)}</h3>${matches.length?
-   matches.map(r=>`<div class="report-match-item"><div class="row"><span class="report-mini"><b>${esc(reportTitle(r))}</b><small>${r.legacy?"Street concern · ":""}${esc(r.note||"")}</small></span>${pill(r.status)}</div><p>${r.n} support${r.n===1?"er":"ers"}</p><button class="btn" type="button" data-support="${esc(r.id)}" ${st.saving||r.mine||r.follow?"disabled":""}>${r.mine?"Your report":r.follow?"Supported":"Support this issue"}</button></div>`).join(""):
-   `<p>No report of this issue on this street yet. Add yours below.</p>`}</div>`;}
- // AI check (Amazon Bedrock): reads the resident's own words, writes an English summary for the council,
- // spots a report about the same problem by meaning, and only raises the problem type if it differs from the resident's choice.
- function triageExisting(d){return st.reports.filter(r=>r.road_name===d.roadName&&String(r.note||"").trim()).slice(0,20).map(r=>({id:String(r.id),note:String(r.note).slice(0,800)}));}
- function triageMarkup(){const d=st.draft;if(!d)return"";
-  if(!aiAvailable())return `<p class="browser-note">AI check unavailable locally. Your report still saves with the problem you chose.</p>`;
-  const t=d.triage,hasNote=(d.note||"").trim().length>=3,hasPhoto=triagePhoto(d)!==null,ready=(hasNote||hasPhoto)&&d.roadName&&t?.state!=="loading";let body="";
-  if(t?.state==="loading")body=`<p class="ai-status" role="status">${hasPhoto?"Looking at your photo and note…":"Reading your note…"}</p>`;
-  else if(t?.state==="error")body=`<p class="ai-error" role="alert">${esc(t.error)} You can still add the report with the problem you chose.</p>`;
-  else if(t?.state==="done"){const r=t.result,dup=r.possible_duplicate_of&&st.reports.find(x=>String(x.id)===r.possible_duplicate_of);
-   const differs=KIND[r.category]&&r.category!==d.kind;
-   body=`<div class="ai-card"><small>AI check · ${esc(t.model||"Claude")} · ${esc(formatGeneratedAt(t.at))}</small>
-    <p><b>The council will see:</b> ${esc(r.english_summary)}</p>
-    ${r.photo_summary?`<p><b>In your photo:</b> ${esc(r.photo_summary)}</p>`:""}
-    ${!hasNote?"":r.photo_matches==="no"?`<p class="ai-error">The photo doesn't seem to show this problem. Check you chose the right photo.</p>`:r.photo_matches==="unclear"?`<p class="browser-note">The photo is hard to make out. A clearer, daytime photo helps the council.</p>`:""}
-    ${differs?`<div class="ai-dup"><b>Your report sounds like “${esc(KIND[r.category].l)}”</b><p>You chose “${esc(KIND[d.kind]?.l||"Other")}”.</p><button class="btn ghost" type="button" data-triage-accept="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></div>`:`<p>Matches the problem you chose: ${esc(KIND[d.kind]?.l||"Other")}.</p>`}
-    ${dup?`<div class="ai-dup"><b>This may already be reported</b><p>${esc(dup.note||reportTitle(dup))}</p><button class="btn ghost" type="button" data-support="${esc(dup.id)}" ${st.saving||dup.mine||dup.follow?"disabled":""}>${dup.mine?"Your report":dup.follow?"Supported":"Support that report instead"}</button></div>`:""}
-    <p class="browser-note">After you add the report, you get a reply in the language you wrote in.</p></div>`;}
-  else if(!hasNote&&!hasPhoto)body=`<p class="browser-note">Add a photo or describe the problem in your own words, in Malay or English. Hush's AI looks at both, writes a summary for the council and checks whether someone already reported it.</p>`;
-  return `<div class="ai-box">${body}<button class="btn ghost" type="button" data-triage ${ready?"":"disabled"}>${t?.state==="loading"?"Checking…":t?.state==="done"?"Check again":"Check my report with AI"}</button><p class="browser-note">Your note${hasPhoto?" and photo are":" is"} sent to Amazon Bedrock for this check. Location data is removed from photos; names and exact locations are not sent. The check is written by AI and can be wrong, so read it before you add your report.</p></div>`;}
- // Only JPEG photos taken or chosen in this form are sent to the AI (compactPhoto re-encodes to JPEG).
- function triagePhoto(d){return typeof d?.photo==="string"&&d.photo.startsWith("data:image/jpeg;base64,")?d.photo:null;}
- function updateTriage(){const box=app.querySelector("[data-triage-box]");if(box)box.innerHTML=triageMarkup();}
- async function runTriage(){const d=st.draft;if(!d||d.triage?.state==="loading")return;const note=d.note||"";
-  d.triage={state:"loading"};updateTriage();
-  // The server reads the street's existing reports from the shared table for the duplicate check.
-  const photo=triagePhoto(d);
-  try{const data=await callAi("triage",{note,street:d.roadName,...(photo?{photo}:{}),...(SHARED?{}:{existing:triageExisting(d)})});
-   // The resident's own choice stays unless they accept the AI's suggestion.
-   if(st.draft!==d)return;d.triage={state:"done",result:data.result,at:data.generated_at,model:data.model_name,note,photo};
-  }catch(error){if(st.draft!==d)return;d.triage={state:"error",error:error.message};}
-  if(st.screen==="pin"){updateTriage();updatePinDetails();}}
-// Point on the mapped Jalan Tun Sambanthan centre line in Little India.
-const defaultCenter=[3.12985,101.68452];
-const coordText=c=>`${c[1].toFixed(5)}, ${c[0].toFixed(5)}`;
-function updatePinDetails(){
- const d=st.draft,place=app.querySelector("[data-pin-place]"),status=app.querySelector("[data-location-status]"),button=app.querySelector("[data-use-location]"),send=app.querySelector("[data-send]");
-  if(place)place.textContent=d.coordinates?`Pin: ${coordText(d.coordinates)}`:"Place the pin on the map";
- if(status)status.textContent=d.locationStatus||"Finding your current location…";
- if(button)button.textContent=d.currentLocation?"Use my location":"Find my location";
-  if(send)send.disabled=st.saving||!d.coordinates||!d.roadName||(d.kind==="other"&&!d.note?.trim());
-  const street=app.querySelector("[data-road]");if(street&&street.value!==d.roadName)street.value=d.roadName||"";
-  const matches=app.querySelector("[data-matches]");if(matches)matches.innerHTML=matchesMarkup();
-  // The AI check needs a street and either a note or a photo.
-  const triage=app.querySelector("[data-triage]");if(triage&&d.triage?.state!=="loading")triage.disabled=!(((d.note||"").trim().length>=3||triagePhoto(d)!==null)&&d.roadName);
-}
-function locateForReport(){
- const d=st.draft;if(!d)return;
- d.locationStatus="Finding your current location…";updatePinDetails();
- if(!navigator.geolocation){d.locationStatus="Location unavailable. Move the map to place the pin.";updatePinDetails();return;}
- const request=++locationRequest;
- navigator.geolocation.getCurrentPosition(pos=>{
-  if(request!==locationRequest||st.draft!==d||st.screen!=="pin")return;
-  const lat=pos.coords.latitude,lon=pos.coords.longitude;
-  d.currentLocation=[lon,lat];d.locationStatus="Current location found. Move the map to change the pin.";
-  if(reportMap){
-   if(!d.userMoved)reportMap.setView([lat,lon],Math.max(reportMap.getZoom(),16));
-   if(currentMarker)currentMarker.remove();
-   currentMarker=L.circleMarker([lat,lon],{radius:7,color:"#fff",weight:3,fillColor:"#2879c8",fillOpacity:1}).addTo(reportMap).bindTooltip("Current location");
-  }
-  updatePinDetails();
- },()=>{
-  if(request!==locationRequest||st.draft!==d||st.screen!=="pin")return;
-  d.locationStatus="Location unavailable. Move the map to place the pin.";updatePinDetails();
- },{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
-}
-function mountReportMap(){
- const el=app.querySelector("#report-map"),d=st.draft;if(!el||!d)return;
- if(!window.L){d.locationStatus="Map unavailable. Check your connection and try again.";updatePinDetails();return;}
- const start=d.coordinates?[d.coordinates[1],d.coordinates[0]]:defaultCenter;
- reportMap=L.map(el,{zoomControl:false}).setView(start,17);
- L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(reportMap);
- L.control.zoom({position:"topright"}).addTo(reportMap);
-  reportMap.on("dragstart",()=>{d.userMoved=true;d.manualRoad=false;});
-  reportMap.on("moveend",()=>{const c=reportMap.getCenter();d.coordinates=[c.lng,c.lat];
-   if(!d.manualRoad){const road=nearestNamedRoad(mappedRoads,d.coordinates);d.roadName=road&&road.distance<=75?road.name:"";}
-   updatePinDetails();});
-  const c=reportMap.getCenter();d.coordinates=[c.lng,c.lat];
-  if(!d.manualRoad){const road=nearestNamedRoad(mappedRoads,d.coordinates);d.roadName=road&&road.distance<=75?road.name:"";}
-  updatePinDetails();
- requestAnimationFrame(()=>reportMap&&reportMap.invalidateSize());
- if(!d.locationRequested){d.locationRequested=true;locateForReport();}
- else if(d.currentLocation)currentMarker=L.circleMarker([d.currentLocation[1],d.currentLocation[0]],{radius:7,color:"#fff",weight:3,fillColor:"#2879c8",fillOpacity:1}).addTo(reportMap).bindTooltip("Current location");
+function centreAbove(latlng,zoom,px){const p=map.project(latlng,zoom).add(L.point(0,px));return map.unproject(p,zoom);}
+function frameMap(){
+ const s=S.screen;
+ if(s==='place'){const p=byId(S.placeId);if(p)map.setView(centreAbove(ll(p.c),17,S.sheetH/2),17);}
+ if(s==='route'){const p=byId(S.destId);if(p){const pts=[ll(S.pos),ll(p.c)];for(const r of walkRoutes(p))pts.push(...r.coordinates.map(ll));map.fitBounds(pts,{paddingTopLeft:[48,210],paddingBottomRight:[48,S.sheetH+24],maxZoom:17});}}
+ if(s==='nav')map.setView(ll(S.pos),17);
+ if(s==='report-pin')map.setView(ll(S.pos),17);
 }
 
-const STOP_LINES={kj:["LRT KJ","#d50032"],kg:["MRT KG","#047940"],mr:["Monorail","#76b82a"],ktm:["KTM","#1d4f91"],erl:["ERL","#6c2c91"],bus:["Bus","#d9282f"]};
-// Station positions are OpenStreetMap station features (brickfields-map.json).
-const STOPS=[{n:"KL Sentral",c:[101.68643,3.13431],l:["kj","ktm","erl","bus"],i:"R"},{n:"KL Sentral Monorail (MR1)",c:[101.68767,3.13292],l:["mr"],i:"M"},{n:"Muzium Negara (KG15)",c:[101.68706,3.13721],l:["kg"],i:"M"},{n:"Tun Sambanthan Monorail (MR2)",c:[101.69091,3.13146],l:["mr"],i:"M"},{n:"Little India bus stop",c:[101.68395,3.12897],l:["bus"],i:"B"}];
-const HERE=[101.68652,3.13411]; // KL Sentral, the start of the walking routes
-const metresBetween=(a,b)=>Math.hypot((a[0]-b[0])*111320*Math.cos(a[1]*Math.PI/180),(a[1]-b[1])*110574);
-const walkMinutes=c=>Math.max(1,Math.round(metresBetween(HERE,c)*1.3/80));
-const ll=c=>[c[1],c[0]];
-const crossText=c=>{const safe=c.signals+c.marked;return `${safe} marked or signalised crossing${safe===1?"":"s"}${c.unmarked?` · ${c.unmarked} without markings`:""}`;};
-const routeColour=id=>id==="cool"?"#0b806f":"#8d949b";
-let walkData=null,walkDataRequest=null,miniMaps=[],walk=null;
-function loadWalkRoutes(){if(walkData)return Promise.resolve(walkData);
- walkDataRequest=walkDataRequest||fetch("./brickfields-walk-routes.json").then(r=>{if(!r.ok)throw Error("Walking routes unavailable");return r.json();}).then(data=>walkData=data).finally(()=>{walkDataRequest=null;});
- return walkDataRequest;}
-function osmTiles(m){L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(m);}
-function pinIcon(colour,glyph){return L.divIcon({className:"mv-pin",iconSize:[26,26],iconAnchor:[13,13],html:`<span style="background:${colour}">${glyph}</span>`});}
-function crossingIcon(type){return L.divIcon({className:"mv-cross mv-cross-"+type,iconSize:[18,18],iconAnchor:[9,9],html:type==="unmarked"?"!":"≡"});}
-function personIcon(){return L.divIcon({className:"walker-icon",iconSize:[48,48],iconAnchor:[24,24],html:`<span class="walker-cone"></span><span class="walker-body"><svg class="walker-figure" viewBox="0 0 24 24" width="22" height="22" fill="#fff" aria-hidden="true"><circle cx="13.5" cy="3.6" r="2.2"/><path d="M11 7.6 7.7 9.3 6.3 13l1.9.7 1.1-2.6 1.3-.6-1.5 6.6-3.2 3.7 1.6 1.3 3.5-4.2 1-3 2.1 2.1V22h2v-6.2l-2.2-2.4.7-3.3 1.3 1.7H19v-2h-2.7l-2.1-3c-.7-.9-1.8-1.3-3.2-.2Z"/></svg></span>`});}
-function cleanupMiniMaps(){for(const m of miniMaps)m.remove();miniMaps=[];}
-function mountHomeMap(){const el=app.querySelector("#home-map");if(!el||!window.L)return;
- const m=L.map(el,{zoomControl:false,attributionControl:true,dragging:true,scrollWheelZoom:false}).setView(ll([101.6858,3.1318]),16);osmTiles(m);miniMaps.push(m);
- for(const s of STOPS)L.marker(ll(s.c),{icon:pinIcon(STOP_LINES[s.l[0]][1],s.i),keyboard:false}).addTo(m).bindTooltip(s.n);
- L.circleMarker(ll(HERE),{radius:8,color:"#fff",weight:3,fillColor:"#2879c8",fillOpacity:1}).addTo(m).bindTooltip("KL Sentral");
- requestAnimationFrame(()=>m.invalidateSize());}
-function drawRoutes(m,sel){const routes=walkData.routes;const order=routes.filter(r=>r.id!==sel).concat(routes.filter(r=>r.id===sel));
- for(const r of order){const on=r.id===sel;L.polyline(r.coordinates.map(ll),{color:"#fff",weight:on?10:7,opacity:.95}).addTo(m);
-  const line=L.polyline(r.coordinates.map(ll),{color:routeColour(r.id),weight:on?6:4,opacity:on?1:.85,dashArray:on?null:"2 9"}).addTo(m);
-  line.on("click",()=>{st.route=r.id;render();});
-  if(on)for(const c of r.crossingPoints)L.marker(ll(c.coordinates),{icon:crossingIcon(c.type),keyboard:false}).addTo(m).bindTooltip(c.type==="unmarked"?"Crossing without markings":c.type==="signals"?"Signalised crossing":"Marked crossing");}
- L.marker(ll(walkData.origin.snapped),{icon:pinIcon("#2879c8","A"),keyboard:false}).addTo(m).bindTooltip(walkData.origin.name);
- L.marker(ll(walkData.destination.snapped),{icon:pinIcon("#f26b21","B"),keyboard:false}).addTo(m).bindTooltip(walkData.destination.name);
- return L.latLngBounds(routes.flatMap(r=>r.coordinates.map(ll)));}
-function mountRouteMap(){const el=app.querySelector("#route-map");if(!el||!window.L||!walkData)return;
- const m=L.map(el,{zoomControl:false,scrollWheelZoom:false});osmTiles(m);miniMaps.push(m);
- m.fitBounds(drawRoutes(m,st.route||"cool"),{padding:[18,18]});requestAnimationFrame(()=>m.invalidateSize());}
-// Live walk: the avatar moves along the chosen route at 80 m per minute, or follows GPS.
-const WALK_SPEED=80/60;
-function routeProfile(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metresBetween(route.coordinates[i-1],route.coordinates[i]));return cum;}
-function pointAlong(route,cum,distance){const d=Math.max(0,Math.min(cum.at(-1),distance));let i=1;while(i<cum.length-1&&cum[i]<d)i++;
- const a=route.coordinates[i-1],b=route.coordinates[i],seg=cum[i]-cum[i-1]||1,f=(d-cum[i-1])/seg;
- return{point:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],index:i,heading:(Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI+360)%360};}
-function snapToRoute(route,cum,c){let best={along:0,off:Infinity};const kx=111320*Math.cos(c[1]*Math.PI/180),ky=110574;
- for(let i=1;i<route.coordinates.length;i++){const a=route.coordinates[i-1],b=route.coordinates[i];const ax=(a[0]-c[0])*kx,ay=(a[1]-c[1])*ky,dx=(b[0]-a[0])*kx,dy=(b[1]-a[1])*ky;
-  const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));const off=Math.hypot(ax+t*dx,ay+t*dy);if(off<best.off)best={along:cum[i-1]+t*(cum[i]-cum[i-1]),off};}
- return best;}
-const clock=date=>date.toLocaleTimeString("en-MY",{hour:"numeric",minute:"2-digit"});
-function walkSet(selector,value){const el=app.querySelector(selector);if(el&&el.textContent!==value)el.textContent=value;}
-// First-person heading-up walk, tilted like Google Maps. The walker stays fixed at the bottom centre;
-// the map moves and rotates underneath it. The tilt puts more of the road ahead in view.
-const WALK_PITCH=56,WALK_ZOOM=18.1,HEADING_DEADZONE=12,HEADING_EASE_MS=400,MIN_SEGMENT_M=6,GPS_EASE=2.5,ROUTE_DOT={cool:"#0b806f",usual:"#1a73e8"};
-const VECTOR_STYLE="https://tiles.openfreemap.org/styles/liberty";
-const RASTER_STYLE={version:8,sources:{osm:{type:"raster",tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],tileSize:256,maxzoom:19}},layers:[{id:"osm",type:"raster",source:"osm"}]};
-const lineData=c=>({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:c}});
-const angleDelta=(a,b)=>((b-a+540)%360)-180;
-const bearingTo=(a,b)=>(Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI+360)%360;
-function prepareRoute(id){const base=walkData.routes.find(r=>r.id===id)||walkData.routes[0];const cum=routeProfile(base);const scale=cum.at(-1)/(base.metres||cum.at(-1));
- const steps=base.steps.map(step=>({...step,at:step.at*scale}));
- // Legs run between turn instructions; each gets the overall direction from its start to its end.
- const breaks=[...new Set([0,...steps.filter(step=>/^(Turn|Bear|Make|Continue onto|Head)/.test(step.text)).map(step=>step.at),cum.at(-1)])].sort((a,b)=>a-b);
- const legs=[];for(let k=1;k<breaks.length;k++){const start=breaks[k-1],end=breaks[k];if(end-start<4&&legs.length){legs.at(-1).end=end;continue;}
-  const a=pointAlong(base,cum,start).point,b=pointAlong(base,cum,end).point;legs.push({start,end,bearing:metresBetween(a,b)>2?bearingTo(a,b):(legs.at(-1)?.bearing??0)});}
- return{route:{...base,steps,legs},cum};}
-// Solid blue stick figure in a 2.5D three-quarter view: far-side limbs a darker blue for depth, no shadow.
-const AVATAR=`<svg class="av" viewBox="0 0 40 64" width="40" height="64" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<g class="av-body">
-<g class="av-limb av-arm-far"><path d="M21 20 15 32" stroke="#1557b0" stroke-width="5"/></g>
-<g class="av-limb av-leg-far"><path d="M19 37 15 59" stroke="#1557b0" stroke-width="5.5"/></g>
-<path d="M21 18 19 38" stroke="#1a73e8" stroke-width="7"/>
-<g class="av-limb av-leg-near"><path d="M19 37 24 59" stroke="#1a73e8" stroke-width="5.5"/></g>
-<g class="av-limb av-arm-near"><path d="M21 20 27 32" stroke="#1a73e8" stroke-width="5"/></g>
-<circle cx="22" cy="9" r="6.5" fill="#1a73e8"/></g></svg>`;
-function avatarElement(){const el=document.createElement("div");el.className="walk-avatar";el.innerHTML=`<span class="walk-figure">${AVATAR}</span>`;return el;}
-function crossingEl(type){const el=document.createElement("div");el.className="mv-cross mv-cross-"+type;el.style.cssText="width:18px;height:18px";el.textContent=type==="unmarked"?"!":"≡";return el;}
-function pinEl(colour,glyph){const el=document.createElement("div");el.className="mv-pin";el.innerHTML=`<span style="background:${colour}">${glyph}</span>`;return el;}
-function dotEl(){const el=document.createElement("div");el.className="mv-gps-dot";return el;}
-let walkToastTimer=null;
-function walkToast(text){const el=app.querySelector("[data-w-toast]");if(!el)return;el.textContent=text;el.hidden=!text;clearTimeout(walkToastTimer);if(text)walkToastTimer=setTimeout(()=>{el.hidden=true;},5000);}
-function drawCrossings(){walk.crossMarkers.forEach(marker=>marker.remove());
- walk.bridgeMarkers=(walk.route.bridgePoints||[]).map(point=>({point,marker:new maplibregl.Marker({element:bridgeEl(point),anchor:"bottom",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(point.coordinates).addTo(walk.map)}));
- const other=walkData.routes.find(r=>r.id!==walk.route.id);walk.map.getSource("walk-other")?.setData(lineData(other?other.coordinates:[]));
- walk.crossMarkers=[...walk.route.crossingPoints.map(c=>new maplibregl.Marker({element:crossingEl(c.type),pitchAlignment:"map"}).setLngLat(c.coordinates).addTo(walk.map)),
-  ...walk.bridgeMarkers.map(bridge=>bridge.marker),
-  ...(walk.route.treePoints||[]).map(t=>new maplibregl.Marker({element:treeEl(),anchor:"bottom",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(t).addTo(walk.map))];}
-// Route line: blue, with only the stretches in full sun in orange.
-const SHADE_COLOUR={shade:"#1a73e8",sun:"#f28b1e"};
-// Google Maps-like recolouring of the OpenFreeMap Liberty style: warm beige land, pale yellow commercial blocks,
-// green parks, white side streets, yellow main roads. Labels stand upright when tilted. No traffic colours.
-function googleLikeStyle(style){
- const set=(layer,key,value)=>{layer.paint={...(layer.paint||{}),[key]:value};};
- style.layers=style.layers.filter(layer=>layer.type!=="fill-extrusion"&&!/^poi_r(7|20)$/.test(layer.id));
- const residential=style.layers.findIndex(layer=>layer.id==="landuse_residential");
- const source=style.layers[residential]?.source||"openmaptiles";
- style.layers.splice(residential+1,0,{id:"landuse_commercial",type:"fill",source,"source-layer":"landuse",
-  filter:["match",["get","class"],["commercial","retail"],true,false],paint:{"fill-color":"#fcefd2","fill-opacity":.9}},
-  {id:"landuse_industrial",type:"fill",source,"source-layer":"landuse",filter:["match",["get","class"],["industrial","railway"],true,false],paint:{"fill-color":"#ebe7df"}});
- for(const layer of style.layers){const id=layer.id;
-  if(layer.type==="background")set(layer,"background-color","#f3f1ec");
-  else if(layer.type==="fill"&&/water/.test(id))set(layer,"fill-color","#9ccbf6");
-  else if(layer.type==="fill"&&/park|wood|grass|forest|meadow|garden|pitch|cemetery/.test(id)){set(layer,"fill-color","#bfe3c0");set(layer,"fill-opacity",1);}
-  else if(layer.type==="fill"&&/hospital/.test(id))set(layer,"fill-color","#f6dede");
-  else if(layer.type==="fill"&&/school/.test(id))set(layer,"fill-color","#f1e8d8");
-  else if(layer.type==="fill"&&id==="landuse_residential"){set(layer,"fill-color","#efece6");set(layer,"fill-opacity",1);}
-  else if(layer.type==="fill"&&/building/.test(id)){set(layer,"fill-color","#e4dfd5");set(layer,"fill-outline-color","#d2cbbf");}
-  else if(layer.type==="line"&&/water/.test(id))set(layer,"line-color","#9ccbf6");
-  else if(layer.type==="line"&&/road|highway|bridge|tunnel/.test(id)&&!/rail|transit/.test(id))
-   set(layer,"line-color",/casing/.test(id)?(/motorway|trunk|primary/.test(id)?"#e9bc5c":"#d6d1c8"):/motorway|trunk|primary/.test(id)?"#fcd881":/path|pedestrian/.test(id)?"#e3ddd2":"#ffffff");
-  if(layer.type==="symbol"){layer.layout={...(layer.layout||{}),"text-pitch-alignment":"viewport","icon-pitch-alignment":"viewport"};
-   if(/road|highway|street/.test(id))set(layer,"text-color","#5f6368");}}
- return style;}
-function treeEl(){const el=document.createElement("div");el.className="mv-tree";el.title="Mapped tree";
- el.innerHTML=`<svg viewBox="0 0 28 36" width="26" height="34" aria-hidden="true"><rect x="12" y="22" width="4" height="12" rx="1.5" fill="#7a5533"/><rect x="14" y="22" width="2" height="12" fill="#5c3f25"/><circle cx="14" cy="14" r="11" fill="#2e8b57"/><path d="M14 3a11 11 0 0 1 0 22Z" fill="#1f6b41"/><circle cx="10" cy="10" r="3.5" fill="#4caf73" opacity=".8"/></svg>`;return el;}
-function shadeRuns(route,at){const shade=route.segmentShade||[],runs=[];let run=null;
- for(let k=Math.max(0,at.index-1);k<route.coordinates.length-1;k++){const kind=(shade[k]??0)>=.5?"shade":"sun";
-  const from=k===at.index-1?at.point:route.coordinates[k];
-  if(!run||run.kind!==kind){run={kind,points:[from]};runs.push(run);}run.points.push(route.coordinates[k+1]);}
- return{type:"FeatureCollection",features:runs.map(r=>({type:"Feature",properties:{shade:r.kind},geometry:{type:"LineString",coordinates:r.points}}))};}
-function placeEl(place){const el=document.createElement("div");el.className="mv-place";el.innerHTML=`<span class="mv-place-dot"></span><span class="mv-place-name"></span>`;el.lastChild.textContent=place.name;return el;}
-function bridgeEl(bridge){const el=document.createElement("div");el.className="mv-bridge";el.title=`Pedestrian bridge, ${bridge.metres} m`;
- el.innerHTML=`<svg viewBox="0 0 44 30" width="44" height="30" aria-hidden="true"><path d="M4 20 8 26h28l4-6Z" fill="#8a93a0"/><path d="M2 14c6-9 34-9 40 0v6H2Z" fill="#5b4bb5"/><path d="M2 14c6-9 34-9 40 0" fill="none" stroke="#3d3189" stroke-width="2"/><path d="M2 20h40" stroke="#3d3189" stroke-width="2"/><path d="M10 11v9M17 9v11M27 9v11M34 11v9" stroke="#fff" stroke-width="1.6" opacity=".85"/><path d="M7 26v3M37 26v3" stroke="#5f6670" stroke-width="2.5"/></svg><span>Bridge</span>`;return el;}
-function updateRoutePills(){for(const id of ["usual","cool"]){const b=app.querySelector(`[data-walk=route-${id}]`);if(b)b.setAttribute("aria-pressed",String(walk.route.id===id));}}
-function updateWalk(dt=0){if(!walk||!walk.ready)return;const {route,cum,map:m}=walk,total=cum.at(-1);
- const at=pointAlong(route,cum,walk.distance);
- // Route-snapped bearing: the map angle comes from the active route segment ahead of the walker, never from
- // GPS heading or the device compass. Segments shorter than 6 m are measured to the point 6 m ahead.
- const segStart=route.coordinates[at.index-1],segEnd=route.coordinates[at.index];
- const segBearing=metresBetween(segStart,segEnd)>=MIN_SEGMENT_M?bearingTo(segStart,segEnd)
-  :bearingTo(at.point,pointAlong(route,cum,Math.min(total,walk.distance+MIN_SEGMENT_M)).point);
- // Dead zone: the target angle only changes when the road turns by more than 12 degrees, so straight roads stay locked.
- if(walk.lockedBearing==null||Math.abs(angleDelta(walk.lockedBearing,segBearing))>HEADING_DEADZONE)walk.lockedBearing=segBearing;
- // Easing: exponential lerp toward the locked angle, about 95% of the way in 400 ms.
- const ease=dt?1-Math.exp(-dt*3000/HEADING_EASE_MS):1;
- walk.heading=(walk.heading+angleDelta(walk.heading,walk.lockedBearing)*ease+360)%360;
- walk.marker.setLngLat(at.point);
- walk.map.getSource("walk-ahead").setData(shadeRuns(route,at));
- walk.map.getSource("walk-done").setData(lineData([...route.coordinates.slice(0,at.index),at.point]));
- m.jumpTo({center:at.point,bearing:walk.headingUp?walk.heading:0,pitch:WALK_PITCH});
- for(const bridge of walk.bridgeMarkers){const on=walk.distance>=bridge.point.at-6&&walk.distance<=bridge.point.at+bridge.point.metres+6;bridge.marker.getElement().classList.toggle("is-crossing",on);}
- const needle=app.querySelector("[data-w-needle]");if(needle)needle.style.transform=`rotate(${-m.getBearing()}deg)`;
- const next=route.steps.find(step=>step.at>walk.distance+3)||route.steps.at(-1);
- walkSet("[data-w-next]",next.text);walkSet("[data-w-next-dist]",next.at>walk.distance+3?`in ${Math.max(5,Math.round((next.at-walk.distance)/5)*5)} m`:"");
- const icon=app.querySelector("[data-w-turn]");if(icon)icon.textContent=/left/.test(next.text)?"↰":/right/.test(next.text)?"↱":/Cross/.test(next.text)?"≡":/bridge/.test(next.text)?"⌒":/arrived/.test(next.text)?"⚑":"↑";
- const remaining=Math.max(0,total-walk.distance);
- walkSet("[data-w-min]",`${Math.max(1,Math.ceil(remaining/80))} min`);
- walkSet("[data-w-sub]",`${remaining>=1000?`${(remaining/1000).toFixed(1)} km`:`${Math.round(remaining)} m`} · ${clock(new Date(Date.now()+remaining/WALK_SPEED*1000))}`);
- if(walk.distance>=total-1)finishWalk();}
-function walkFrame(time){if(!walk)return;const dt=walk.last?Math.min(.25,(time-walk.last)/1000):0;walk.last=time;
- if(walk.playing&&!walk.gps)walk.distance+=WALK_SPEED*dt;
- // With GPS, glide toward each new fix instead of jumping to it.
- else if(walk.gps&&walk.gpsTarget!=null)walk.distance+=(walk.gpsTarget-walk.distance)*Math.min(1,dt*GPS_EASE);
- updateWalk(dt);if(walk)walk.raf=requestAnimationFrame(walkFrame);}
-async function startWalk(){const el=app.querySelector("#walk-map");if(!el||walk)return;
- if(!walkData){try{await loadWalkRoutes();}catch(error){walkSet("[data-w-next]",error.message);return;}}
- if(st.screen!=="walk"||!el.isConnected||walk)return;
- const style=await fetch(VECTOR_STYLE,{signal:AbortSignal.timeout(6000)}).then(r=>r.ok?r.json():Promise.reject()).then(googleLikeStyle).catch(()=>RASTER_STYLE);
- if(st.screen!=="walk"||!el.isConnected||walk)return;
- const {route,cum}=prepareRoute(st.route||"cool"),vector=style!==RASTER_STYLE;
- const m=new maplibregl.Map({container:el,style,center:route.coordinates[0],zoom:WALK_ZOOM,pitch:WALK_PITCH,
-  bearing:bearingTo(route.coordinates[0],route.coordinates[1]),maxPitch:60,pitchWithRotate:false,attributionControl:false,
-  // First-person lock: the camera always follows the walker; only zoom is left to the user.
-  dragPan:false,dragRotate:false,keyboard:false,boxZoom:false});
- m.touchZoomRotate.disableRotation();
- walk={route,cum,map:m,distance:0,playing:true,gps:false,follow:true,headingUp:true,heading:bearingTo(route.coordinates[0],route.coordinates[1]),
-  raf:null,watch:null,gpsMarker:null,crossMarkers:[],bridgeMarkers:[],ready:false,last:0};
- const credit=app.querySelector("[data-w-credit]");
- if(credit)credit.innerHTML=vector?'© <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a>'
-  :'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a>';
- m.on("load",()=>{if(!walk||walk.map!==m)return;
-  // The walker stays fixed at the bottom centre, about three-quarters of the way down and just above the
-  // bottom bar; the map moves and rotates around it, leaving the road ahead in view.
-  // Top padding of 60% puts the map's focal point (and rotation pivot) at 50% across, 80% down: the walker's spot.
-  const pinWalker=()=>m.setPadding({top:Math.round(el.clientHeight*.6),bottom:0,left:0,right:0});
-  pinWalker();m.on("resize",pinWalker);
-  const start=lineData([route.coordinates[0],route.coordinates[0]]);
-  m.addSource("walk-done",{type:"geojson",data:start});m.addSource("walk-ahead",{type:"geojson",data:start});
-  const round={"line-cap":"round","line-join":"round"};
-  // The route not being walked, shown in grey like Google's alternative route.
-  m.addSource("walk-other",{type:"geojson",data:start});
-  m.addLayer({id:"walk-other-casing",type:"line",source:"walk-other",layout:round,paint:{"line-color":"#ffffff","line-width":11}});
-  m.addLayer({id:"walk-other",type:"line",source:"walk-other",layout:round,paint:{"line-color":"#a8adb3","line-width":7}});
-  m.addLayer({id:"walk-done",type:"line",source:"walk-done",layout:round,paint:{"line-color":"#9aa0a6","line-width":9,"line-opacity":.85}});
-  m.addLayer({id:"walk-ahead-casing",type:"line",source:"walk-ahead",layout:round,paint:{"line-color":"#ffffff","line-width":13}});
-  m.addLayer({id:"walk-ahead",type:"line",source:"walk-ahead",layout:round,paint:{"line-color":["match",["get","shade"],"shade",SHADE_COLOUR.shade,SHADE_COLOUR.sun],"line-width":9}});
-  new maplibregl.Marker({element:pinEl("#f26b21","B"),pitchAlignment:"viewport"}).setLngLat(route.coordinates.at(-1)).addTo(m);
-  for(const place of walkingDestinations)new maplibregl.Marker({element:placeEl(place),anchor:"bottom",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(place.coordinates).addTo(m);
-  walk.marker=new maplibregl.Marker({element:avatarElement(),anchor:"center",pitchAlignment:"viewport",rotationAlignment:"viewport"}).setLngLat(route.coordinates[0]).addTo(m);
-  walk.marker.getElement().style.zIndex="50";
-  drawCrossings();walk.ready=true;updateRoutePills();updateWalk(0);walk.raf=requestAnimationFrame(walkFrame);});}
-function stopWalk(){if(!walk)return;if(walk.raf)cancelAnimationFrame(walk.raf);if(walk.watch!=null)navigator.geolocation.clearWatch(walk.watch);walk.map.remove();walk=null;}
-function finishWalk(){const w=walk;if(!w)return;st.lastWalk={label:w.route.label,metres:w.route.metres,minutes:w.route.minutes,shade:w.route.shadePercent,gps:w.gps};
- stopWalk();st.hist=["home","route"];st.screen="arrived";app.scrollTop=0;render();}
-function switchWalkRoute(id){if(!walk||!walk.ready||walk.route.id===id)return;const here=pointAlong(walk.route,walk.cum,walk.distance).point;
- const next=prepareRoute(id);walk.route=next.route;walk.cum=next.cum;walk.distance=snapToRoute(next.route,next.cum,here).along;st.route=id;
- if(walk.gpsTarget!=null)walk.gpsTarget=walk.distance;
- // The next animation frame eases the map onto the new route's bearing rather than snapping to it.
- drawCrossings();updateRoutePills();walk.follow=true;}
-function setGps(on){if(!walk)return;const button=app.querySelector("[data-walk=gps]");
- if(!on){if(walk.watch!=null)navigator.geolocation.clearWatch(walk.watch);walk.watch=null;walk.gps=false;walk.gpsMarker?.remove();walk.gpsMarker=null;
-  button?.setAttribute("aria-pressed","false");walkToast("");return;}
- if(!navigator.geolocation){walkToast("Location is not available in this browser.");return;}
- walk.gps=true;button?.setAttribute("aria-pressed","true");walkToast("Finding your location…");
- walk.watch=navigator.geolocation.watchPosition(position=>{if(!walk||!walk.gps)return;const c=[position.coords.longitude,position.coords.latitude];
-  if(walk.gpsMarker)walk.gpsMarker.setLngLat(c);else walk.gpsMarker=new maplibregl.Marker({element:dotEl()}).setLngLat(c).addTo(walk.map);
-  const snap=snapToRoute(walk.route,walk.cum,c);
-  if(snap.off>60){walkToast(`You are ${Math.round(snap.off)} m from the route.`);return;}
-  walkToast("");walk.gpsTarget=snap.along;},
-  ()=>{if(!walk)return;walkToast("Location permission was refused or unavailable.");setGps(false);},
-  {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
-function walkControl(action,button){if(!walk)return;
- if(action==="route-usual"||action==="route-cool"){switchWalkRoute(action.slice(6));return;}
- if(action==="toggle"){walk.playing=!walk.playing;button.classList.toggle("is-paused",!walk.playing);button.setAttribute("aria-label",walk.playing?"Pause walk":"Resume walk");
-  walk.marker?.getElement().classList.toggle("is-paused",!walk.playing);return;}
- // Always first person: the compass needle shows north, and tapping it snaps back to the first-person view.
- if(action==="compass"){walk.follow=true;walk.headingUp=true;walk.map.easeTo({zoom:WALK_ZOOM,duration:400});return;}
- if(action==="gps"){setGps(!walk.gps);return;}
- if(action==="recenter"){walk.follow=true;walk.headingUp=true;walk.map.easeTo({zoom:WALK_ZOOM,duration:400});app.querySelector("[data-walk=compass]")?.setAttribute("aria-pressed","false");return;}
- if(action==="end"){stopWalk();st.screen=st.hist.pop()||"route";render();}}
-const TAB_ICONS={directions:"M3 11 21 3l-8 18-2-8z",stations:"M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",lines:"M4 6h16M4 12h16M4 18h10",street:"M5 21 9 3M19 21 15 3M12 6v2M12 11v2M12 16v2"};
-const tabs=active=>`<nav class="mv-tabs" aria-label="App sections">${[["directions","Directions","home"],["stations","Stations",null],["lines","Lines",null],["street","My Street","street"]].map(([k,l,target])=>`<button type="button" ${target?`data-go="${target}"`:`data-toast="${l}"`} class="${k===active?"on":""}"${k===active?' aria-current="page"':""}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${TAB_ICONS[k]}"/></svg>${l}</button>`).join("")}</nav>`;
-const V={
-home:()=>`<div class="mv-screen"><div class="mv-map"><div id="home-map" class="mv-home-map" aria-label="Map of Brickfields around KL Sentral"></div>
- <div class="mv-search"><button class="mv-search-box" data-go="route" aria-label="Plan a trip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Where to?</span></button><button class="mv-avatar" data-toast="Profile" aria-label="Profile">${I.person}</button></div>
- <div class="mv-shortcuts"><button data-go="route"><span>⌂</span>Home</button><button data-toast="Work"><span>▣</span>Work</button><button data-toast="Saved places"><span>★</span>Saved</button></div></div>
- <div class="mv-sheet">
-  <button class="mv-hush" data-go="route"><span class="mv-hush-icon"><img src="./assets/hush-icon.svg" width="34" height="34" alt=""></span><span><span class="mv-new">NEW · Hush</span><b>Cooler walk to Little India</b><small>Shadier route from KL Sentral, live on the map</small></span><span class="mv-chev" aria-hidden="true">›</span></button>
-  <section class="mv-section"><div class="mv-sh"><h2>Nearby stations</h2><button data-toast="Stations">See all</button></div>
-   ${STOPS.map(s=>`<button class="mv-stop" data-go="route"><span class="mv-stop-icon">${s.i}</span><span class="mv-stop-main"><b>${esc(s.n)}</b><small>${metresBetween(HERE,s.c)<60?"You are here":`${walkMinutes(s.c)} min walk from KL Sentral`}</small></span><span class="mv-lines">${s.l.map(k=>`<i style="background:${STOP_LINES[k][1]}">${STOP_LINES[k][0]}</i>`).join("")}</span></button>`).join("")}</section>
-  <section class="mv-section"><div class="mv-sh"><h2>Street reports near you</h2><button data-go="street">See all</button></div>
-   <div class="report-feed">${st.loading?"<p class=\"browser-note\">Loading reports…</p>":errorLine()||st.reports.slice(0,2).map(reportRow).join("")||"<p class=\"browser-note\">No reports yet. Tell us about a walking problem near your stop.</p>"}</div>
-   <button class="btn" data-go="kind" style="margin-top:12px">Report a street problem</button></section>
-  <p class="browser-note mv-foot">Hush in Moovit is a proposed partner integration. Trip planning, stations and lines here open existing Moovit features.</p>
- </div>${tabs("directions")}</div>`,
- route:()=>{const sel=st.route||"cool";
-  if(!walkData){loadWalkRoutes().then(()=>{if(st.screen==="route")render();}).catch(error=>{st.error=error.message;render();});
-   return `<div class="mv-screen">${top("Walk to Little India","From KL Sentral · Brickfields")}<div class="pad">${st.error?errorLine():"<p class=\"browser-note\">Loading walking routes…</p>"}</div>${tabs("directions")}</div>`;}
-  return `<div class="mv-screen">${top("Walk to Little India","From KL Sentral · Brickfields")}<div class="pad">
-  <div id="route-map" class="mv-route-map" aria-label="Map of walking routes from KL Sentral to Little India"></div>
-  ${walkData.routes.map(o=>`<button class="mv-route${sel===o.id?" on":""}" data-route="${o.id}" aria-pressed="${sel===o.id}"><span class="mv-route-dot" style="background:${routeColour(o.id)}"></span><span class="mv-route-main"><b>${esc(o.label)}</b><small>${o.minutes} min · ${o.metres} m · ${o.shadePercent}% shaded</small><small class="${o.crossings.unmarked?"mv-warn":"mv-ok"}">${crossText(o.crossings)}</small></span>${o.id==="cool"?'<span class="mv-tag">Cooler</span>':""}</button>`).join("")}
-  <button class="btn" data-go="walk">Start walking</button>
-  <div class="metoo"><span>Too hot or unsafe on the way?</span><button data-go="kind">Report it</button></div>
-  <p class="browser-note">Routes follow OpenStreetMap footpaths and crossings. Shade is a Hush estimate from covered walkways, mapped trees and tall buildings beside the path. Walking time assumes 80 m per minute.</p></div>${tabs("directions")}</div>`;},
- walk:()=>{const sel=st.route||"cool";return `<div class="mv-walk"><div id="walk-map" class="mv-walk-map" aria-label="Live walking map"></div>
-  <div class="mv-walk-top"><div class="mv-nav-card" role="status" aria-live="polite"><span class="mv-nav-turn" data-w-turn aria-hidden="true">↑</span><span class="mv-nav-text"><b data-w-next>Starting…</b><small data-w-next-dist></small></span></div>
-   <div class="mv-route-toggle" role="group" aria-label="Route"><button type="button" data-walk="route-usual" aria-pressed="${sel==="usual"}">Normal Route</button><button type="button" data-walk="route-cool" aria-pressed="${sel==="cool"}">Shaded Route</button></div>
-   <div class="mv-shade-key" aria-label="Route colour key"><span><i style="background:${SHADE_COLOUR.sun}"></i>Sun</span></div></div>
-  <div class="mv-fabs"><button type="button" class="mv-fab" data-walk="compass" aria-label="North. Tap to return to the first-person view"><svg data-w-needle viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2 16.5 12h-9Z" fill="#e53935"/><path d="M12 22 7.5 12h9Z" fill="#9aa0a6"/></svg></button>
-   <button type="button" class="mv-fab" data-walk="toggle" aria-label="Pause walk"><svg class="i-pause" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="i-play" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-   <button type="button" class="mv-fab" data-walk="gps" aria-pressed="false" aria-label="Follow my GPS location"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
-  <button type="button" class="mv-recentre" data-walk="recenter"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 19 20l-7-4-7 4Z"/></svg>Re-centre</button>
-  <p class="mv-walk-toast" data-w-toast role="status" hidden></p>
-  <span class="mv-credit" data-w-credit></span>
-  <div class="mv-walk-bar"><button type="button" class="mv-close" data-walk="end" aria-label="End walk"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-   <div class="mv-walk-eta"><b data-w-min>–</b><small data-w-sub>–</small></div><span class="mv-bar-spacer" aria-hidden="true"></span></div></div>`;},
- arrived:()=>{const w=st.lastWalk||{};
-  return `<div class="mv-screen">${top("You have arrived",esc(walkData?.destination?.name||"Little India"))}<div class="pad center"><div class="ok">✓</div><h2>Little India</h2><p>${esc(w.label||"Walk")} · ${w.metres||0} m · about ${w.minutes||0} min at walking pace</p><p>About ${w.shade||0}% of this route is shaded.</p><button class="btn" data-go="kind">Report something on the way</button><button class="btn ghost" data-go="home">Back to Home</button></div>${tabs("directions")}</div>`;},
- street:()=>{const near=st.reports.filter(r=>r.status==="Planned"||r.status==="Built");
- return `${top("My Street","Brickfields · Hush")}<div class="pad">
-  <div class="card"><div class="heat"><div><small>Brickfields</small><b style="font-size:20px;line-height:1.2">Your walking streets</b><small>Find a report or add a concern</small></div></div></div>
-  <p class="browser-note">See the issues already noted on Brickfields streets and their current progress.</p>
-  <button class="btn" data-go="kind">Report a street problem</button>
-  <button class="row" data-go="mine"><div><h3>My reports</h3><p>${st.reports.filter(r=>r.mine).length} added · ${st.reports.filter(r=>r.follow).length} supported</p></div><span>›</span></button>
-  <div class="report-feed"><h3>Reports in Brickfields</h3>${st.loading?"<p class=\"browser-note\">Loading reports…</p>":errorLine()||st.reports.map(reportRow).join("")||"<p class=\"browser-note\">No reports yet. Be the first to add a street concern.</p>"}</div>
-  ${near.length?`<div class="report-feed"><h3>Progress updates</h3>${near.map(reportRow).join("")}</div>`:""}<p class="browser-note">Reports and status updates are saved in this browser and visible in the Hush planner here.</p></div>`;},
-kind:()=>`${top("Report a street","Step 1 of 3 · What's the problem?")}<div class="pad">${Object.entries(KIND).map(([k,o])=>`<button class="opt" data-kind="${k}"><span class="circ" style="font-size:20px;color:${o.c};font-weight:800">${o.g}</span><span><b>${o.l}</b><small>${o.d}</small></span></button>`).join("")}</div>`,
-pin:()=>{const d=st.draft;
- return `${top("Report a street","Step 2 of 3 · Where and what")}<div class="pad">
- <div class="report-map-wrap"><div id="report-map" class="report-map" aria-label="OpenStreetMap. Move the map to position the report pin."></div><svg class="report-pin" width="32" height="43" viewBox="0 0 32 43" aria-hidden="true"><path d="M16 41C12 34 2 23 2 16a14 14 0 1 1 28 0c0 7-10 18-14 25Z" fill="${RED}" stroke="#fff" stroke-width="3"/><circle cx="16" cy="16" r="5" fill="#fff"/></svg></div>
- <p class="pin-help">Move the map to position the center pin.</p>
-  <div class="location-row"><p data-location-status role="status">${esc(d.locationStatus||"Finding your current location…")}</p><button type="button" data-use-location>${d.currentLocation?"Use my location":"Find my location"}</button></div>
-  <p class="pin-help" data-pin-place>${d.coordinates?`Pin: ${coordText(d.coordinates)}`:"Place the pin on the map"}</p>
-  <label class="street-select">Street <select data-road><option value="">Choose a street</option>${[...new Set(mappedRoads.map(road=>road.name).filter(name=>name&&name!=="Unnamed mapped way"))].sort().map(name=>`<option value="${esc(name)}" ${d.roadName===name?"selected":""}>${esc(name)}</option>`).join("")}</select></label>
-  <div data-matches>${matchesMarkup()}</div>
-  ${`<div class="photo-box"><div class="photo-box-title"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M3 8h5l2-3h8l2 3h5v15H3V8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="14" cy="15" r="4" stroke="currentColor" stroke-width="2"/></svg><span><b>Add a photo</b><small>Show what needs attention (optional)</small></span></div>${d.photo?`<div class="photo-preview"><img class="thumb" src="${d.photo}" alt="Photo attached to your report"><span>Photo added</span><button type="button" data-remove-photo>Remove</button></div>`:""}<div class="photo-actions"><label>Take photo<input type="file" accept="image/*" capture="environment" data-photo aria-label="Take a photo"></label><label>Choose photo<input type="file" accept="image/*" data-photo aria-label="Choose an existing photo"></label></div></div>`}
-  <textarea data-note placeholder="${d.kind==='other'?'Describe the problem, in Malay or English':'Describe the problem in your own words (optional, Malay or English)'}" aria-label="Report details" maxlength="800">${esc(d.note||"")}</textarea>
-  <small class="browser-note" data-note-count aria-live="off">${(d.note||"").length}/800</small>
-  <div data-triage-box>${triageMarkup()}</div>
-  ${errorLine()}<button class="btn" data-send ${!st.saving&&d.coordinates&&d.roadName&&(d.kind!=='other'||d.note?.trim())?"":"disabled"}>${st.saving?"Saving report…":"Add report"}</button><p class="browser-note">${SHARED?"Reports and photos are shared with the council in the Hush planner. Avoid faces and car plates in photos.":"Saved reports appear in the Hush planner in this browser."}</p></div>`;},
- sent:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
-  return `${top(st.metoo?"Support added":"Report added",esc(reportPlace(r)))}<div class="pad center"><div class="ok">✓</div><h2>${st.metoo?"You support this report":"Report added"}</h2><p>${st.metoo?"Your support is counted.":"Your report is saved."} You can follow its status in My reports on this browser.</p>${!st.metoo&&st.lastReply?.id===r.id?`<div class="reply" style="text-align:left"><small>Automatic reply (AI-generated)</small>${esc(st.lastReply.text)}</div>`:""}<button class="btn" data-track="${esc(r.id)}">View report</button><button class="btn ghost" data-go="home">Back to Home</button></div>`;},
- track:()=>{const r=st.reports.find(x=>x.id===st.rid);if(!r)return `${top("Reports","")}<div class="pad">${errorLine()}<button class="btn" data-go="street">View reports</button></div>`;
-  const idx=STAT.indexOf(r.status);const sub=["Report recorded","Council team has reviewed it","Added to a street plan","Work marked complete"];
-  return `${top(r.mine?"Your report":r.legacy?"Street concern":"Street report",esc(reportPlace(r)))}<div class="pad">
-  <div class="row" style="cursor:default"><div style="display:flex;gap:12px;align-items:center"><span class="ic" style="background:${KIND[r.kind]?.c||RED}">${KIND[r.kind]?.g||"!"}</span><div><h3>${esc(reportTitle(r))}</h3><p>${r.n} support</p></div></div>${pill(r.status)}</div>
- ${r.coordinates?`<p class="pin-help">Map pin: ${coordText(r.coordinates)}</p>`:""}
-  ${photoSrc(r.photo)?`<img src="${photoSrc(r.photo)}" alt="Resident photo" style="width:100%;border-radius:12px;max-height:160px;object-fit:cover">`:""}
-  <p class="pin-help">${esc(r.note||"No details added.")}</p>
-  <ol class="steps">${STAT.map((s,i)=>`<li><span class="sd ${i<=idx?"done":i===idx+1?"now":""}">${i<=idx?"✓":i+1}</span><div><b>${s==="Seen"?"Seen by the council team":s}</b><span>${sub[i]}</span></div></li>`).join("")}</ol>
-  ${r.reply?`<div class="reply"><small>Council team note</small>${esc(r.reply)}</div>`:""}
-  ${!r.mine&&!r.follow&&r.status!=="Built"?`<button class="btn" data-support="${esc(r.id)}" ${st.saving?"disabled":""}>${st.saving?"Adding support…":"Support this report"}</button>`:""}
-  ${r.follow?`<p class="browser-note">You supported this report.</p>`:""}${errorLine()}
-  <button class="btn ghost" data-go="street">Back to My Street</button></div>`;},
- mine:()=>`${top("My reports","Added and supported")}<div class="pad">${st.loading?"<p class=\"browser-note\">Loading reports…</p>":errorLine()||st.reports.filter(r=>r.mine||r.follow).map(r=>`<button class="row" data-track="${esc(r.id)}"><span class="report-mini"><b>${esc(reportPlace(r))}</b><small>${r.mine?"You added":"You supported"} · ${esc(reportTitle(r))}</small></span>${pill(r.status)}</button>`).join("")||"<p class=\"browser-note\">You have not added or supported a report yet.</p>"}<button class="btn" data-go="kind">Report another problem</button></div>`,
- notifs:()=>`${top("Notifications","My Street updates")}<div class="pad"><p class="browser-note">Report progress appears in My Street and My reports.</p><button class="btn" data-go="street">View reports</button></div>`
+// Sheet heights, in px from the bottom of the sheet's container.
+function stopsFor(s){const ph=$('#phone').clientHeight;const full=ph-72-(s==='explore'?84:0);
+ if(s==='explore')return[200,440,full];
+ if(s==='place')return[300,full];
+ if(s==='route')return[360,full];
+ if(s==='report-pin')return[300,full];
+ return[200];}
+function bindSheet(){
+ const sh=$('.sheet');if(!sh)return;const grab=$('.grab',sh),stops=stopsFor(S.screen);let y0=0,h0=0,on=false;
+ grab.addEventListener('pointerdown',e=>{on=true;y0=e.clientY;h0=sh.offsetHeight;sh.classList.add('dragging');grab.setPointerCapture(e.pointerId);});
+ grab.addEventListener('pointermove',e=>{if(!on)return;const h=Math.min(stops.at(-1),Math.max(stops[0],h0+(y0-e.clientY)));sh.style.height=h+'px';S.sheetH=h;placeLoc();});
+ const end=()=>{if(!on)return;on=false;sh.classList.remove('dragging');const h=sh.offsetHeight;
+  const best=stops.reduce((a,b)=>Math.abs(b-h)<Math.abs(a-h)?b:a);S.sheetH=best;sh.style.height=best+'px';placeLoc();};
+ grab.addEventListener('pointerup',end);grab.addEventListener('pointercancel',end);
+}
+function placeLoc(){const b=$('.locbtn');if(b)b.style.bottom=`${Math.round(S.sheetH+84+14)}px`;if(S.screen==='report-pin')syncPinDraft();}
+
+// Views
+const rowHtml=p=>`<li><button class="row" data-place="${esc(p.id)}"><span class="ico" style="background:${CAT_COLOR[p.cat]||'#5f6368'}" aria-hidden="true">${esc(p.cat[0])}</span><span class="row-txt"><b>${esc(p.name)}</b><small>${esc(p.cat)} · ${fmtDist(metres(S.pos,p.c))}</small></span>${p.lines?`<span class="lbadges">${lineBadges(p)}</span>`:''}${S.saved.has(p.id)?`<span class="bm" aria-label="Saved">${I.bookFill}</span>`:''}</button></li>`;
+const tabsHtml=active=>`<nav class="tabs" aria-label="Main">${TABS.map(([k,l,icon])=>`<button type="button" data-tab="${k}" class="${k===active?'on':''}"${k===active?' aria-current="page"':''}><span class="tab-ico">${icon}</span><span>${l}</span></button>`).join('')}</nav>`;
+const searchBar=()=>`<div class="searchbar"><button type="button" class="search" data-act="search" aria-label="Search here">${I.g}<span>Search here</span></button><button type="button" class="avatar" data-act="account" aria-label="Account">${I.person}</button></div>`;
+const VIEWS={
+ explore(){
+  const sorted=[...PLACES].sort((a,b)=>metres(S.pos,a.c)-metres(S.pos,b.c));
+  return `${searchBar()}<button type="button" class="locbtn" data-act="locate" aria-label="Show my location">${I.locate}</button>
+  <section class="sheet tabbed" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body"><h2 class="sheet-title">Nearby</h2><ul class="rows">${sorted.map(rowHtml).join('')}</ul></div></section>${tabsHtml('explore')}`;
+ },
+ search(){
+  return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><input id="q" class="field" type="search" placeholder="Search here" aria-label="Search places" value="${esc(S.query)}" autocomplete="off"></div>
+  <div class="chips" id="chips"></div><div class="page-scroll" id="results"></div></section>`;
+ },
+ place(){
+  const p=byId(S.placeId);if(!p)return'';const saved=S.saved.has(p.id);
+  return `<section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
+  <div class="ph"><div><h2>${esc(p.name)}</h2><p>${esc(p.cat)} · ${fmtDist(metres(S.pos,p.c))} away</p></div>
+   <div class="ph-btns"><button type="button" class="iconbtn" data-act="save" aria-pressed="${saved}" aria-label="${saved?'Remove from saved':'Save place'}">${saved?I.bookFill:I.book}</button><button type="button" class="iconbtn" data-act="share" aria-label="Share">${I.share}</button><button type="button" class="iconbtn" data-act="close" aria-label="Close">${I.close}</button></div></div>
+  <div class="actions"><button type="button" class="pill primary" data-act="directions">${I.turn}<span>Directions</span></button><button type="button" class="pill" data-act="save" aria-pressed="${saved}">${saved?I.bookFill:I.book}<span>${saved?'Saved':'Save'}</span></button><button type="button" class="pill" data-act="share">${I.share}<span>Share</span></button></div>
+  <h3>Details</h3><dl class="kv"><dt>Category</dt><dd>${esc(p.cat)}</dd>${p.lines?`<dt>Lines</dt><dd class="lbadges">${lineBadges(p)}</dd>`:''}<dt>Coordinates</dt><dd>${p.c[1].toFixed(5)}, ${p.c[0].toFixed(5)}</dd></dl>
+  <a class="link" href="${osmUrl(p)}" target="_blank" rel="noopener">View on OpenStreetMap</a>
+  </div></section>`;
+ },
+ route(){
+  const p=byId(S.destId);if(!p)return'';
+  return `<div class="route-card"><button type="button" class="iconbtn" data-act="routeBack" aria-label="Back to place">${I.back}</button>
+  <div class="ends"><div class="end"><span class="dot-you" aria-hidden="true"></span><span>Your location</span></div><div class="end"><span class="dot-to" aria-hidden="true"></span><span>${esc(p.name)}</span></div></div></div>
+  <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
+  <h2 class="sheet-title">Route options</h2>
+  ${routeOptionsHtml(p)}
+  <button type="button" class="start" data-act="start">Start</button>
+  <p class="note-foot">Times are estimates from straight-line distance. Streets are not routed yet.</p>
+  </div></section>`;
+ },
+ nav(){
+  if(walk)return walkNavHtml();
+  const p=byId(S.destId);if(!p)return'';const m=modeOf(S.mode),d=metres(S.pos,p.c),mins=minutesFor(d,m),arrived=d<25;
+  return `<div class="navcard"><span class="nav-ico">${I.turn}</span><div><b>${arrived?'You have arrived':'Head to '+esc(p.name)}</b><small>${fmtDist(d)} in a straight line to the destination</small></div></div>
+  <div class="navbar"><div class="navinfo"><b>${clock(new Date(Date.now()+mins*60000))}</b><small>${mins} min · ${fmtDist(d)} · ${m.label}</small></div><button type="button" class="exit" data-act="exit">Exit</button></div>`;
+ },
+ you(){
+  const list=PLACES.filter(p=>S.saved.has(p.id));
+  return `<section class="page tabbed"><h1 class="page-title">You</h1><div class="page-scroll"><h3 style="font-size:15px;font-weight:500;margin:0 0 6px">Saved places</h3>${list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No saved places yet</b><p>Open a place and tap Save. It will appear here.</p></div>'}</div></section>${tabsHtml('you')}`;
+ },
+ 'report-kind'(){
+  return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="toContribute" aria-label="Back">${I.back}</button><h1 class="page-title title-sm">Report a street problem</h1></div>
+  <p class="note-foot step">Step 1 of 2 · What is the problem?</p>
+  <ul class="rows">${Object.entries(KIND).map(([k,o])=>`<li><button type="button" class="row" data-kind="${k}"><span class="ico" style="background:${o.c}" aria-hidden="true">${esc(o.g)}</span><span class="row-txt"><b>${esc(o.l)}</b><small>${esc(o.d)}</small></span></button></li>`).join('')}</ul></section>`;
+ },
+ 'report-pin'(){const d=S.draft;if(!d)return VIEWS['report-kind']();
+  return `<div class="pin" id="pin" aria-hidden="true"><svg width="32" height="44" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="#ea4335" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg></div>
+  <div class="float-top"><button type="button" class="fab" data-act="toKind" aria-label="Back">${I.back}</button><span class="float-title">Step 2 of 2 · ${esc(KIND[d.kind].l)}</span></div>
+  <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
+   <div class="loc-row"><div><b id="pin-road">Finding street…</b><small id="pin-help">Move the map to place the pin.</small></div><button type="button" class="pill" data-act="locateReport">Use my location</button></div>
+   <div class="photo-row">${d.photo?`<img class="thumb" src="${d.photo}" alt="Photo of the problem"><button type="button" class="pill" data-act="removePhoto">Remove photo</button>`:`<label class="pill photo-add">Add photo<input id="photo" type="file" accept="image/*"></label>`}</div>
+   <label class="field-label" for="note">${d.kind==='other'?'Describe the problem':'Details (optional)'}</label>
+   <textarea id="note" maxlength="800" placeholder="What is wrong here?">${esc(d.note)}</textarea>
+   <small class="note-count" data-note-count>${(d.note||"").length}/800</small>
+   <div id="ai-box">${aiBoxHtml()}</div>
+   ${S.submitError?`<p class="route-error" role="alert">${esc(S.submitError)}</p>`:''}
+   <button type="button" class="start" id="pin-submit" data-act="submitReport" ${reportReady(d)&&!S.sending?'':'disabled'}>${S.sending?'Sending…':'Submit report'}</button>
+   <p class="note-foot">${SHARED?'Sent to the council team. Follow it under My reports.':'Saved in this browser only. Reports are shared once the site is deployed.'}</p>
+  </div></section>`;
+ },
+ 'report-done'(){const r=S.lastReport;if(!r)return VIEWS.contribute();
+  return `<section class="page center-page"><div class="okmark" aria-hidden="true">✓</div><h2 class="done-title">Report ${SHARED?'sent':'saved'}</h2><p class="done-text">${esc(KIND[r.kind].l)} on ${esc(r.road)}. ${SHARED?'It has been sent to the council team.':'It is saved in this browser only. Reports are shared once the site is deployed.'}</p>${r.reply?`<div class="reply-card"><small>Automatic reply (AI-generated)</small>${esc(r.reply)}</div>`:''}<button type="button" class="start" data-act="close">Back to Explore</button><button type="button" class="pill-wide" data-act="reportAnother">Add another report</button></section>`;
+ },
+ 'mine'(){const list=loadReports();
+  return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="toContribute" aria-label="Back">${I.back}</button><h1 class="page-title title-sm">My reports</h1></div>
+  <div class="page-scroll">${list.length?`<ul class="rows">${list.map(r=>{const k=KIND[r.kind]||KIND.other;return `<li><button type="button" class="row" data-report="${esc(r.id)}"><span class="ico" style="background:${k.c}" aria-hidden="true">${esc(k.g)}</span><span class="row-txt"><b>${esc(r.road)}</b><small>${esc(k.l)} · ${fmtDate(r.createdAt)}</small></span><span class="rstatus s-${esc(statusOf(r))}">${esc(statusOf(r))}</span></button></li>`;}).join('')}</ul>`:`<div class="empty"><b>No reports yet</b><p>Reports you add appear here, with their progress.</p></div><button type="button" class="start" data-act="reportStart">Report a street problem</button>`}</div></section>`;
+ },
+ 'track'(){const r=loadReports().find(x=>x.id===S.rid);if(!r)return VIEWS.mine();
+  const rem=S.remote[r.id]||{},status=rem.status||r.status,reply=rem.reply||r.reply||'',photo=rem.photo||(r.photo||null);
+  const k=KIND[r.kind]||KIND.other,idx=Math.max(0,STAT.indexOf(status));
+  return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="toMine" aria-label="Back">${I.back}</button><h1 class="page-title title-sm">${esc(r.road)}</h1></div>
+  <div class="page-scroll">
+   <div class="track-head"><span class="ico" style="background:${k.c}" aria-hidden="true">${esc(k.g)}</span><div><b>${esc(k.l)}</b><small>Reported ${fmtDate(r.createdAt)}</small></div><span class="rstatus s-${esc(status)}">${esc(status)}</span></div>
+   ${photo?`<img class="track-photo" src="${photo}" alt="Photo you added">`:''}
+   ${r.note?`<p class="track-note">${esc(r.note)}</p>`:''}
+   ${reply?`<div class="reply-card"><small>Council team note</small>${esc(reply)}</div>`:''}
+   <h3 class="sec-h">Progress</h3>
+   <ol class="steps">${STAT.map((s,i)=>`<li><span class="sd ${i<=idx?'done':i===idx+1?'now':''}">${i<=idx?'✓':i+1}</span><div><b>${s}</b><span>${STAT_NOTE[i]}</span></div></li>`).join('')}</ol>
+   <p class="note-foot">${SHARED?'Status updates come from the council team.':'Local preview: this report stays in this browser and is not shared.'}</p>
+  </div></section>`;
+ },
+ contribute(){
+  return `<section class="page tabbed"><h1 class="page-title">Contribute</h1><button type="button" class="pill-wide" data-act="reportStart"><span class="ico" style="background:#d93025" aria-hidden="true">!</span><span class="row-txt"><b>Report a street problem</b><small>Too hot, unsafe crossing, dark street or broken path</small></span></button><button type="button" class="pill-wide" data-act="toMine"><span class="row-txt"><b>My reports</b><small>${loadReports().length} saved on this device</small></span></button><p class="note-foot">${SHARED?'Reports go to the council team. Follow them under My reports.':'Local preview: reports stay in this browser and are not shared.'}</p></section>${tabsHtml('contribute')}`;
+ }
 };
-function render(){if(st.screen==="walk"&&walk&&app.querySelector("#walk-map"))return;
- if(st.screen!=="walk"&&walk)stopWalk();cleanupMiniMaps();
- const key=document.activeElement&&document.activeElement.dataset?Object.keys(document.activeElement.dataset)[0]:null;
- if(reportMap){reportMap.remove();reportMap=null;currentMarker=null;}
- app.innerHTML=V[st.screen]()+(st.toast?`<div class="toast" role="status">${esc(st.toast)}</div>`:"");
- if(st.screen==="pin")mountReportMap();
- if(st.screen==="home")mountHomeMap();
- if(st.screen==="route")mountRouteMap();
- if(st.screen==="walk")startWalk();
- if(key==="note"){const n=app.querySelector("[data-note]");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}}
-function go(s){if(s===st.screen)return;st.hist.push(st.screen);st.screen=s;st.sheet=null;app.scrollTop=0;}
-app.addEventListener("click",e=>{
- const wc=e.target.closest("[data-walk]");if(wc){walkControl(wc.dataset.walk,wc);return;}
-  const b=e.target.closest("[data-go],[data-back],[data-route],[data-toast],[data-kind],[data-support],[data-send],[data-track],[data-notif],[data-tap],[data-reportat],[data-use-location],[data-remove-photo],[data-quick-toggle],[data-retry],[data-triage],[data-triage-accept]");if(!b)return;const d=b.dataset;
-  if(d.retry!==undefined){loadReports();return;}
-  if(d.triage!==undefined){runTriage();return;}
-  if(d.triageAccept&&KIND[d.triageAccept]){st.draft.kind=d.triageAccept;updateTriage();updatePinDetails();
-   const m=app.querySelector("[data-matches]");if(m)m.innerHTML=matchesMarkup();return;}
-  if(d.support!==undefined){supportReport(d.support);return;}
- if(d.quickToggle!==undefined){st.quickExpanded=!st.quickExpanded;render();return;}
- if(d.go){if(d.go==="kind")st.draft={kind:null,si:null,x:null,y:null,photo:null,note:""};go(d.go);render();return;}
- if(d.back!==undefined){st.screen=st.hist.pop()||"home";st.sheet=null;render();return;}
- if(d.toast){toast(`${d.toast} is an existing Moovit feature`);render();return;}
- if(d.route){st.route=d.route;render();return;}
- if(d.kind){st.draft.kind=d.kind;go("pin");render();return;}
- if(d.useLocation!==undefined){if(st.draft.currentLocation&&reportMap){st.draft.userMoved=false;reportMap.setView([st.draft.currentLocation[1],st.draft.currentLocation[0]],16);}else locateForReport();return;}
- if(d.removePhoto!==undefined){st.draft.photo=null;if(st.draft.triage?.state!=="loading")st.draft.triage=null;render();return;}
-  if(d.send!==undefined){sendReport();return;}
- if(d.track){st.rid=d.track;go("track");render();return;}
- if(d.notif){const n=st.notifs[+d.notif];n.un=false;if(n.rid){st.rid=n.rid;go("track");}else go(n.go);render();return;}
+
+function renderResults(){
+ const chips=$('#chips'),results=$('#results');if(!chips||!results)return;
+ const cats=['All',...new Set(PLACES.map(p=>p.cat))];
+ chips.innerHTML=cats.map(c=>`<button type="button" class="chip${S.cat===c?' on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+ const q=S.query.trim().toLowerCase();
+ const list=PLACES.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!q||(p.name+' '+p.cat).toLowerCase().includes(q)))
+   .sort((a,b)=>metres(S.pos,a.c)-metres(S.pos,b.c));
+ results.innerHTML=(list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No places match</b><p>Try another name or category.</p></div>')+
+   '<p class="note-foot">Results come from the 10 places in this version.</p>';
+}
+
+// Walking routes from brickfields-walk-routes.json. This loads over HTTP only, so open the page through a local server.
+let walkData=null,walkError='';
+fetch('./brickfields-walk-routes.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})
+ .then(d=>{walkData=d;if(S.screen==='route'||S.screen==='nav')render();})
+ .catch(()=>{walkError='Walking routes could not be loaded. Open this page through a local web server.';if(S.screen==='route')render();});
+function walkRoutes(p){return walkData&&p&&p.id===REAL_DEST?walkData.routes:[];}
+function crossText(c){const safe=c.signals+c.marked;return `${safe} marked or signalised crossing${safe===1?'':'s'}${c.unmarked?` · ${c.unmarked} without markings`:''}`;}
+function routeOptionsHtml(p){
+ const real=walkRoutes(p),d=metres(S.pos,p.c),opts=[];
+ for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:`${fmtDist(r.metres)} · ${r.shadePercent}% shaded · ${crossText(r.crossings)}`,time:`${r.minutes} min`});
+ if(!real.length&&p.id!==REAL_DEST)opts.push({key:'walk',label:'Walk',icon:MODES[0].icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,MODES[0])} min`});
+ for(const m of MODES.slice(1))opts.push({key:m.id,label:m.label,icon:m.icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,m)} min`});
+ // Little India has no option selected until its walking routes load.
+ const waiting=p.id===REAL_DEST&&!real.length;
+ const sel=waiting?'':(opts.some(o=>o.key===S.mode)?S.mode:opts[0].key);S.mode=sel;
+ const note=waiting?(walkError?`<p class="route-error" role="alert">${esc(walkError)}</p>`:'<p class="route-note">Loading walking routes…</p>'):'';
+ return `${note}<ul class="opts">${opts.map(o=>{const on=o.key===sel;return `<li><button type="button" class="opt${on?' on':''}" data-mode="${esc(o.key)}" aria-pressed="${on}"><span class="opt-ico">${ic(o.icon,24,2)}</span><span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></span><span class="opt-time">${o.time}</span>${on?`<span class="check">${I.check}</span>`:''}</button></li>`;}).join('')}</ul>`;
+}
+
+// Step 3: street problem reports, saved in this browser. Nothing is sent to the council yet.
+const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
+const STAT=['Received','Seen','Planned','Built'];
+const STAT_NOTE=['Report recorded','Council team has reviewed it','Added to a street plan','Work marked complete'];
+const fmtDate=iso=>new Date(iso).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
+const REPORTS_KEY='gm-reports';
+// Step 8: the deployed site shares reports through /api/reports (AWS). Locally, static-api.js keeps them in this browser.
+const SHARED=typeof window.HUSH_CONFIG?.aiApiBase==='string';
+const API_BASE=()=>(window.HUSH_CONFIG?.aiApiBase||'').replace(/\/$/,'');
+const inBounds=([x,y])=>x>=101.6775&&x<=101.6955&&y>=3.1215&&y<=3.1405;
+let aiClient=null;
+import('./ai-client.mjs').then(m=>{aiClient=m;updateAiBox();}).catch(()=>{});
+let roadsData=null;
+fetch('./brickfields-priority-roads.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})
+ .then(d=>{roadsData=d.roads||[];if(S.screen==='report-pin')syncPinDraft();}).catch(()=>{});
+// Nearest named street and its distance in metres, as in the Hush resident report model.
+function nearestRoad([lng,lat]){if(!roadsData)return null;const sx=111320*Math.cos(lat*Math.PI/180),sy=110574;let best=null;
+ for(const road of roadsData){if(!road.name||road.name==='Unnamed mapped way'||!Array.isArray(road.coordinates))continue;
+  for(let i=1;i<road.coordinates.length;i++){const [fx,fy]=road.coordinates[i-1],[tx,ty]=road.coordinates[i];
+   const dx=(tx-fx)*sx,dy=(ty-fy)*sy,x=(lng-fx)*sx,y=(lat-fy)*sy;
+   const f=Math.max(0,Math.min(1,(x*dx+y*dy)/((dx*dx+dy*dy)||1)));const dist=Math.hypot(x-f*dx,y-f*dy);
+   if(!best||dist<best.distance)best={name:road.name,distance:dist};}}
+ return best;}
+// The pin sits at the middle of the visible map, above the sheet. Its map point is what gets reported.
+function syncPinDraft(){const d=S.draft,pin=$('#pin');if(!d||!pin||S.screen!=='report-pin')return;
+ const ph=$('#phone').clientHeight,y=(ph-S.sheetH)/2;pin.style.top=`${Math.round(y-44)}px`;
+ const pt=map.containerPointToLatLng(L.point(map.getSize().x/2,y));
+ d.coordinates=[pt.lng,pt.lat];
+ const near=nearestRoad(d.coordinates);d.road=near&&near.distance<=75?near.name:'';
+ updatePinUI();}
+function reportReady(d){return !!(d&&d.coordinates&&d.road&&inBounds(d.coordinates)&&(d.kind!=='other'||d.note.trim()));}
+function updatePinUI(){const d=S.draft;if(!d)return;
+ const road=$('#pin-road'),help=$('#pin-help'),btn=$('#pin-submit');
+ const outside=!!d.coordinates&&!inBounds(d.coordinates);
+ if(road)road.textContent=d.road||(roadsData?'No named street here':'Loading streets…');
+ if(help)help.textContent=!roadsData?'Street list is loading.':outside?'Move the pin inside Brickfields.':!d.road?'Move the map onto a named street (within 75 m).':
+  (d.kind==='other'&&!d.note.trim())?'Describe the problem for an Other report.':'Pin placed on this street.';
+ if(btn)btn.disabled=S.sending||!reportReady(d);}
+function loadReports(){try{return JSON.parse(localStorage.getItem(REPORTS_KEY)||'[]');}catch(e){return [];}}
+// Photos are re-encoded as JPEG, no larger than 1000 px, to keep them under the browser storage limit.
+function compressPhoto(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{URL.revokeObjectURL(url);
+  const scale=Math.min(1,1000/Math.max(img.width,img.height));const c=document.createElement('canvas');
+  c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  for(const q of [.82,.68,.54,.4]){const data=c.toDataURL('image/jpeg',q);if(data.length<380000){resolve(data);return;}}
+  reject(Error('Photo is too large. Choose a smaller image.'));};
+ img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Could not read this photo.'));};
+ img.src=url;});}
+function locateForReport(){if(!navigator.geolocation){toast('Location is not available in this browser.');return;}
+ navigator.geolocation.getCurrentPosition(pos=>{S.pos=[pos.coords.longitude,pos.coords.latitude];map.setView(ll(S.pos),17);},
+  ()=>toast('Location is unavailable. Move the map to place the pin.'),{enableHighAccuracy:true,timeout:10000,maximumAge:60000});}
+
+// Step 8 helpers: shared reports and the AI check.
+const statusOf=r=>(S.remote[r.id]&&S.remote[r.id].status)||r.status;
+const photoUrl=p=>!p?null:p.startsWith('data:')?p:`${API_BASE()}${p}`;
+function saveReports(list){try{localStorage.setItem(REPORTS_KEY,JSON.stringify(list));return true;}catch(e){toast('Could not save. Browser storage may be full.');return false;}}
+async function refreshReport(id){const rec=loadReports().find(x=>x.id===id);if(!rec||!rec.shared)return;
+ try{const res=await fetch(`/api/reports/${encodeURIComponent(id)}`);if(!res.ok)return;const r=(await res.json()).report;if(!r)return;
+  S.remote[id]={status:r.status||rec.status,reply:r.reply||'',photo:photoUrl(r.photo)};
+  if((S.screen==='track'&&S.rid===id)||S.screen==='mine')render();}catch(e){/* keep the saved copy */}}
+function refreshMine(){loadReports().forEach(r=>refreshReport(r.id));}
+async function existingForStreet(road){if(SHARED)return[];
+ try{const b=await (await fetch('/api/reports')).json();
+  return(b.reports||[]).filter(r=>r.road_name===road&&String(r.note||'').trim()).slice(0,20)
+   .map(r=>({id:String(r.id),note:String(r.note).slice(0,800)}));}catch(e){return[];}}
+async function runAiCheck(){const d=S.draft;if(!d||!aiClient||(d.triage&&d.triage.state==='loading'))return;
+ const note=d.note.trim(),photo=d.photo||null,road=d.road;
+ if(!road){toast('Place the pin on a named street first');return;}
+ d.triage={state:'loading'};updateAiBox();
+ try{const existing=await existingForStreet(road);
+  const data=await aiClient.callAi('triage',{note,street:road,...(photo?{photo}:{}),...(SHARED?{}:{existing})});
+  if(S.draft!==d)return;d.triage={state:'done',result:data.result,model:data.model_name,note,photo};
+ }catch(err){if(S.draft!==d)return;d.triage={state:'error',error:err.message};}
+ updateAiBox();}
+function aiBoxHtml(){const d=S.draft;if(!d)return'';
+ if(!SHARED)return'<p class="note-foot">The AI check runs on the deployed site. Your report can still be sent without it.</p>';
+ if(!aiClient)return'<p class="note-foot" role="status">Loading the AI check…</p>';
+ const t=d.triage,loading=!!t&&t.state==='loading',current=!!t&&t.state==='done'&&t.note===d.note.trim();
+ const ready=(d.note.trim().length>=3||!!d.photo)&&!!d.road;
+ let body='';
+ if(loading)body='<p class="note-foot" role="status">Checking your report…</p>';
+ else if(t&&t.state==='error')body=`<p class="route-error" role="alert">${esc(t.error)}</p>`;
+ else if(current){const r=t.result,differs=KIND[r.category]&&r.category!==d.kind;
+  body=`<div class="ai-card"><small>AI check${t.model?` · ${esc(t.model)}`:''}</small><p><b>For the council:</b> ${esc(r.english_summary)}</p>${r.photo_summary?`<p><b>In your photo:</b> ${esc(r.photo_summary)}</p>`:''}${differs?`<p>This sounds like “${esc(KIND[r.category].l)}”. <button type="button" class="link-btn" data-ai-kind="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></p>`:''}${r.possible_duplicate_of?'<p>This may already be reported on this street.</p>':''}<p class="note-foot">The check is written by AI and can be wrong. Read it before you submit.</p></div>`;}
+ return `${body}<button type="button" class="pill" data-act="aiCheck" ${ready&&!loading?'':'disabled'}>${current?'Check again':'Check with AI'}</button>`;}
+function updateAiBox(){const el=$('#ai-box');if(el)el.innerHTML=aiBoxHtml();}
+async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)return;
+ S.sending=true;S.submitError='';render();
+ try{const res=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.road,note:d.note.trim(),photo:d.photo||null,source:'Maps app'})});
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok||!body.report)throw Error(body.error||'Could not send the report. Try again.');
+  const r=body.report;
+  const rec={id:r.id,kind:r.kind,road:r.road_name||d.road,note:d.note.trim(),createdAt:r.created_at||new Date().toISOString(),
+   status:r.status||'Received',reply:r.reply||(r.triage&&r.triage.reply)||'',shared:true};
+  saveReports([rec,...loadReports().filter(x=>x.id!==rec.id)]);
+  S.lastReport=rec;S.draft=null;S.sending=false;go('report-done');
+ }catch(err){S.sending=false;S.submitError=err.message||'Could not send the report.';render();}}
+
+// Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
+const WALK_M_PER_MIN=80;
+const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e'};
+let walk=null,walkTimer=null,walkMarker=null,walkLayers=[];
+function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
+function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
+ while(i<cum.length-1&&cum[i]<d)i++;
+ const a=route.coordinates[i-1],b=route.coordinates[i],f=(d-cum[i-1])/((cum[i]-cum[i-1])||1);
+ return{point:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],index:i};}
+// Distance along the route nearest to a GPS fix, and how far the fix is from the route.
+function snapAlong(route,cum,c){let best={along:0,off:Infinity};const kx=111320*Math.cos(c[1]*Math.PI/180),ky=110574;
+ for(let i=1;i<route.coordinates.length;i++){const a=route.coordinates[i-1],b=route.coordinates[i];
+  const ax=(a[0]-c[0])*kx,ay=(a[1]-c[1])*ky,dx=(b[0]-a[0])*kx,dy=(b[1]-a[1])*ky;
+  const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/((dx*dx+dy*dy)||1)));const off=Math.hypot(ax+t*dx,ay+t*dy);
+  if(off<best.off)best={along:cum[i-1]+t*(cum[i]-cum[i-1]),off};}
+ return best;}
+function walkerIcon(){return L.divIcon({className:'gm-pin',iconSize:[34,34],iconAnchor:[17,17],
+ html:'<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff"/><circle cx="17" cy="17" r="9" fill="#1a73e8"/></svg>'});}
+function startWalk(route){stopWalk();
+ const cum=routeCum(route),scale=cum.at(-1)/(route.metres||cum.at(-1));
+ // The step distances in the data use the route's own metre count, so scale them to the drawn line.
+ walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
+  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false};
+ walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon(),interactive:false,keyboard:false}).addTo(map);
+ walkTimer=setInterval(walkTick,250);}
+function stopWalk(){if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+ if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
+ walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
+ walkLayers.forEach(l=>l.remove());walkLayers=[];}
+function walkTick(){if(!walk||walk.arrived)return;
+ if(walk.gps){if(walk.gpsTarget!=null)walk.dist+=(walk.gpsTarget-walk.dist)*0.3;}
+ else if(walk.playing)walk.dist+=WALK_M_PER_MIN/60*0.25;
+ walk.dist=Math.max(0,Math.min(walk.total,walk.dist));
+ updateWalk();
+ if(walk.dist>=walk.total-1)finishWalk();}
+function setText(sel,t){const el=$(sel);if(el&&el.textContent!==t)el.textContent=t;}
+function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk,d=walk.dist;
+ const at=pointAt(route,cum,d);
+ walkMarker.setLatLng(ll(at.point));
+ map.panTo(ll(at.point),{animate:false});
+ drawWalkLayers(at);
+ const nextIdx=route.steps.findIndex(s=>s.at>d+3);
+ const next=nextIdx>=0?route.steps[nextIdx]:route.steps.at(-1);
+ setText('#w-next',next.text);
+ setText('#w-dist',nextIdx>=0?`in ${Math.max(5,Math.round((next.at-d)/5)*5)} m`:'');
+ const remaining=Math.max(0,total-d),mins=Math.max(1,Math.ceil(remaining/WALK_M_PER_MIN));
+ setText('#w-min',`${mins} min`);
+ setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
+// Grey for the part already walked, then blue or orange for the shaded and sunny stretches ahead.
+function drawWalkLayers(at){walkLayers.forEach(l=>l.remove());walkLayers=[];
+ const {route}=walk,c=route.coordinates,shade=route.segmentShade||[];
+ walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:7,opacity:.9}).addTo(map));
+ const runs=[];
+ for(let k=Math.max(0,at.index-1);k<c.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
+  const from=k===at.index-1?at.point:c[k];
+  if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
+  runs.at(-1).pts.push(c[k+1]);}
+ for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:7,opacity:1}).addTo(map));}
+function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;
+ if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+ if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
+ render();}
+function toggleWalkGps(){if(!walk)return;
+ if(walk.gps){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gps=false;walk.gpsWatch=null;walk.gpsTarget=null;}
+ else{if(!navigator.geolocation){toast('Location is not available in this browser.');return;}
+  walk.gps=true;walk.playing=false;
+  walk.gpsWatch=navigator.geolocation.watchPosition(pos=>{if(!walk||!walk.gps)return;
+   const snap=snapAlong(walk.route,walk.cum,[pos.coords.longitude,pos.coords.latitude]);
+   if(snap.off>60){toast(`You are ${Math.round(snap.off)} m from the route.`);return;}
+   walk.gpsTarget=snap.along;},
+  ()=>{if(!walk)return;walk.gps=false;walk.gpsWatch=null;toast('Location permission was refused or unavailable.');updateWalkControls();},
+  {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
+ updateWalkControls();}
+function toggleWalkPlay(){if(!walk||walk.arrived)return;walk.playing=!walk.playing;updateWalkControls();}
+function updateWalkControls(){if(!walk)return;const g=$('[data-act="walkGps"]'),p=$('[data-act="walkPlay"]');
+ if(g)g.setAttribute('aria-pressed',String(walk.gps));
+ if(p){p.innerHTML=walk.playing?I.pause:I.play;p.setAttribute('aria-label',walk.playing?'Pause walk':'Resume walk');}}
+function walkNavHtml(){
+ if(walk.arrived)return `<div class="navcard"><span class="nav-ico">${I.check}</span><div><b>You have arrived</b><small>${esc(walk.route.label)}</small></div></div>
+ <div class="navbar"><div class="navinfo"><b>Arrived</b><small>${fmtDist(walk.route.metres)} walked · ${walk.route.shadePercent}% shaded</small></div><button type="button" class="exit" data-act="exit">Done</button></div>`;
+ return `<div class="navcard"><span class="nav-ico">${I.turn}</span><div><b id="w-next">Starting…</b><small id="w-dist"></small></div></div>
+ <div class="navbar"><div class="navinfo"><b id="w-min">–</b><small id="w-sub"></small></div>
+ <div class="navctl"><button type="button" class="round" data-act="walkGps" aria-pressed="${walk.gps}" aria-label="Follow my GPS location">${I.gps}</button><button type="button" class="round" data-act="walkPlay" aria-label="${walk.playing?'Pause walk':'Resume walk'}">${walk.playing?I.pause:I.play}</button><button type="button" class="exit" data-act="exit">Exit</button></div></div>`;
+}
+
+function render(){
+ const s=S.screen;
+ if(S.sheetScreen!==s){S.sheetScreen=s;S.sheetH=stopsFor(s)[0];}
+ $('#ui').innerHTML=(VIEWS[s]||VIEWS.explore)();
+ bindSheet();syncMap();
+ const key=[s,S.placeId||'',S.destId||'',walkData?'w':''].join('|');
+ if(S.frameKey!==key){S.frameKey=key;frameMap();}
+ placeLoc();
+ if(s==='report-pin')syncPinDraft();
+ if(s==='search'){renderResults();const q=$('#q');if(q)q.focus();}
+}
+function go(screen){S.screen=screen;render();}
+function openPlace(id){S.placeId=id;S.screen='place';render();}
+
+function toggleSave(){const id=S.placeId||S.destId;if(!id)return;
+ if(S.saved.has(id)){S.saved.delete(id);toast('Removed from saved');}else{S.saved.add(id);toast('Saved');}
+ persistSaved();render();}
+async function share(){const p=byId(S.placeId||S.destId);if(!p)return;
+ try{if(navigator.share){await navigator.share({title:p.name,url:osmUrl(p)});return;}
+  await navigator.clipboard.writeText(osmUrl(p));toast('Link copied');}
+ catch(e){if(e&&e.name==='AbortError')return;toast('Sharing is not available here');}}
+function startNav(){if(!S.destId||!S.mode)return;S.screen='nav';
+ const route=walkRoutes(byId(S.destId)).find(r=>r.id===S.mode);
+ if(route){startWalk(route);render();updateWalk();return;}
+ if(navigator.geolocation){
+  if(S.navWatch==null)S.navWatch=navigator.geolocation.watchPosition(pos=>{
+   S.pos=[pos.coords.longitude,pos.coords.latitude];
+   if(S.screen==='nav'){render();map.panTo(ll(S.pos));}
+  },()=>toast('Location is unavailable. Showing the start point.'),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ }else toast('Location is not available in this browser.');
+ render();}
+function stopNav(){stopWalk();if(S.navWatch!=null){navigator.geolocation.clearWatch(S.navWatch);S.navWatch=null;}}
+
+const ACT={
+ search(){S.query='';S.cat='All';go('search');},
+ back(){go('explore');},
+ close(){go('explore');},
+ account(){toast('Sign-in is not available in this version');},
+ locate(){map.setView(ll(S.pos),16);},
+ save:toggleSave,
+ share,
+ directions(){S.destId=S.placeId;S.screen='route';render();},
+ routeBack(){openPlace(S.destId);},
+ start:startNav,
+ walkGps(){toggleWalkGps();},
+ walkPlay(){toggleWalkPlay();},
+ reportStart(){S.draft=null;go('report-kind');},
+ toContribute(){go('contribute');},
+ toKind(){go('report-kind');},
+ reportAnother(){S.draft=null;go('report-kind');},
+ locateReport:()=>locateForReport(),
+ removePhoto(){if(S.draft){S.draft.photo=null;S.draft.triage=null;}render();},
+ submitReport:()=>submitReport(),
+ toMine(){go('mine');refreshMine();},
+ aiCheck:()=>runAiCheck(),
+ exit(){stopNav();go('explore');}
+};
+
+const ui=$('#ui');
+ui.addEventListener('click',e=>{
+ const t=e.target.closest('button[data-act],button[data-place],button[data-tab],button[data-cat],button[data-mode],button[data-kind],button[data-report],button[data-ai-kind]');
+ if(!t)return;const d=t.dataset;
+ if(d.place!==undefined){openPlace(d.place);return;}
+ if(d.tab!==undefined){go(d.tab);return;}
+ if(d.cat!==undefined){S.cat=d.cat;renderResults();return;}
+ if(d.mode!==undefined){S.mode=d.mode;render();return;}
+ if(d.report!==undefined){S.rid=d.report;go('track');refreshReport(d.report);return;}
+ if(d.aiKind!==undefined){if(S.draft){S.draft.kind=d.aiKind;render();}return;}
+ if(d.kind!==undefined){S.draft={kind:d.kind,note:'',photo:null,coordinates:null,road:''};go('report-pin');return;}
+ if(ACT[d.act])ACT[d.act]();
 });
-app.addEventListener("input",e=>{if(e.target.dataset.note!==undefined){st.draft.note=e.target.value;
-  const counter=app.querySelector("[data-note-count]");if(counter)counter.textContent=`${e.target.value.length}/800`;
-  // A check describes the note it read; once the note changes, it no longer applies.
-  if(st.draft.triage&&st.draft.triage.state!=="loading"&&st.draft.triage.note!==st.draft.note)st.draft.triage=null;
-  updatePinDetails();updateTriage();}});
- app.addEventListener("change",e=>{const t=e.target;if(t.dataset.road!==undefined){st.draft.roadName=t.value;st.draft.manualRoad=true;updatePinDetails();updateTriage();return;}
-  if(t.dataset.triageKind!==undefined&&KIND[t.value]){st.draft.kind=t.value;updatePinDetails();return;}
-  if(t.dataset.photo!==undefined){const f=t.files&&t.files[0],draft=st.draft;if(!f)return;if(f.size>8e6){toast("Photo too large (max 8 MB)");render();return;}
-   compactPhoto(f).then(data=>{if(st.draft===draft){draft.photo=data;if(draft.triage?.state!=="loading")draft.triage=null;render();}}).catch(error=>{st.error=error.message;render();});}});
- render();loadReports();loadWalkRoutes().catch(()=>{});
- window.addEventListener("storage",event=>{if(st.screen!=="pin"&&["hush-team-local-v2",legacyKey,supportKey].includes(event.key))loadReports();});
- // Closing the camera or file picker returns focus to the window before the input's change event fires.
- // Re-rendering then would replace that input and lose the chosen photo, so don't reload mid-report.
- window.addEventListener("focus",()=>{if(!st.saving&&st.screen!=="pin")loadReports();});
+ui.addEventListener('input',e=>{if(e.target.id==='q'){S.query=e.target.value;renderResults();}
+ else if(e.target.id==='note'&&S.draft){S.draft.note=e.target.value;const c=$('[data-note-count]');if(c)c.textContent=`${e.target.value.length}/800`;updatePinUI();updateAiBox();}});
+ui.addEventListener('change',e=>{if(e.target.id!=='photo')return;const f=e.target.files&&e.target.files[0],draft=S.draft;
+ if(!f||!draft)return;if(f.size>8e6){toast('Photo is too large (max 8 MB)');return;}
+ compressPhoto(f).then(data=>{if(S.draft===draft&&S.screen==='report-pin'){draft.photo=data;draft.triage=null;render();}}).catch(err=>toast(err.message));});
+
+let tt=null;
+function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2200);}
+function tick(){$('#clock').textContent=clock(new Date());}
+function fit(){const p=$('#phone');p.style.transform=innerWidth>500?`scale(${Math.min(1,(innerHeight-24)/852)})`:'';map.invalidateSize();}
+window.addEventListener('resize',fit);
+map.on('moveend',syncPinDraft);
+// ?report=1 opens the street report form directly.
+if(new URLSearchParams(location.search).get('report')==='1')S.screen='report-kind';
+tick();setInterval(tick,30000);fit();
+render();
 })();
 </script>
-<script>
-/* Fit the phone and its text together within the available window. */
-(function(){const fit=document.querySelector('.phone-fit'),W=397,H=834;
-function f(){const bs=getComputedStyle(document.body);
- const aw=innerWidth-parseFloat(bs.paddingLeft)-parseFloat(bs.paddingRight);
- const ah=innerHeight-parseFloat(bs.paddingTop)-parseFloat(bs.paddingBottom);
- const s=Math.max(.5,Math.min(1,aw/W,ah/H));fit.style.width=W*s+'px';fit.style.height=H*s+'px';fit.firstElementChild.style.transform=`scale(${s})`;}
-f();addEventListener('resize',f);})();
-</script>
-</body></html>
+</body>
+</html>
