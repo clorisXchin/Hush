@@ -12,7 +12,7 @@ The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little I
 |---|---|
 | `v2-map.html` | **Klang Valley portal** (default): the regional overview with MyJalan complaint pins. |
 | `v2-map.html?portal=brickfields` | **Brickfields portal**: the street planner, with street priority by hour, sun shadows from real building heights, walking hotspots, budgets and proposed changes. Both portals keep the same toolbar (portal switch, 2.5D view, Proposed changes, Reports, Resident app). |
-| `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking directions to any place** (real streets and turn instructions, with a shade estimate where the area is mapped), walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
+| `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking routes between any two points in the Brickfields routing area** (pick both ends from the list or on the map; Hush shaded and shortest routes with shade and crossing counts), walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
 | `map-3d.html` | 3D view of Brickfields buildings and proposed fixes. Opened from a saved plan on Jalan Tun Sambanthan. |
 | `map.html` | Older 2D editor: trace a route on the walking graph and place proposed fixes. |
 
@@ -29,19 +29,27 @@ node scripts/build-brickfields.mjs
 
 **Night map shading.** The time slider spans the full day. The map gradually dims from 7 PM, reaches a steady night level by 8:30 PM, stays there until 6 AM, and fades back to its normal level by 6:30 AM.
 
-**Walking directions** come from [openrouteservice](https://openrouteservice.org) (ORS, `foot-walking`, OpenStreetMap data), called by the Lambda (`backend/ai/directions.mjs`) so the key stays out of the browser. `POST /api/directions` takes a start and a destination and returns a main route and, when ORS finds one, an alternative, each with turn instructions. Walking time assumes 80 m per minute.
-- *Limits:* both points must be in the Klang Valley (lng 100.9 to 102.2, lat 2.5 to 3.6) and 15 m to 6 km apart in a straight line. Answers are cached in the warm Lambda for 30 minutes. At most `ORS_DAILY_LIMIT` (default 1,500) uncached calls a day go to ORS; its free plan allows about 2,000 a day and 40 a minute, so check your plan.
-- *Privacy:* the start and destination coordinates are sent to ORS through the Lambda. They are not stored or logged by Hush.
-- *Shade is an extra, not the base route.* The browser scores each route against the Brickfields map data (`v2-route-shade.mjs`, the same rules as the build script: a covered walkway is fully shaded, each mapped tree within 12 m adds .3, a tall building beside the path adds .3, capped at .9). A route that leaves the mapped area (lng 101.6775 to 101.6955, lat 3.1215 to 3.1405) gets no shade figure, and the app shows none instead of 0%. When two or more routes have a figure and the best is at least 10 points above the worst, the best is marked "Shadiest option". Scoring the two precomputed routes below this way gave 75% and 30% against the build script's 72% and 29%.
-- *Hush shaded route (Little India):* `brickfields-walk-routes.json` holds two routes from KL Sentral (node 5391767170) to Little India (node 4327707896) over walkable OpenStreetMap ways, built by `scripts/build-brickfields.mjs`. *Shortest route:* the fewest metres. *Hush shaded route:* each segment is weighted by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and by crossing type, so signalised and marked crossings are preferred. Starting at KL Sentral, the app offers the Hush shaded route next to the ORS routes. If directions cannot be reached, Little India shows both of these routes instead. Other places then show an error with a "Try again" button and a straight-line Walk option.
-- ORS's route is not optimised for shade, and the shade figure is an estimate from mapped features, not a measurement.
+**Walking routes** are found in the browser, on the Brickfields street graph, between any two points inside the routing area. They need no key and no server call. `scripts/build-brickfields.mjs` writes the graph (`brickfields-walk-graph.json`: walkable OpenStreetMap segments, each with a shade estimate, a street name, a crossing type and a covered or bridge flag) and `v2-walk-router.mjs` routes on it. The build script and the app use the same router, so the precomputed Little India routes in `brickfields-walk-routes.json` are exactly what the app finds for that pair (a test checks this).
+- *Two routes:* the *shortest route* (fewest metres) and the *Hush shaded route*, which weights each segment by its length, a street-type penalty, estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and crossings (signalised and marked crossings are preferred over unmarked ones). When both are the same path, one "Walking route" is shown. Walking time assumes 80 m per minute. Turn instructions come from street names and angles.
+- *Detour cap:* the shaded route is never more than 1.5 times the length of the shortest. If the full shade weighting would exceed that, the weighting is eased until it fits.
+- *Choosing the ends:* the start defaults to "Your location" (KL Sentral in this version). Tapping either end of the route card opens a list of places or "Choose on map". Tapping the map drops a pin that can be a start or a destination. Little India, Jalan Tun Sambanthan is the demo place and is always first in the lists.
+
+**Routing area and limits.** Routes exist only inside the dashed outline on the map: lng 101.6775 to 101.6955, lat 3.1215 to 3.1405, about 2.0 km by 2.1 km around KL Sentral and Brickfields. This is the area of the OpenStreetMap extract (`scripts/fetch-brickfields-osm.mjs`). Measured on the shipped graph:
+- Every point inside the outline is within 200 m of a mapped walking street (86% within 50 m, 98% within 100 m).
+- All 182 ordered pairs of the app's 14 places connect except Little India and its bus stop, which are 13 m apart. 2,998 of 3,000 random point pairs inside the outline connected in about 10 ms each; the other two had one end far from a street or the pair was too close.
+- Outside the outline there are no routes. A start or destination outside it is refused with a message, a pin dropped outside it cannot be used for Directions, and the map picker will not set a start or destination there. Nothing is routed across the edge. Covering another area means fetching its OpenStreetMap extract and rebuilding the graph.
+- Points less than 15 m apart are refused. A start or end more than 200 m from any mapped walking street is refused.
+- Routes follow what OpenStreetMap maps. A footpath, covered link or crossing that is not mapped is not used, and a mapped way that is closed or private in practice may still be used. Roads with no mapped sidewalk are allowed (with a penalty), so a route may use the road edge. The graph has a main connected network and 22 small islands. Starts and ends snap to the main network.
+- Shade is estimated from 151 mapped trees, covered walkways and buildings (most building heights are estimates). It does not depend on the time of day or the weather and has not been checked on site.
+- Drive and Transit times are straight-line estimates, not routes.
+- Walk navigation is simulated at walking pace, or follows your GPS if you turn it on. It starts from the route's first point, not from your real position.
 
 **Live walk.** A flat heading-up map on the [OpenFreeMap](https://openfreemap.org/) Liberty style, like Google Maps walking navigation. If that style can't load, it falls back to OpenStreetMap tiles. A solid blue stick figure sits low on the screen and the map turns so the walking direction points up. The Normal Route / Shaded Route pill switches routes mid-walk, keeping your place.
 - *Without GPS:* the avatar moves along the route at walking pace (80 m per minute).
 - *GPS on* (locate button): the phone's position is snapped to the route. If it's more than 60 m away, the app tells the walker they're off the route.
 - The camera is locked in first person behind the walker and turns with the route; only pinch zoom is free. The route not being walked shows in grey, and the walker is drawn above bridge, tree and place icons (a bridge icon fades while it is crossed).
 - The map is recoloured to a Google Maps-like palette. It has no traffic colours, because Hush has no traffic data.
-- With GPS on, your position is used in the browser only. Walking directions use the start point shown on the map (KL Sentral) and the destination; those two points are sent to openrouteservice as described above.
+- Positions stay in the browser and are not sent anywhere. Routes are worked out on your device.
 
 **Estimates, not measurements.** Street priority, walker numbers, shade share, fix costs and impact are planning inputs. The seeded resident reports on six real Brickfields streets are sample activity. None of these have been checked on site.
 
@@ -62,7 +70,7 @@ flowchart LR
   L --> R[Rekognition<br/>photo moderation]
   L --> GW[CendekiAwan gateway<br/>Claude Haiku 5.5]
   L -.fallback.-> BR[Bedrock Converse<br/>Claude Haiku 4.5]
-  L --> ORS[openrouteservice<br/>walking directions]
+  L -.optional, not used by the app.-> ORS[openrouteservice<br/>/api/directions]
   L --> D[(DynamoDB reports<br/>PITR, TTL counters)]
   L --> S3P
   L --> CW[CloudWatch logs 7 days<br/>alarms] --> SNS[SNS email]
@@ -132,7 +140,7 @@ Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`)
 
 Push to `main` (or run the workflow by hand). Set the repository variable `ALERT_EMAIL` first (Settings, Secrets and variables, Actions, Variables), then click "Confirm subscription" in the first email from AWS Notifications. Without it the alarms have no one to email and the budget is not created. Optional variable `AI_DAILY_LIMIT` (default 400).
 
-**Walking directions key.** Get a free key at [openrouteservice.org](https://openrouteservice.org/dev/#/signup) and add it as the repository secret `ORS_API_KEY` (Settings, Secrets and variables, Actions, Secrets). The workflow passes it to the stack as the `OrsApiKey` parameter, which is marked `NoEcho` and stored in the Lambda's environment, so anyone who can read the function's configuration can read it. Without the secret, a deploy sets the key to empty and the app says walking directions are not set up (Little India still shows its two mapped routes). Optional variable `ORS_DAILY_LIMIT` (default 1,500).
+**Walking directions key (optional, not used by the resident app).** The Lambda still has `POST /api/directions`, which calls [openrouteservice](https://openrouteservice.org) for walking routes anywhere in the Klang Valley. The resident app no longer calls it: routes inside the Brickfields routing area come from the street graph in the browser, and routes outside it are not offered. The endpoint stays so a wider area can be added later; it answers 503 "not set up" until you add the repository secret `ORS_API_KEY` (passed to the stack as the `OrsApiKey` parameter, `NoEcho`, stored in the Lambda's environment). Optional variable `ORS_DAILY_LIMIT` (default 1,500).
 
 ### Roll back
 
@@ -148,7 +156,7 @@ Every deploy publishes a numbered Lambda version behind the alias `live`, and th
 | Monthly budget (AWS Budgets, `BudgetUsd`) | USD 20, email at 50% and 75% of actual spend, credits not netted off |
 | AI calls per day, all routes (`AI_DAILY_LIMIT`) | 400, then 503 "The AI has reached its limit for today" (reports still save) |
 | Tokens per answer | triage 1,500, digest 1,500, proposal 2,000 |
-| Walking directions (`ORS_DAILY_LIMIT`) | 1,500 uncached calls a day, then 503 "Walking directions have reached their limit for today"; cached answers do not count |
+| `/api/directions` (`ORS_DAILY_LIMIT`, optional endpoint) | 1,500 uncached calls a day, then 503 "Walking directions have reached their limit for today"; cached answers do not count |
 | API throttle | 5 requests per second, burst 10, lower on the AI and directions routes (directions: 1 per second, burst 3) |
 | "Me too" | one per browser, 20 per report per hour |
 | Note length | 800 characters, request body 440 KB |
@@ -165,7 +173,7 @@ cd hush
 node serve.mjs . 8765
 ```
 
-Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. For real walking directions in the resident app, start the server with `ORS_API_KEY=<your key> node serve.mjs . 8765` (`serve.mjs` answers `/api/directions` using the same code as the Lambda); without a key the app says directions are not set up and Little India keeps its two mapped routes. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Plans and the budget flow always stay in the browser. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
+Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Plans and the budget flow always stay in the browser. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
 
 ## License
 

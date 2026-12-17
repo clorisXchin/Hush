@@ -81,6 +81,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .ph-btns .iconbtn{width:38px;height:38px;background:#f1f3f4}
 .actions{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 6px;padding:0 16px;scrollbar-width:none}
 .actions::-webkit-scrollbar{display:none}
+.pill:disabled{opacity:.45;cursor:not-allowed}
 .pill{flex:none;height:40px;padding:0 16px;border-radius:20px;background:#f1f3f4;display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:500}
 .pill.primary{background:var(--teal);color:#fff;font-weight:600}
 .pill[aria-pressed="true"]{background:#e8f0fe;color:#1967d2}
@@ -90,8 +91,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .kv dd{margin:0}
 .link{display:inline-block;margin-top:14px;color:var(--blue);font-size:14px;font-weight:500}
 .route-card{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;align-items:center;gap:4px;padding:6px 10px 6px 4px;border-radius:16px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);pointer-events:none}
+.route-card button{pointer-events:auto}
 .ends{flex:1;min-width:0;font-size:15px}
-.end{display:flex;align-items:center;gap:12px;height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.end{display:flex;align-items:center;gap:12px;width:100%;height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font:inherit;color:inherit}
+.end>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.end:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:8px}
 .end+.end{border-top:1px solid var(--line)}
 .dot-you{width:12px;height:12px;flex:none;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px #d2e3fc}
 .dot-to{width:12px;height:12px;flex:none;border-radius:50%;background:var(--red)}
@@ -200,10 +204,11 @@ const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const HERE=[101.68652,3.13411];
 // Ten places from the Brickfields list, with OpenStreetMap coordinates as [lng, lat].
 const PLACES=[
+ // The demo place: always the first item in the lists.
+ {id:'little-india',name:'Little India, Jalan Tun Sambanthan',cat:'Shops',c:[101.68404,3.12905],demo:true},
  {id:'nu-sentral',name:'NU Sentral',cat:'Mall',c:[101.68716,3.13326]},
  {id:'kl-sentral',name:'KL Sentral station',cat:'Transit',c:[101.68652,3.13411],lines:['kj','ktm','erl','bus']},
- {id:'little-india',name:'Little India, Jalan Tun Sambanthan',cat:'Shops',c:[101.68404,3.12905]},
- {id:'pasar-malam-berhala',name:'Pasar Malam Jalan Berhala',cat:'Market',c:[101.68841,3.13009]},
+  {id:'pasar-malam-berhala',name:'Pasar Malam Jalan Berhala',cat:'Market',c:[101.68841,3.13009]},
  {id:'buddhist-maha-vihara',name:'Buddhist Maha Vihara',cat:'Prayer',c:[101.68695,3.12828]},
  {id:'our-lady-fatima',name:'Church of Our Lady Fatima',cat:'Prayer',c:[101.68432,3.12815]},
  {id:'vivekananda-schools',name:'SJK(T) and SMK Vivekananda',cat:'School',c:[101.68684,3.13029]},
@@ -218,7 +223,7 @@ const PLACES=[
 // Step 7: transit line badges, from the station list in the Moovit file (OpenStreetMap station features).
 const LINE_STYLE={kj:['LRT KJ','#d50032'],kg:['MRT KG','#047940'],mr:['Monorail','#76b82a'],ktm:['KTM','#1d4f91'],erl:['ERL','#6c2c91'],bus:['Bus','#d9282f']};
 const lineBadges=p=>(p.lines||[]).map(k=>`<i class="lbadge" style="background:${LINE_STYLE[k][1]}">${LINE_STYLE[k][0]}</i>`).join('');
-const CAT_COLOR={Transit:'#1a73e8',Mall:'#1a73e8',Shops:'#e8710a',Market:'#e8710a',Prayer:'#a142f4',School:'#f9ab00',Clinic:'#d93025',Park:'#34a853'};
+const CAT_COLOR={Pin:'#d93025',Transit:'#1a73e8',Mall:'#1a73e8',Shops:'#e8710a',Market:'#e8710a',Prayer:'#a142f4',School:'#f9ab00',Clinic:'#d93025',Park:'#34a853'};
 // Speeds are metres per minute. Times are estimates from straight-line distance, not calculated routes.
 const MODES=[
  {id:'walk',label:'Walk',speed:80,detour:1.3,wait:0,icon:'<path d="M13 4.5a1.8 1.8 0 1 0 0-.01M9.5 21l1.8-6.2 2.7 1.7V21M8 10.5l2.2-2.5 3.6 1 2.5 2.5"/>'},
@@ -245,15 +250,22 @@ const I={
 };
 const TABS=[['explore','Explore',I.pin],['you','You',I.book],['contribute','Contribute',I.plus]];
 
-const S={screen:'explore',sheetScreen:null,sheetH:200,query:'',cat:'All',placeId:null,destId:null,mode:'walk',
+const S={fromId:null,pickFor:null,pickAt:null,pickPoint:null,screen:'explore',sheetScreen:null,sheetH:200,query:'',cat:'All',placeId:null,destId:null,mode:'walk',
  saved:new Set(loadSaved()),pos:HERE,navWatch:null,frameKey:null,remote:{},sending:false,submitError:''};
 function loadSaved(){try{return JSON.parse(localStorage.getItem('gm-saved')||'[]');}catch(e){return [];}}
 function persistSaved(){try{localStorage.setItem('gm-saved',JSON.stringify([...S.saved]));}catch(e){}}
 
 const ll=c=>[c[1],c[0]];
-const byId=id=>PLACES.find(p=>p.id===id);
-// brickfields-walk-routes.json holds the Hush shaded route from KL Sentral to this place. It is an extra option there.
-const HUSH_ROUTE_DEST='little-india';
+// Places made from a tap on the map or a pin placed on the map. They live only for this visit.
+const CUSTOM=new Map();let customN=0;
+const byId=id=>CUSTOM.get(id)||PLACES.find(p=>p.id===id);
+function makePlace(c){const near=nearestRoad(c),id='custom-'+(++customN);
+ const p={id,name:near&&near.distance<=75?`Pin near ${near.name}`:'Dropped pin',cat:'Pin',c,custom:true};CUSTOM.set(id,p);return p;}
+// Where a route starts: a place or pin the person chose, or their own location.
+const originPlace=()=>(S.fromId&&byId(S.fromId))||{id:'you',name:'Your location',c:S.pos};
+const routeKey=p=>`${S.fromId||'you'}>${p.id}`;
+// The demo place first, then the nearest.
+const nearFirst=(a,b)=>(b.demo?1:0)-(a.demo?1:0)||metres(S.pos,a.c)-metres(S.pos,b.c);
 function metres(a,b){const kx=111320*Math.cos(a[1]*Math.PI/180),ky=110574;return Math.hypot((a[0]-b[0])*kx,(a[1]-b[1])*ky);}
 const fmtDist=m=>m<1000?`${Math.max(10,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(1)} km`;
 const minutesFor=(m,mode)=>Math.max(1,Math.round(m*mode.detour/mode.speed+mode.wait));
@@ -264,6 +276,8 @@ const modeOf=id=>MODES.find(m=>m.id===id)||MODES[0];
 // Map
 const map=L.map('map',{zoomControl:false,rotate:true,rotateControl:false,pitchDrag:false,shiftKeyRotate:false,touchRotate:false,touchPitch:false}).setView(ll(HERE),16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+// The routing area. Routes exist only inside this outline.
+L.rectangle([[3.1215,101.6775],[3.1405,101.6955]],{color:'#202124',weight:2.5,opacity:.85,dashArray:'8 6',fill:false,interactive:false}).addTo(map);
 let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
@@ -293,13 +307,13 @@ function syncMap(){
  if(youDot){youDot.remove();youDot=null;}
  routeLines.forEach(l=>l.remove());routeLines=[];
  const s=S.screen;
- if(['search','you','contribute','report-kind','report-pin','report-done'].includes(s))return;
+ if(['search','you','contribute','report-kind','report-pin','report-done','pick','pick-map'].includes(s))return;
  const shown=s==='explore'?PLACES:[byId(s==='place'?S.placeId:S.destId)];
  for(const p of shown){if(!p)continue;const selected=p.id===S.placeId||p.id===S.destId;
   const m=L.marker(ll(p.c),{icon:pinIcon(selected),keyboard:false,title:p.name}).addTo(map);
   if(s==='explore')m.on('click',()=>openPlace(p.id));
   markers.push(m);}
- if(!(s==='nav'&&walk))youDot=L.circleMarker(ll(S.pos),{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);
+ if(!(s==='nav'&&walk))youDot=L.circleMarker(ll(s==='route'?originPlace().c:S.pos),{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);
  if(s==='route'||(s==='nav'&&!walk)){const p=byId(S.destId);
   if(p){const real=walkRoutes(p),sel=real.find(r=>r.id===S.mode);
    if(sel){
@@ -307,15 +321,22 @@ function syncMap(){
     drawShadedRoute(sel,true);
     const northmost=[...real].sort((a,b)=>routeMidpoint(b)[1]-routeMidpoint(a)[1])[0];
     for(const r of real)routeLines.push(routeLabelMarker(r,r===sel,r===northmost?'above':'below').addTo(map));}
-   else routeLines.push(L.polyline([ll(S.pos),ll(p.c)],{color:'#1a73e8',weight:6,opacity:.9,dashArray:'0.1 9',lineCap:'round'}).addTo(map));}}
+   else routeLines.push(L.polyline([ll(s==='route'?originPlace().c:S.pos),ll(p.c)],{color:'#1a73e8',weight:6,opacity:.9,dashArray:'0.1 9',lineCap:'round'}).addTo(map));}}
 }
 function centreAbove(latlng,zoom,px){const p=map.project(latlng,zoom).add(L.point(0,px));return map.unproject(p,zoom);}
+// Leaflet applies the target of a running zoom animation when it ends, which undoes any view set meanwhile. Opening a place
+// starts a zoom, so tapping Directions straight after left the route off screen. Framing waits until the zoom has finished.
+let zoomAt=0,frameTimer=0;
+map.on('zoomstart',()=>{zoomAt=Date.now();});
+map.on('zoomend',()=>{zoomAt=0;});
 function frameMap(){
+ if(zoomAt&&Date.now()-zoomAt<1500){clearTimeout(frameTimer);frameTimer=setTimeout(frameMap,60);return;}
  const s=S.screen;
  if(s==='place'){const p=byId(S.placeId);if(p)map.setView(centreAbove(ll(p.c),17,S.sheetH/2),17);}
- if(s==='route'){const p=byId(S.destId);if(p){const pts=[ll(S.pos),ll(p.c)];for(const r of walkRoutes(p))pts.push(...r.coordinates.map(ll));map.fitBounds(pts,{paddingTopLeft:[48,210],paddingBottomRight:[48,S.sheetH+24],maxZoom:17});}}
+ if(s==='route'){const p=byId(S.destId);if(p){const pts=[ll(originPlace().c),ll(p.c)];for(const r of walkRoutes(p))pts.push(...r.coordinates.map(ll));map.fitBounds(pts,{paddingTopLeft:[48,210],paddingBottomRight:[48,S.sheetH+24],maxZoom:17});}}
  if(s==='nav')map.setView(ll(S.pos),17);
  if(s==='report-pin')map.setView(ll(S.pos),17);
+ if(s==='pick-map')map.setView(ll(S.pickAt||S.pos),17);
 }
 
 // Sheet heights, in px from the bottom of the sheet's container.
@@ -341,7 +362,7 @@ const tabsHtml=active=>`<nav class="tabs" aria-label="Main">${TABS.map(([k,l,ico
 const searchBar=()=>`<div class="searchbar"><button type="button" class="search" data-act="search" aria-label="Search here">${I.g}<span>Search here</span></button><button type="button" class="avatar" data-act="account" aria-label="Account">${I.person}</button></div>`;
 const VIEWS={
  explore(){
-  const sorted=[...PLACES].sort((a,b)=>metres(S.pos,a.c)-metres(S.pos,b.c));
+  const sorted=[...PLACES].sort(nearFirst);
   return `${searchBar()}<button type="button" class="locbtn" data-act="locate" aria-label="Show my location">${I.locate}</button>
   <section class="sheet tabbed" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body"><h2 class="sheet-title">Nearby</h2><ul class="rows">${sorted.map(rowHtml).join('')}</ul></div></section>${tabsHtml('explore')}`;
  },
@@ -353,20 +374,21 @@ const VIEWS={
   const p=byId(S.placeId);if(!p)return'';const saved=S.saved.has(p.id);
   return `<section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
   <div class="ph"><div><h2>${esc(p.name)}</h2><p>${esc(p.cat)} · ${fmtDist(metres(S.pos,p.c))} away</p></div>
-   <div class="ph-btns"><button type="button" class="iconbtn" data-act="save" aria-pressed="${saved}" aria-label="${saved?'Remove from saved':'Save place'}">${saved?I.bookFill:I.book}</button><button type="button" class="iconbtn" data-act="share" aria-label="Share">${I.share}</button><button type="button" class="iconbtn" data-act="close" aria-label="Close">${I.close}</button></div></div>
-  <div class="actions"><button type="button" class="pill primary" data-act="directions">${I.turn}<span>Directions</span></button><button type="button" class="pill" data-act="save" aria-pressed="${saved}">${saved?I.bookFill:I.book}<span>${saved?'Saved':'Save'}</span></button><button type="button" class="pill" data-act="share">${I.share}<span>Share</span></button></div>
+   <div class="ph-btns">${p.custom?'':`<button type="button" class="iconbtn" data-act="save" aria-pressed="${saved}" aria-label="${saved?'Remove from saved':'Save place'}">${saved?I.bookFill:I.book}</button>`}<button type="button" class="iconbtn" data-act="share" aria-label="Share">${I.share}</button><button type="button" class="iconbtn" data-act="close" aria-label="Close">${I.close}</button></div></div>
+  <div class="actions"><button type="button" class="pill primary" data-act="directions"${inBounds(p.c)?'':' disabled'}>${I.turn}<span>Directions</span></button>${p.custom?'':`<button type="button" class="pill" data-act="save" aria-pressed="${saved}">${saved?I.bookFill:I.book}<span>${saved?'Saved':'Save'}</span></button>`}<button type="button" class="pill" data-act="share">${I.share}<span>Share</span></button></div>
+  ${inBounds(p.c)?'':'<p class="route-error">Outside the walking-route area. Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>'}
   <h3>Details</h3><dl class="kv"><dt>Category</dt><dd>${esc(p.cat)}</dd>${p.lines?`<dt>Lines</dt><dd class="lbadges">${lineBadges(p)}</dd>`:''}<dt>Coordinates</dt><dd>${p.c[1].toFixed(5)}, ${p.c[0].toFixed(5)}</dd></dl>
   <a class="link" href="${osmUrl(p)}" target="_blank" rel="noopener">View on OpenStreetMap</a>
   </div></section>`;
  },
  route(){
-  const p=byId(S.destId);if(!p)return'';
+  const p=byId(S.destId);if(!p)return'';const o=originPlace();
   return `<div class="route-card"><button type="button" class="iconbtn" data-act="routeBack" aria-label="Back to place">${I.back}</button>
-  <div class="ends"><div class="end"><span class="dot-you" aria-hidden="true"></span><span>Your location</span></div><div class="end"><span class="dot-to" aria-hidden="true"></span><span>${esc(p.name)}</span></div></div></div>
+  <div class="ends"><button type="button" class="end" data-act="pickFrom" aria-label="From ${esc(o.name)}. Change where the route begins"><span class="dot-you" aria-hidden="true"></span><span>${esc(o.name)}</span></button><button type="button" class="end" data-act="pickTo" aria-label="To ${esc(p.name)}. Change where the route ends"><span class="dot-to" aria-hidden="true"></span><span>${esc(p.name)}</span></button></div></div>
   <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
   <h2 class="sheet-title">Route options</h2>
   ${routeOptionsHtml(p)}
-  <button type="button" class="start" data-act="start"${routeState.status==='loading'&&routeState.destId===p.id?' disabled':''}>Start</button>
+  <button type="button" class="start" data-act="start"${['loading','error'].includes(routeState.status)&&routeState.key===routeKey(p)?' disabled':''}>Start</button>
   ${routeFootHtml(p)}
   </div></section>`;
  },
@@ -379,6 +401,18 @@ const VIEWS={
  you(){
   const list=PLACES.filter(p=>S.saved.has(p.id));
   return `<section class="page tabbed"><h1 class="page-title">You</h1><div class="page-scroll"><h3 style="font-size:15px;font-weight:500;margin:0 0 6px">Saved places</h3>${list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No saved places yet</b><p>Open a place and tap Save. It will appear here.</p></div>'}</div></section>${tabsHtml('you')}`;
+ },
+ pick(){const t=S.pickFor==='from'?'Choose start':'Choose destination';
+  return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="pickBack" aria-label="Back to route">${I.back}</button><input id="pq" class="field" type="search" placeholder="${t}" aria-label="${t}" value="${esc(S.query)}" autocomplete="off"></div>
+  <div class="page-scroll" id="pick-list"></div></section>`;
+ },
+ 'pick-map'(){const from=S.pickFor==='from';
+  return `<div class="pin" id="pin" aria-hidden="true"><svg width="32" height="44" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${from?'#1a73e8':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg></div>
+  <div class="float-top"><button type="button" class="fab" data-act="pickMapBack" aria-label="Back">${I.back}</button><span class="float-title">${from?'Choose start':'Choose destination'}</span></div>
+  <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
+   <div class="loc-row"><div><b id="pm-name">Dropped pin</b><small id="pm-help">Move the map to place the pin.</small></div></div>
+   <button type="button" class="start" data-act="pickMapOk">${from?'Set as start':'Set as destination'}</button>
+  </div></section>`;
  },
  'report-kind'(){
   return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="toContribute" aria-label="Back">${I.back}</button><h1 class="page-title title-sm">Report a street problem</h1></div>
@@ -426,73 +460,73 @@ const VIEWS={
  }
 };
 
+const pickRow=(id,name,sub,cat)=>`<li><button type="button" class="row" data-pick="${esc(id)}"><span class="ico" style="background:${CAT_COLOR[cat]||'#5f6368'}" aria-hidden="true">${esc(cat[0])}</span><span class="row-txt"><b>${esc(name)}</b><small>${esc(sub)}</small></span></button></li>`;
+// Places to start from or go to. The other end of the route is left out.
+function renderPick(){const box=$('#pick-list');if(!box)return;
+ const from=S.pickFor==='from',other=from?S.destId:(S.fromId||'you'),q=S.query.trim().toLowerCase(),rows=[];
+ if(from&&other!=='you'&&(!q||'your location'.includes(q)))rows.push(pickRow('you','Your location','Where the map shows you','Pin'));
+ for(const p of [...PLACES].filter(p=>p.id!==other&&(!q||(p.name+' '+p.cat).toLowerCase().includes(q))).sort(nearFirst))rows.push(pickRow(p.id,p.name,`${p.cat} · ${fmtDist(metres(S.pos,p.c))}`,p.cat));
+ rows.push(pickRow('map','Choose on map','Place a pin on any point','Pin'));
+ box.innerHTML=`<ul class="rows">${rows.join('')}</ul>`;}
+// The pin sits at the middle of the visible map, above the sheet.
+function syncPick(){const pin=$('#pin');if(S.screen!=='pick-map'||!pin)return;
+ const ph=$('#phone').clientHeight,y=(ph-S.sheetH)/2;pin.style.top=`${Math.round(y-44)}px`;
+ const pt=map.containerPointToLatLng(L.point(map.getSize().x/2,y));S.pickPoint=[pt.lng,pt.lat];
+ const near=nearestRoad(S.pickPoint);
+ setText('#pm-name',near&&near.distance<=75?`Pin near ${near.name}`:'Dropped pin');
+ const out=!inBounds(S.pickPoint),ok=$('[data-act="pickMapOk"]');
+ setText('#pm-help',out?'Outside the walking-route area. Move the pin inside the dashed outline.':`${S.pickPoint[1].toFixed(5)}, ${S.pickPoint[0].toFixed(5)}`);
+ if(ok)ok.disabled=out;}
+function applyEnd(id){if(S.pickFor==='from')S.fromId=id;else S.destId=id;S.screen='route';loadRoutes(byId(S.destId));}
 function renderResults(){
  const chips=$('#chips'),results=$('#results');if(!chips||!results)return;
  const cats=['All',...new Set(PLACES.map(p=>p.cat))];
  chips.innerHTML=cats.map(c=>`<button type="button" class="chip${S.cat===c?' on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
  const q=S.query.trim().toLowerCase();
  const list=PLACES.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!q||(p.name+' '+p.cat).toLowerCase().includes(q)))
-   .sort((a,b)=>metres(S.pos,a.c)-metres(S.pos,b.c));
+   .sort(nearFirst);
  results.innerHTML=(list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No places match</b><p>Try another name or category.</p></div>')+
-   '<p class="note-foot">Results come from the 10 places in this version.</p>';
+   `<p class="note-foot">Results come from the ${PLACES.length} places in this version. Tap the map inside the dashed outline to drop a pin anywhere else.</p>`;
 }
 
-// Walking routes. /api/directions (openrouteservice, through the Lambda) gives a real route to any place. Shade is added
-// in the browser where the Brickfields map data covers the whole route. For Little India, the Hush shaded route from
-// brickfields-walk-routes.json is offered as an extra, and also stands in if directions cannot be reached.
-const routeState={destId:null,status:'idle',routes:[],source:'',error:'',token:0};
-const walkPromise=fetch('./brickfields-walk-routes.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();}).catch(()=>null);
-let shadeLoad=null;
-// The shade module and the 1.6 MB map data load only when a route is inside the mapped area.
-function loadShade(){
- if(!shadeLoad)shadeLoad=Promise.all([import('./v2-route-shade.mjs'),fetch('./brickfields-map.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})])
-  .then(([m,data])=>({m,scorer:m.createShadeScorer(data)})).catch(()=>{shadeLoad=null;return null;});
- return shadeLoad;}
-const atKlSentral=()=>metres(S.pos,HERE)<40;
-async function hushRoute(p){if(p.id!==HUSH_ROUTE_DEST||!atKlSentral())return null;
- const d=await walkPromise;return d?d.routes.find(r=>r.id==='cool')||null:null;}
+// Walking routes between any two points inside the Brickfields routing area (v2-route-plan.mjs). Routing runs here, in the
+// browser, on the Brickfields street graph (v2-walk-router.mjs): no key and no server call. Outside the dashed outline
+// on the map there are no routes, and the app says so.
+const routeState={key:'',status:'idle',routes:[],source:'',error:'',retry:false,token:0};
+let planModule=null,routerLoad=null;
+const planLoad=()=>planModule||(planModule=import('./v2-route-plan.mjs'));
+// The street graph (660 KB) loads on the first route.
+function loadRouter(){
+ if(!routerLoad)routerLoad=Promise.all([import('./v2-walk-router.mjs'),fetch('./brickfields-walk-graph.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})])
+  .then(([m,g])=>m.createWalkRouter(g)).catch(()=>{routerLoad=null;return null;});
+ return routerLoad;}
 async function loadRoutes(p){
- const token=++routeState.token;
- Object.assign(routeState,{destId:p.id,status:'loading',routes:[],source:'',error:''});S.mode='';render();
- let routes=[],source='',error='';
- try{
-  const res=await fetch(`${API_BASE()}/api/directions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:S.pos,destination:p.c})});
-  const body=await res.json().catch(()=>({}));
-  if(!res.ok||!Array.isArray(body.routes)||!body.routes.length)throw new Error(body.error||'Walking directions are not available right now.');
-  routes=body.routes;source='ors';
-  if(inBounds(S.pos)&&inBounds(p.c)){const sh=await loadShade();if(sh)routes=sh.m.addShade(routes,sh.scorer);}
-  const hush=await hushRoute(p);
-  if(hush){routes=[...routes,hush];const sh=await loadShade();if(sh)routes=sh.m.flagShadiest(routes);}
- }catch(e){
-  // Directions are unreachable (for example local preview without a key). Little India keeps its mapped routes.
-  const d=p.id===HUSH_ROUTE_DEST&&atKlSentral()?await walkPromise:null;
-  if(d){routes=d.routes;source='mapped';}else error=e.message||'Walking directions are not available right now.';
- }
+ const token=++routeState.token,o=originPlace();
+ Object.assign(routeState,{key:routeKey(p),status:'loading',routes:[],source:'',error:'',retry:false});S.mode='';render();
+ let result;
+ try{const {planRoutes}=await planLoad();result=await planRoutes({origin:o.c,destination:p.c,loadRouter});}
+ catch(e){result={error:'Walking routes could not be worked out.',retry:true};}
  if(token!==routeState.token)return;
- Object.assign(routeState,{status:error?'error':'ready',routes,source,error});
+ Object.assign(routeState,result.error?{status:'error',routes:[],source:'',error:result.error,retry:!!result.retry}:{status:'ready',routes:result.routes,source:result.source,error:'',retry:false});
  if(S.screen==='route'||S.screen==='nav')render();}
-function walkRoutes(p){return p&&routeState.destId===p.id&&routeState.status==='ready'?routeState.routes:[];}
+function walkRoutes(p){return p&&routeState.key===routeKey(p)&&routeState.status==='ready'?routeState.routes:[];}
 function crossText(c){const safe=c.signals+c.marked;return `${safe} marked or signalised crossing${safe===1?'':'s'}${c.unmarked?` · ${c.unmarked} without markings`:''}`;}
 function routeSub(r){return [fmtDist(r.metres),r.shadePercent!=null?`${r.shadePercent}% shaded`:'',r.crossings?crossText(r.crossings):'',r.shadiest?'Shadiest option':''].filter(Boolean).join(' · ');}
 function routeOptionsHtml(p){
- const st=routeState.destId===p.id?routeState:{status:'idle'},real=walkRoutes(p),d=metres(S.pos,p.c),opts=[];
+ const st=routeState.key===routeKey(p)?routeState:{status:'idle'},real=walkRoutes(p),d=metres(originPlace().c,p.c),opts=[];
  for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:routeSub(r),time:`${r.minutes} min`});
- // Only when walking directions failed: the straight-line view with live GPS, labelled as such.
- if(st.status==='error')opts.push({key:'walk',label:'Walk',icon:MODES[0].icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,MODES[0])} min`});
  for(const m of MODES.slice(1))opts.push({key:m.id,label:m.label,icon:m.icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,m)} min`});
  // Nothing is selected while walking routes are still loading.
  const loading=st.status==='loading'||st.status==='idle';
  const sel=loading?'':(opts.some(o=>o.key===S.mode)?S.mode:opts[0].key);S.mode=sel;
  const note=loading?'<p class="route-note" role="status">Finding walking routes…</p>'
-  :st.status==='error'?`<p class="route-error" role="alert">${esc(st.error)}</p><button type="button" class="pill" data-act="retryRoutes">Try again</button>`:'';
+  :st.status==='error'?`<p class="route-error" role="alert">${esc(st.error)}</p>${st.retry?'<button type="button" class="pill" data-act="retryRoutes">Try again</button>':'<p class="route-note">Tap the start or the destination above to change it.</p>'}`:'';
  return `${note}<ul class="opts">${opts.map(o=>{const on=o.key===sel;return `<li><button type="button" class="opt${on?' on':''}" data-mode="${esc(o.key)}" aria-pressed="${on}"><span class="opt-ico">${ic(o.icon,24,2)}</span><span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></span><span class="opt-time">${o.time}</span>${on?`<span class="check">${I.check}</span>`:''}</button></li>`;}).join('')}</ul>`;
 }
 function routeFootHtml(p){
- const st=routeState.destId===p.id?routeState:{status:'idle'};
- if(st.status!=='ready')return '<p class="note-foot">Drive and Transit times are straight-line estimates.</p>';
- const shade=st.routes.some(r=>r.shadePercent!=null)?' Shade is estimated from mapped trees, covered walkways and buildings, so it is shown only where this is mapped.':'';
- const credit=st.source==='ors'?'Walking routes by <a class="link" href="https://openrouteservice.org" target="_blank" rel="noopener">openrouteservice.org</a> and © OpenStreetMap contributors.':'Walking routes from OpenStreetMap data mapped for this area.';
- return `<p class="note-foot">${credit}${shade} Drive and Transit times are straight-line estimates.</p>`;}
+ const st=routeState.key===routeKey(p)?routeState:{status:'idle'};
+ if(st.status!=='ready')return '<p class="note-foot">Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>';
+ return '<p class="note-foot">Routes follow streets and paths mapped on OpenStreetMap, © OpenStreetMap contributors, inside the dashed outline. Shade is estimated from mapped trees, covered walkways and buildings, not measured. Drive and Transit times are straight-line estimates.</p>';}
 
 // Step 3: street problem reports, saved in this browser. Nothing is sent to the council yet.
 const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
@@ -726,10 +760,12 @@ function render(){
  if(S.sheetScreen!==s){S.sheetScreen=s;S.sheetH=stopsFor(s)[0];}
  $('#ui').innerHTML=(VIEWS[s]||VIEWS.explore)();
  bindSheet();syncMap();
- const key=[s,S.placeId||'',S.destId||'',routeState.status==='ready'?'r'+routeState.token:''].join('|');
+ const key=[s,S.placeId||'',S.destId||'',S.fromId||'',S.pickFor||'',routeState.status==='ready'?'r'+routeState.token:''].join('|');
  if(S.frameKey!==key){S.frameKey=key;frameMap();}
  placeLoc();
  if(s==='report-pin')syncPinDraft();
+ if(s==='pick-map')syncPick();
+ if(s==='pick'){renderPick();const q=$('#pq');if(q)q.focus();}
  if(s==='search'){renderResults();const q=$('#q');if(q)q.focus();}
 }
 function go(screen){S.screen=screen;render();}
@@ -742,6 +778,9 @@ async function share(){const p=byId(S.placeId||S.destId);if(!p)return;
  try{if(navigator.share){await navigator.share({title:p.name,url:osmUrl(p)});return;}
   await navigator.clipboard.writeText(osmUrl(p));toast('Link copied');}
  catch(e){if(e&&e.name==='AbortError')return;toast('Sharing is not available here');}}
+function choosePick(id){
+ if(id==='map'){const cur=S.pickFor==='from'?originPlace():byId(S.destId);S.pickAt=cur?cur.c:S.pos;S.screen='pick-map';render();return;}
+ applyEnd(id==='you'?null:id);}
 function startNav(){if(!S.destId||!S.mode)return;S.screen='nav';
  const route=walkRoutes(byId(S.destId)).find(r=>r.id===S.mode);
  if(route){startWalk(route);render();updateWalk();return;}
@@ -762,8 +801,13 @@ const ACT={
  locate(){map.setView(ll(S.pos),16);},
  save:toggleSave,
  share,
- directions(){S.destId=S.placeId;S.screen='route';loadRoutes(byId(S.destId));},
+ directions(){S.destId=S.placeId;if(S.fromId===S.destId)S.fromId=null;S.screen='route';loadRoutes(byId(S.destId));},
  retryRoutes(){const p=byId(S.destId);if(p)loadRoutes(p);},
+ pickFrom(){S.pickFor='from';S.query='';go('pick');},
+ pickTo(){S.pickFor='to';S.query='';go('pick');},
+ pickBack(){go('route');},
+ pickMapBack(){go('pick');},
+ pickMapOk(){if(!S.pickPoint)return;applyEnd(makePlace(S.pickPoint).id);},
  routeBack(){openPlace(S.destId);},
  start:startNav,
  walkGps(){toggleWalkGps();},
@@ -782,9 +826,10 @@ const ACT={
 
 const ui=$('#ui');
 ui.addEventListener('click',e=>{
- const t=e.target.closest('button[data-act],button[data-place],button[data-tab],button[data-cat],button[data-mode],button[data-kind],button[data-report],button[data-ai-kind]');
+ const t=e.target.closest('button[data-act],button[data-pick],button[data-place],button[data-tab],button[data-cat],button[data-mode],button[data-kind],button[data-report],button[data-ai-kind]');
  if(!t)return;const d=t.dataset;
  if(d.place!==undefined){openPlace(d.place);return;}
+ if(d.pick!==undefined){choosePick(d.pick);return;}
  if(d.tab!==undefined){go(d.tab);return;}
  if(d.cat!==undefined){S.cat=d.cat;renderResults();return;}
  if(d.mode!==undefined){S.mode=d.mode;render();return;}
@@ -794,6 +839,7 @@ ui.addEventListener('click',e=>{
  if(ACT[d.act])ACT[d.act]();
 });
 ui.addEventListener('input',e=>{if(e.target.id==='q'){S.query=e.target.value;renderResults();}
+ else if(e.target.id==='pq'){S.query=e.target.value;renderPick();}
  else if(e.target.id==='note'&&S.draft){S.draft.note=e.target.value;const c=$('[data-note-count]');if(c)c.textContent=`${e.target.value.length}/800`;updatePinUI();updateAiBox();}});
 ui.addEventListener('change',e=>{if(e.target.id!=='photo')return;const f=e.target.files&&e.target.files[0],draft=S.draft;
  if(!f||!draft)return;if(f.size>8e6){toast('Photo is too large (max 8 MB)');return;}
@@ -805,6 +851,9 @@ function tick(){$('#clock').textContent=clock(new Date());}
 function fit(){const p=$('#phone');p.style.transform=innerWidth>500?`scale(${Math.min(1,(innerHeight-24)/852)})`:'';map.invalidateSize();}
 window.addEventListener('resize',fit);
 map.on('moveend',syncPinDraft);
+map.on('moveend',syncPick);
+// A tap on the map drops a pin that can be a start or a destination.
+map.on('click',e=>{if(S.screen==='explore'||S.screen==='place')openPlace(makePlace([e.latlng.lng,e.latlng.lat]).id);});
 // ?report=1 opens the street report form directly.
 if(new URLSearchParams(location.search).get('report')==='1')S.screen='report-kind';
 tick();setInterval(tick,30000);fit();
