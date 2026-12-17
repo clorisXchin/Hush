@@ -183,6 +183,7 @@ textarea#note{display:block;width:100%;min-height:72px;border:1px solid #dadce0;
   <div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="./vendor/leaflet.js"></script>
+<script src="./vendor/leaflet-rotate.js"></script>
 <script src="./config.js"></script>
 <script src="./static-api.js"></script>
 <script>
@@ -257,7 +258,7 @@ const osmUrl=p=>`https://www.openstreetmap.org/?mlat=${p.c[1]}&mlon=${p.c[0]}#ma
 const modeOf=id=>MODES.find(m=>m.id===id)||MODES[0];
 
 // Map
-const map=L.map('map',{zoomControl:false}).setView(ll(HERE),16);
+const map=L.map('map',{zoomControl:false,rotate:true,rotateControl:false,pitchDrag:false,shiftKeyRotate:false,touchRotate:false,touchPitch:false}).setView(ll(HERE),16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
 let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
@@ -565,19 +566,47 @@ function snapAlong(route,cum,c){let best={along:0,off:Infinity};const kx=111320*
   const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/((dx*dx+dy*dy)||1)));const off=Math.hypot(ax+t*dx,ay+t*dy);
   if(off<best.off)best={along:cum[i-1]+t*(cum[i]-cum[i-1]),off};}
  return best;}
-function walkerIcon(){return L.divIcon({className:'gm-pin',iconSize:[34,34],iconAnchor:[17,17],
- html:'<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff"/><circle cx="17" cy="17" r="9" fill="#1a73e8"/></svg>'});}
+// Walker figure: standing when paused, mid-stride while walking. Drawn in white on the blue badge.
+const WALKER_POSE={
+ stand:'<circle cx="20" cy="12" r="3.2" fill="#fff" stroke="none"/><path d="M20 16.5V27M20 18.5l-4.5 5.5M20 18.5l4.5 5.5M20 27l-3 8M20 27l3 8"/>',
+ walk:'<circle cx="21" cy="12" r="3.2" fill="#fff" stroke="none"/><path d="M20.5 16.5L20 27M20.5 18.5l-4.5 3.5M20.5 18.5l4 4.5M20 27l-4.5 7.5M20 27l4.5 6.5"/>'};
+function walkerIcon(pose){return L.divIcon({className:'gm-pin',iconSize:[40,40],iconAnchor:[20,20],
+ html:`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#fff"/><circle cx="20" cy="20" r="15" fill="#1a73e8"/><g stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">${WALKER_POSE[pose]}</g></svg>`});}
+// Direction of travel on the route segment that ends at index, in degrees clockwise from north.
+function segmentHeading(route,index){const a=route.coordinates[index-1],b=route.coordinates[index],cos=Math.cos(a[1]*Math.PI/180);
+ return (Math.atan2((b[0]-a[0])*cos,b[1]-a[1])*180/Math.PI+360)%360;}
+// Keeps the walker horizontally centred and about three-quarters of the way down the map.
+function centreWalker(point){const size=map.getSize(),here=map.latLngToContainerPoint(ll(point)),target=L.point(size.x/2,size.y*0.75);
+ map.panBy(here.subtract(target),{animate:false});}
+// Real walks turn the map with the phone's compass. iOS asks for motion permission, so this must run from a tap.
+function onCompass(e){if(!walk||!walk.gps)return;
+ const h=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);
+ if(h==null||Number.isNaN(h))return;
+ walk.compassSeen=true;walk.heading=h;map.setBearing(-h);}
+function startCompass(){const DOE=window.DeviceOrientationEvent;if(!DOE)return;
+ const listen=()=>window.addEventListener('deviceorientation',onCompass);
+ if(typeof DOE.requestPermission==='function')DOE.requestPermission().then(s=>{if(s==='granted'&&walk&&walk.gps)listen();}).catch(()=>{});
+ else listen();}
+function stopCompass(){window.removeEventListener('deviceorientation',onCompass);if(walk)walk.compassSeen=false;}
+// Turns the map so the direction of travel points up. The heading eases toward the route direction to avoid jitter at corners.
+function updateBearing(at){if(walk.gps&&walk.compassSeen)return;
+ const target=segmentHeading(walk.route,at.index),diff=((target-walk.heading+540)%360)-180;
+ walk.heading=(walk.heading+diff*0.3+360)%360;
+ map.setBearing(-walk.heading);}
+function updateWalkPose(){const pose=walk.playing||walk.gps?'walk':'stand';
+ if(pose!==walk.pose){walk.pose=pose;walkMarker.setIcon(walkerIcon(pose));}}
 function startWalk(route){stopWalk();
  const cum=routeCum(route),scale=cum.at(-1)/(route.metres||cum.at(-1));
  // The step distances in the data use the route's own metre count, so scale them to the drawn line.
  walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
-  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false};
- walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon(),interactive:false,keyboard:false}).addTo(map);
+  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,heading:segmentHeading(route,1),pose:'walk'};
+ walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon('walk'),interactive:false,keyboard:false}).addTo(map);
  walkLabel=routeLabelMarker(route,true).addTo(map);
  walkTimer=setInterval(walkTick,250);}
-function stopWalk(){if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+function stopWalk(){stopCompass();if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
  walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
+ map.setBearing(0);
  if(walkLabel){walkLabel.remove();walkLabel=null;}
  walkLayers.forEach(l=>l.remove());walkLayers=[];}
 function walkTick(){if(!walk||walk.arrived)return;
@@ -590,7 +619,9 @@ function setText(sel,t){const el=$(sel);if(el&&el.textContent!==t)el.textContent
 function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk,d=walk.dist;
  const at=pointAt(route,cum,d);
  walkMarker.setLatLng(ll(at.point));
- map.panTo(ll(at.point),{animate:false});
+ centreWalker(at.point);
+ updateBearing(at);
+ updateWalkPose();
  drawWalkLayers(at);
  const nextIdx=route.steps.findIndex(s=>s.at>d+3);
  const next=nextIdx>=0?route.steps[nextIdx]:route.steps.at(-1);
@@ -605,19 +636,19 @@ function drawWalkLayers(at){walkLayers.forEach(l=>l.remove());walkLayers=[];
  walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));
  for(const r of shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point))
   walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
-function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;
- if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
+ updateWalkPose();
  render();}
 function toggleWalkGps(){if(!walk)return;
- if(walk.gps){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gps=false;walk.gpsWatch=null;walk.gpsTarget=null;}
+ if(walk.gps){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gps=false;walk.gpsWatch=null;walk.gpsTarget=null;stopCompass();}
  else{if(!navigator.geolocation){toast('Location is not available in this browser.');return;}
-  walk.gps=true;walk.playing=false;
+  walk.gps=true;walk.playing=false;startCompass();
   walk.gpsWatch=navigator.geolocation.watchPosition(pos=>{if(!walk||!walk.gps)return;
    const snap=snapAlong(walk.route,walk.cum,[pos.coords.longitude,pos.coords.latitude]);
    if(snap.off>60){toast(`You are ${Math.round(snap.off)} m from the route.`);return;}
    walk.gpsTarget=snap.along;},
-  ()=>{if(!walk)return;walk.gps=false;walk.gpsWatch=null;toast('Location permission was refused or unavailable.');updateWalkControls();},
+  ()=>{if(!walk)return;walk.gps=false;walk.gpsWatch=null;stopCompass();toast('Location permission was refused or unavailable.');updateWalkControls();},
   {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
  updateWalkControls();}
 function toggleWalkPlay(){if(!walk||walk.arrived)return;walk.playing=!walk.playing;updateWalkControls();}
