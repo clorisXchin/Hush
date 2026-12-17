@@ -23,11 +23,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .walker .wk2,.walker.step2 .wk1{visibility:hidden}
 .walker.step2 .wk2{visibility:visible}
 .route-tag{background:none;border:0}
-.route-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 9px;border-radius:10px;background:#fff;color:#202124;font:600 12px/1.3 Roboto,Arial,sans-serif;box-shadow:0 1px 4px rgba(32,33,36,.28);opacity:.8}
-.route-label.on{opacity:1;box-shadow:0 0 0 2px #1a73e8,0 1px 4px rgba(32,33,36,.28)}
+.route-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:baseline;gap:8px;white-space:nowrap;padding:6px 11px;border-radius:9px;background:#14221b;color:#fff;font:600 12px/1.3 Roboto,Arial,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35);opacity:.85}
+.route-label.on{opacity:1;box-shadow:0 0 0 2px #1b8a5a,0 2px 6px rgba(0,0,0,.35)}
 .route-label.above{transform:translate(-50%,calc(-100% - 10px))}
 .route-label.below{transform:translate(-50%,10px)}
-.route-label small{display:block;font-weight:400;font-size:11px;color:#5f6368}
+.route-label .pct{font-size:18px;font-weight:700;color:#6fd6a2}
+.route-label.usual .pct{color:#fbbf24}
+.route-label b{display:block;font-size:11.5px}
+.route-label small{display:block;font-weight:400;font-size:11px;color:#bdc1c6}
 .leaflet-control-attribution{font-size:9px}
 .status{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
 .sicons{display:flex;gap:6px;align-items:center}
@@ -282,8 +285,13 @@ let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
   html:`<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big?'#c5221f':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>`});}
-// Shaded stretches use the blue and sunny stretches the orange from the navigation screen. Shaded stretches are drawn thicker.
-const SHADE_WEIGHT={shade:10,sun:5,plain:6};
+// Each route is a white-cased ribbon. Shaded stretches are filled green. Sunny stretches are an orange outline with a white centre.
+// Stretches on a route with no shade figures stay neutral blue (grey when the route is not selected). The walked part is grey.
+const SHADE_COLOUR={shade:'#1b8a5a',sun:'#f59e0b',plain:'#1a73e8',walked:'#9aa0a6'};
+const SHADE_WEIGHT={shade:9,sun:10,plain:9,walked:9};
+const ROUTE_CASING=16,SUN_WALL=3;
+// Routes that are not selected sit in a pane drawn at 45% opacity, so the casing and fill fade together.
+map.createPane('routeDim');map.getPane('routeDim').style.cssText='z-index:399;opacity:.45';
 // Splits a route into runs of shaded and sunny stretches. A run can start partway along the route (startAt, startPt).
 // A route with no shade figures (outside the mapped area) is one plain stretch, not an all-sunny one.
 function shadeRuns(coords,shade,startAt=0,startPt=null){
@@ -293,15 +301,23 @@ function shadeRuns(coords,shade,startAt=0,startPt=null){
   if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
   runs.at(-1).pts.push(coords[k+1]);}
  return runs;}
+// Layers are added casings first, then fills, then the white centres of sunny stretches, so one stretch never paints over its neighbour.
+// Each layer remembers which run it belongs to (runIndex) so a walk can update the shapes in place.
+function ribbonLayers(runs,{pane,plain}={}){
+ const mk=(run,i,colour,weight,cap)=>{const l=L.polyline(run.pts.map(ll),{color:colour,weight,opacity:1,lineCap:cap,lineJoin:'round',...(pane?{pane}:{})});l.runIndex=i;return l;};
+ const fill=run=>run.kind==='plain'&&plain?plain:SHADE_COLOUR[run.kind];
+ return [...runs.map((r,i)=>mk(r,i,'#fff',ROUTE_CASING,'round')),
+  ...runs.map((r,i)=>mk(r,i,fill(r),SHADE_WEIGHT[r.kind],'round')),
+  ...runs.flatMap((r,i)=>r.kind==='sun'?[mk(r,i,'#fff',SHADE_WEIGHT.sun-2*SUN_WALL,'butt')]:[])];}
 function drawShadedRoute(route,selected){
- for(const run of shadeRuns(route.coordinates,route.segmentShade||[]))
-  routeLines.push(L.polyline(run.pts.map(ll),{color:run.kind==='plain'&&!selected?'#9aa0a6':SHADE_COLOUR[run.kind],weight:SHADE_WEIGHT[run.kind],opacity:selected?1:.45,lineCap:'round',lineJoin:'round'}).addTo(map));}
+ const layers=ribbonLayers(shadeRuns(route.coordinates,route.segmentShade||[]),selected?{}:{pane:'routeDim',plain:'#9aa0a6'});
+ for(const l of layers)routeLines.push(l.addTo(map));}
 // Route name, distance, time and shade, placed at the midpoint of the route. side ('above' or 'below') sets where the box sits relative to that point.
 function routeMidpoint(route){const cum=routeCum(route);return pointAt(route,cum,cum.at(-1)/2).point;}
 function routeLabelMarker(route,selected,side='above'){
  return L.marker(ll(routeMidpoint(route)),{interactive:false,keyboard:false,
   icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],
-   html:`<div class="route-label ${selected?'on ':''}${side}"><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min${route.shadePercent!=null?` · ${route.shadePercent}% shaded`:''}</small></div>`})});}
+   html:`<div class="route-label ${route.id==='usual'?'usual ':''}${selected?'on ':''}${side}">${route.shadePercent!=null?`<span class="pct">${route.shadePercent}%</span>`:''}<span><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min</small></span></div>`})});}
 function syncMap(){
  markers.forEach(m=>m.remove());markers=[];
  if(youDot){youDot.remove();youDot=null;}
@@ -629,7 +645,6 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
 
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
 const WALK_M_PER_MIN=95;
-const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e',plain:'#1a73e8'};
 let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[],walkIndex=-1;
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
@@ -720,15 +735,13 @@ function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk
  const remaining=Math.max(0,total-d),mins=Math.max(1,Math.ceil(remaining/WALK_M_PER_MIN));
  setText('#w-min',`${mins} min`);
  setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
-// Grey for the part already walked, then blue or orange for the shaded and sunny stretches ahead.
+// Grey for the part already walked, then the green and orange ribbon for the shaded and sunny stretches ahead.
 function drawWalkLayers(at){
- const {route}=walk,c=route.coordinates,walked=[...c.slice(0,at.index),at.point].map(ll),runs=shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point);
- // Layers are reused between ticks. The stretches are rebuilt only when the walker moves onto a new segment.
- if(!walkLayers.length){walkLayers.push(L.polyline(walked,{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));walkIndex=-1;}
- walkLayers[0].setLatLngs(walked);
- if(at.index!==walkIndex){walkLayers.slice(1).forEach(l=>l.remove());walkLayers=[walkLayers[0]];walkIndex=at.index;
-  for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
- else runs.forEach((r,i)=>walkLayers[i+1].setLatLngs(r.pts.map(ll)));}
+ const {route}=walk,c=route.coordinates;
+ const runs=[{kind:'walked',pts:[...c.slice(0,at.index),at.point]},...shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point)];
+ // Layers are reused between ticks. They are rebuilt only when the walker moves onto a new segment.
+ if(!walkLayers.length||at.index!==walkIndex){walkLayers.forEach(l=>l.remove());walkLayers=ribbonLayers(runs).map(l=>l.addTo(map));walkIndex=at.index;}
+ else walkLayers.forEach(l=>l.setLatLngs(runs[l.runIndex].pts.map(ll)));}
 function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass();stopWalkFrames(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
  render();}
