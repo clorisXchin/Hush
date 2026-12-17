@@ -20,7 +20,7 @@
     <div class="compare-divider" id="compare-divider" role="slider" tabindex="0" aria-label="Move the divider between Before and After" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" hidden><span class="compare-tag before">Before</span><span class="compare-tag after">After</span></div>
     <header class="header">
       <a class="brand" href="./index.html"><img src="./assets/hush-icon.svg" width="32" height="32" alt=""><span>Hush<small>Brickfields walking plan</small></span></a>
-      <div class="header-actions"><a id="returnToV2" class="button" href="./v2-map.html?portal=brickfields" hidden>Back to map</a><a class="button legacy-action" href="./map.html">Edit on 2D map</a><a class="button legacy-action" href="./index.html">Planner</a></div>
+      <div class="header-actions"><a id="planSheet" class="button" href="./plan-sheet.html" hidden>Plan sheet</a><a id="returnToV2" class="button" href="./v2-map.html?portal=brickfields" hidden>Back to map</a><a class="button legacy-action" href="./map.html">Edit on 2D map</a><a class="button legacy-action" href="./index.html">Planner</a></div>
     </header>
     <div class="status" id="status" role="status">Loading Brickfields streets and 3D view…</div>
     <aside class="sim" id="sim" aria-labelledby="sim-title" hidden>
@@ -34,21 +34,23 @@
         <button type="button" id="sim-existing" aria-pressed="false">Before</button>
         <button type="button" id="sim-proposed" aria-pressed="true">After</button>
       </div>
+      <div class="sim-toggle" id="sim-growth" role="group" aria-label="Tree size" hidden>
+        <button type="button" id="sim-today" aria-pressed="true">Trees today</button>
+        <button type="button" id="sim-grown" aria-pressed="false">Trees grown</button>
+      </div>
+      <p class="sim-caption" id="sim-growth-note" hidden></p>
       <button type="button" class="sim-compare" id="sim-compare" aria-pressed="false" hidden>Compare side by side</button>
       <label class="sim-row" for="sim-hour">Time of day <output id="sim-hour-label">12:00</output></label>
       <input id="sim-hour" type="range" min="8" max="17" step="1" value="12">
       <div class="sim-checks">
         <label><input type="checkbox" id="sim-shade" checked> Shade</label>
         <label><input type="checkbox" id="sim-trees" checked> <span id="sim-trees-label">Trees</span></label>
-        <label><input type="checkbox" id="sim-sails" checked> <span id="sim-sails-label">Shade sails</span></label>
         <label><input type="checkbox" id="sim-issues" checked> Issues</label>
       </div>
-      <div class="sim-metric" aria-live="polite">
-        <div><span>Before</span><strong id="sim-before">–</strong></div>
-        <div><span>After</span><strong id="sim-after">–</strong></div>
-      </div>
+      <div class="sim-bars" id="sim-bars" aria-live="polite" aria-label="Share of the walkway in shade at this hour"></div>
       <p class="sim-caption">Share of the walkway in shade at this hour</p>
       <div class="sim-chart" id="sim-chart" aria-label="Shade by hour, before and after"></div>
+      <div class="sim-chart-key" id="sim-chart-key"></div>
       <h2>What changes after</h2>
       <div class="sim-benefits" id="sim-benefits" aria-live="polite"></div>
       <h2>Problems and fixes</h2>
@@ -65,7 +67,7 @@
       <p class="sim-muted">Open a proposal to see it in 3D, before and after, with the problems it fixes.</p>
       <ul class="list-items" id="list-items"></ul>
     </aside>
-    <div class="legend" id="legend"><span><i class="dot tree"></i>Tree</span><span><i class="dot sail"></i>Shade sail</span><span><i class="dot crossing"></i>Crossing</span><span><i class="dot light"></i>Light</span></div>
+    <div class="legend" id="legend"><span><i class="dot tree"></i>Tree</span><span><i class="dot crossing"></i>Crossing</span><span><i class="dot light"></i>Light</span></div>
   </main>
   <script src="./config.js"></script>
   <script src="./static-api.js"></script>

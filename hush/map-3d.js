@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { budgetMin, budgetMax, defaultBudget, planForBudget, fixedPlanForBudget } from './v2-street-plan.mjs';
 import { featuredStreetName } from './v2-street-priority.mjs';
 import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.mjs';
-import { HOURS, findConflicts, shadeAnalysis, shadeByHour } from './v2-shade.mjs';
+import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
+import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems } from './v2-site.mjs';
 
 const $ = id => document.getElementById(id);
@@ -20,8 +21,8 @@ const proposalVersion = new URLSearchParams(location.search).get('version');
 // keeps showing the items saved in this browser by the 2D editor.
 const sharedSite = typeof window.HUSH_CONFIG?.aiApiBase === 'string';
 const listMode = !proposalId && !previewMode && sharedSite;
-const names = { tree: 'Tree', sail: 'Shade sail', crossing: 'Raised crossing', light: 'Street light' };
-const colors = { tree: '#287a51', sail: '#cc813d', crossing: '#b65745', light: '#416d9a' };
+const names = { tree: 'Tree', crossing: 'Raised crossing', light: 'Street light' };
+const colors = { tree: '#287a51', crossing: '#b65745', light: '#416d9a' };
 const status = message => { $('status').textContent = message; $('status').hidden = false; };
 function showDetail(title, description) { status(`${title}: ${description}`); }
 const collection = features => ({ type: 'FeatureCollection', features });
@@ -50,15 +51,6 @@ function objectFor(item) {
     for (const [x, y, z, radius] of [[0, 0, 4.0, 1.7], [-.8, .3, 3.5, 1.25], [.8, -.2, 3.6, 1.25]]) {
       mesh(new THREE.IcosahedronGeometry(radius, 1), item.existing ? '#7f9a83' : '#2fbf5b', x, y, z);
     }
-  } else if (item.kind === 'sail') {
-    for (const [x, y] of [[-3, -2], [3, -2], [0, 3]]) {
-      const pole = mesh(new THREE.CylinderGeometry(.08, .08, 3.7, 6), '#606b68', x, y, 1.85);
-      pole.rotation.x = Math.PI / 2;
-    }
-    const canopy = new THREE.BufferGeometry();
-    canopy.setAttribute('position', new THREE.Float32BufferAttribute([-3,-2,3.7, 3,-2,3.7, 0,3,3.7], 3));
-    canopy.computeVertexNormals();
-    mesh(canopy, '#dfaa65');
   } else if (item.kind === 'crossing') {
     mesh(new THREE.BoxGeometry(7, 5, .25), '#8a9690', 0, 0, .13);
     for (let x = -2.6; x <= 2.6; x += 1.3) mesh(new THREE.BoxGeometry(.6, 4.2, .03), '#fff9e7', x, 0, .27);
@@ -152,7 +144,6 @@ async function refreshRecords() {
     const plan = requestedPlan ? fixedPlanForBudget(requestedPlan, previewBudget) : planForBudget(previewBudget);
     if (!plan) { status('This plan does not fit the selected budget. Return to the map and choose another plan.'); return; }
     const treeItem = plan.included.find(item => item.id === 'trees');
-    const sailItem = plan.included.find(item => item.id === 'sail');
     const hasCrossing = plan.included.some(item => item.id === 'crossing');
     const start = previewRoad.coordinates[0], end = previewRoad.coordinates.at(-1);
     const along = (fraction, north = 0) => [
@@ -164,10 +155,6 @@ async function refreshRecords() {
         id: `preview-tree-${index}`, kind: 'tree', status: 'proposed',
         maturity: treeItem.maturity,
         coordinates: along((index + 1) / (treeItem.count + 1), .00007),
-      })),
-      ...Array.from({ length: sailItem?.count || 0 }, (_, index) => ({
-        id: `preview-sail-${index}`, kind: 'sail', status: 'proposed',
-        coordinates: along((index + 1) / ((sailItem?.count || 0) + 1), .00007),
       })),
       ...(hasCrossing ? [{ id: 'preview-crossing', kind: 'crossing', status: 'proposed', coordinates: along(.65) }] : []),
     ];
@@ -300,7 +287,7 @@ async function init() {
 }
 
 // ---- Implementation view ------------------------------------------------------------------------
-// Everything drawn here comes from the saved proposal version: the new trees, sails and footpath repairs,
+// Everything drawn here comes from the saved proposal version: the new trees and footpath repairs,
 // their positions, the estimated shade, the problems they answer and the possible issues. Before shows the
 // street as it is (mapped trees, damaged footpath); After adds the saved proposal. The camera is shared.
 const SEVERITY_COLOURS = { high: '#b3261e', medium: '#d08a1f', low: '#6b8f7b', info: '#9aa7a1' };
@@ -322,20 +309,26 @@ function existingTreeItems(data) {
 
 function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
   const plan = selected.plan;
-  const scene = sceneFromPlan(plan);
+  // "Trees grown" keeps every position and sets the trees to the assumed full size (v2-shade-compare.mjs).
+  const canGrow = hasGrowth(plan);
   const site = localSite(siteFromMap(data), plan.corridor);
-  const state = { scenario: 'proposed', hour: 12, shade: true, trees: true, sails: true, issues: true };
-  const inputs = { plan, buildings: data.buildings, mappedTrees: data.trees };
-  const hourly = shadeByHour(inputs);
-  const table = shadeTable(plan, site, HOURS);
-  const issues = findConflicts({ plan, buildings: data.buildings, crossings: data.crossings,
-    otherRoads: data.roads.filter(road => !road.walkable) });
+  const shade = shadeCases(plan, { buildings: data.buildings, mappedTrees: data.trees });
+  const state = { scenario: 'proposed', hour: 12, growth: 'today', shade: true, trees: true, issues: true };
+  const buildCase = tryPlan => ({
+    plan: tryPlan, scene: sceneFromPlan(tryPlan),
+    inputs: { plan: tryPlan, buildings: data.buildings, mappedTrees: data.trees },
+    table: shadeTable(tryPlan, site, HOURS),
+    issues: findConflicts({ plan: tryPlan, buildings: data.buildings, crossings: data.crossings, otherRoads: data.roads.filter(road => !road.walkable) }),
+  });
+  const cases = { today: buildCase(plan) };
+  cases.grown = canGrow ? buildCase(grownPlan(plan)) : cases.today;
+  const current = () => cases[canGrow ? state.growth : 'today'];
+  const scene = cases.today.scene;
+  const hourly = shade.today;
   const existingTrees = existingTreeItems(data);
-  const newTrees = scene.trees.map(tree => ({ ...tree, title: `New tree ${tree.id}`,
-    detail: `${tree.species}, ${tree.maturity} (assumed ${tree.height_m} m tall, crown ${tree.radius_m * 2} m wide), ${Math.abs(tree.offset_m)} m from the walkway centreline. Shown in After only.` }));
-  const newSails = scene.sails.map(sail => ({ ...sail, title: `New shade sail ${sail.id}`,
-    detail: `${sail.width_m} m × ${sail.length_m} m at about ${sail.height_m} m high, ${Math.abs(sail.offset_m)} m from the walkway centreline. Shown in After only.` }));
-  const sets = { existingTrees, trees: newTrees, sails: newSails };
+  const treeItems = () => current().scene.trees.map(tree => ({ ...tree, title: `New tree ${tree.id}`,
+    detail: `${tree.species}, ${tree.maturity === 'mature' ? 'grown' : 'young'} (assumed ${tree.height_m} m tall, crown ${tree.radius_m * 2} m wide), ${Math.abs(tree.offset_m)} m from the walkway centreline. Shown in After only.` }));
+  const sets = { existingTrees, trees: treeItems() };
 
   // The mapped trees are drawn as muted 3D models instead of dots here.
   map.setLayoutProperty('mapped-trees', 'visibility', 'none');
@@ -350,7 +343,7 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
     'line-dasharray': ['match', ['get', 'state'], 'damaged', ['literal', [1.5, 1]], ['literal', [1, 0]]] } }, beforeLayer);
   map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
-    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', 'proposed-sail', '#c77b2e', '#666'],
+    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', '#666'],
     'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
   map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
@@ -360,10 +353,10 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
   map.addLayer({ id: 'sim-issues', type: 'circle', source: 'sim-issues', paint: {
     'circle-radius': 11, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 3,
     'circle-stroke-color': ['get', 'colour'] } });
-  // A ring on the ground and a NEW tag mark every new tree and sail, so even small young trees stand out.
+  // A ring on the ground and a NEW tag mark every new tree, so even small young trees stand out.
   map.addLayer({ id: 'sim-items', type: 'circle', source: 'fixes', filter: ['!=', ['get', 'existing'], true], paint: {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 16, 5, 19, 11], 'circle-color': 'rgba(255,255,255,.55)',
-    'circle-stroke-width': 3, 'circle-stroke-color': ['match', ['get', 'kind'], 'sail', '#cc813d', '#0f8f86'] } }, 'fix-hit');
+    'circle-stroke-width': 3, 'circle-stroke-color': '#0f8f86' } }, 'fix-hit');
   map.addLayer({ id: 'sim-new', type: 'symbol', source: 'fixes', filter: ['!=', ['get', 'existing'], true], minzoom: 17, layout: {
     'text-field': 'NEW', 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, -1.7], 'text-allow-overlap': true },
     paint: { 'text-color': '#ffffff', 'text-halo-color': '#0f8f86', 'text-halo-width': 2.2 } });
@@ -371,7 +364,7 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
     'text-field': ['get', 'label'], 'text-size': 12, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
     paint: { 'text-color': '#17332c', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } });
   map.on('click', 'sim-issues', event => {
-    const issue = issues.find(item => item.id === event.features?.[0]?.properties?.id);
+    const issue = current().issues.find(item => item.id === event.features?.[0]?.properties?.id);
     if (issue) showDetail(issue.title, issue.detail);
   });
   map.on('click', 'sim-repairs', event => {
@@ -384,13 +377,16 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
   });
 
   $('legend').innerHTML = '<span><i class="dot existing"></i>Existing tree</span><span><i class="dot new-tree"></i>New tree</span>'
-    + '<span><i class="dot sail"></i>New shade sail</span><span><i class="swatch damaged"></i>Damaged path (Before)</span>'
+    + '<span><i class="swatch damaged"></i>Damaged path (Before)</span>'
     + '<span><i class="swatch repaired"></i>Repaired path (After)</span><span><i class="dot shaded"></i>Walkway in shade</span>'
     + '<span><i class="dot sunny"></i>Walkway in sun</span><span><i class="dot issue"></i>Possible issue</span>';
   $('sim').hidden = false;
   $('sim-title').textContent = plan.street;
   $('returnToV2').href = `./v2-map.html?portal=brickfields&street=${encodeURIComponent(proposal.road_id || plan.street)}`;
   $('returnToV2').textContent = 'Open in planner';
+  const sheet = $('planSheet');
+  sheet.href = `./plan-sheet.html?proposal=${encodeURIComponent(proposal.id)}&version=${selected.version}`;
+  sheet.hidden = false;
   const published = proposal.published_version === selected.version;
   $('sim-version').textContent = `Version ${selected.version} of ${proposal.current_version} · ${published ? 'Published' : 'Not published yet'}`;
   const select = $('sim-version-select');
@@ -407,10 +403,11 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
     location.assign(url.href);
   });
   $('sim-trees-label').textContent = `New trees (${scene.trees.length})`;
-  $('sim-sails-label').textContent = `New shade sails (${scene.sails.length})`;
+  $('sim-growth').hidden = !canGrow;
+  $('sim-growth-note').hidden = !canGrow;
+  $('sim-growth-note').textContent = GROWN_NOTE;
   const planRows = [
     ['New trees', `${scene.trees.length}${scene.trees[0] ? ` · ${scene.trees[0].maturity}` : ''}`],
-    ['New shade sails', String(scene.sails.length)],
     ['Footpath repairs', scene.repairs.length ? scene.repairs.map(item => `${Math.round(Math.abs(item.to_m - item.from_m))} m`).join(', ') : 'None'],
     ['Budget', money(plan.budget_rm)], ['Estimated cost', money(plan.cost_rm)],
     ['Timeline', plan.timeline_months ? `${plan.timeline_months} months` : 'Not set'],
@@ -422,103 +419,137 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
     item.append(el('span', '', label), el('b', '', value));
     return item;
   }));
-  const issueList = $('sim-issue-list');
-  if (!issues.length) issueList.append(el('li', '', 'No issues found by the geometry checks.'));
-  for (const issue of issues) {
-    const item = el('li');
-    const open = el('button', issue.severity);
-    open.type = 'button';
-    open.append(el('b', '', issue.title), el('small', '', issue.detail));
-    open.addEventListener('click', () => { setScenario('proposed'); map.flyTo({ center: issue.coordinates, zoom: 19 }); showDetail(issue.title, issue.detail); });
-    item.append(open);
-    issueList.append(item);
+
+  // Possible issues follow the tree size on show: grown crowns can reach buildings and each other.
+  function renderIssues() {
+    const issues = current().issues;
+    const issueList = $('sim-issue-list');
+    issueList.replaceChildren();
+    if (!issues.length) issueList.append(el('li', '', 'No issues found by the geometry checks.'));
+    for (const issue of issues) {
+      const item = el('li');
+      const open = el('button', issue.severity);
+      open.type = 'button';
+      open.append(el('b', '', issue.title), el('small', '', issue.detail));
+      open.addEventListener('click', () => { setScenario('proposed'); map.flyTo({ center: issue.coordinates, zoom: 19 }); showDetail(issue.title, issue.detail); });
+      item.append(open);
+      issueList.append(item);
+    }
   }
 
   // Problems and fixes: the same tables as the proposal card, written from the numbers.
   const { total } = corridorGeometry(plan.corridor);
-  const problems = $('sim-problems');
-  const explained = explainProblems(plan, site, table);
-  if (!explained.length) problems.append(el('p', 'sim-muted', 'No low-shade stretch or damaged footpath was found on this street.'));
-  for (const item of explained) {
-    const box = el('section', `sim-problem is-${item.type}`);
-    box.append(el('h3', '', `${item.problem_id} · ${item.rows.problem}`));
-    const list = el('dl');
-    for (const [key, label] of [['location', 'Location'], ['impact', 'Impact'], ['solution', 'Proposed solution'], ['how', 'How it fixes it'], ['outcome', 'Expected outcome']]) {
-      list.append(el('dt', '', label), el('dd', '', item.rows[key]));
+  function renderProblems() {
+    const problems = $('sim-problems');
+    problems.replaceChildren();
+    const explained = explainProblems(current().plan, site, current().table);
+    if (!explained.length) problems.append(el('p', 'sim-muted', 'No low-shade stretch or damaged footpath was found on this street.'));
+    for (const item of explained) {
+      const box = el('section', `sim-problem is-${item.type}`);
+      box.append(el('h3', '', `${item.problem_id} · ${item.rows.problem}`));
+      const list = el('dl');
+      for (const [key, label] of [['location', 'Location'], ['impact', 'Impact'], ['solution', 'Proposed solution'], ['how', 'How it fixes it'], ['outcome', 'Expected outcome']]) {
+        list.append(el('dt', '', label), el('dd', '', item.rows[key]));
+      }
+      const show = el('button', 'sim-show', 'Show on map');
+      show.type = 'button';
+      show.addEventListener('click', () => {
+        setScenario('proposed');
+        const middle = pointAlong(plan.corridor, total ? (item.from_m + item.to_m) / 2 / total : .5).coordinates;
+        map.flyTo({ center: middle, zoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
+      });
+      box.append(list, show);
+      problems.append(box);
     }
-    const show = el('button', 'sim-show', 'Show on map');
-    show.type = 'button';
-    show.addEventListener('click', () => {
-      setScenario('proposed');
-      const middle = pointAlong(plan.corridor, total ? (item.from_m + item.to_m) / 2 / total : .5).coordinates;
-      map.flyTo({ center: middle, zoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
-    });
-    box.append(list, show);
-    problems.append(box);
   }
 
   const chart = $('sim-chart');
   // Bars are scaled to the highest value of the day so small differences stay visible.
-  const top = Math.max(10, ...hourly.flatMap(row => [row.existing ?? 0, row.proposed ?? 0]));
+  const top = Math.max(10, ...hourly.flatMap(row => [row.existing ?? 0, row.proposed ?? 0]), ...shade.grown.map(row => row.proposed ?? 0));
   chart.setAttribute('data-top', `${Math.round(top)}%`);
-  for (const row of hourly) {
+  for (const [index, row] of hourly.entries()) {
+    const grownRow = shade.grown[index];
     const column = el('div');
-    column.title = `${row.hour}:00 · before ${pct(row.existing)}, after ${pct(row.proposed)}`;
-    column.innerHTML = `<i class="before" style="height:${(row.existing ?? 0) / top * 100}%"></i><i class="after" style="height:${(row.proposed ?? 0) / top * 100}%"></i><small>${row.hour}</small>`;
+    column.title = `${row.hour}:00 · before ${pct(row.existing)}, after ${pct(row.proposed)}${canGrow ? `, after with grown trees ${pct(grownRow.proposed)}` : ''}`;
+    column.innerHTML = `<i class="before" style="height:${(row.existing ?? 0) / top * 100}%"></i><i class="after" style="height:${(row.proposed ?? 0) / top * 100}%"></i>`
+      + (canGrow ? `<i class="grown" style="height:${(grownRow.proposed ?? 0) / top * 100}%"></i>` : '') + `<small>${row.hour}</small>`;
     column.addEventListener('click', () => { state.hour = row.hour; $('sim-hour').value = String(row.hour); update(); });
     chart.append(column);
   }
+  $('sim-chart-key').innerHTML = `<span><i class="key before"></i>Before</span><span><i class="key after"></i>${canGrow ? 'After, young trees' : 'After'}</span>${canGrow ? '<span><i class="key grown"></i>After, grown trees</span>' : ''}`;
 
+  function renderBars() {
+    $('sim-bars').replaceChildren(...shadeBars(shade, state.hour, state.growth).map(({ label, value, kind, active }) => {
+      const item = el('div', `sim-bar${active ? ' is-active' : ''}`);
+      const track = el('i', 'track'), fill = el('b', kind);
+      fill.style.width = `${Math.max(0, Math.min(100, value ?? 0))}%`;
+      track.append(fill);
+      item.append(el('span', '', label), track, el('strong', '', pct(value)));
+      return item;
+    }));
+  }
   function repairFeatures(scenario) {
     return scene.repairs.map(repair => feature(repair.id, ring(repair.band), { id: repair.id, state: scenario === 'proposed' ? 'repaired' : 'damaged',
       label: scenario === 'proposed' ? `Repaired, ${Math.round(Math.abs(repair.to_m - repair.from_m))} m` : 'Damaged footpath' }));
   }
   function shadeFeatures(scenario) {
-    const shade = shadeAnalysis({ ...inputs, hour: state.hour, scenario });
-    const shapes = state.shade ? shade.shapes.filter(shape => (state.trees || shape.type !== 'proposed-tree') && (state.sails || shape.type !== 'proposed-sail')) : [];
+    const shade = shadeAnalysis({ ...current().inputs, hour: state.hour, scenario });
+    const shapes = state.shade ? shade.shapes.filter(shape => state.trees || shape.type !== 'proposed-tree') : [];
     return { shade, shapes: collection(shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))),
       walk: collection(state.shade ? (shade.samples || []).map((sample, index) => feature(index, { type: 'Point', coordinates: sample.coordinates }, { shaded: sample.shaded })) : []) };
   }
   // Swipe compare draws Before on a second map; this keeps both in step.
-  const view = { scene, sets, state, repairFeatures, shadeFeatures, issues };
+  const view = { scene, sets, state, repairFeatures, shadeFeatures, issues: cases.today.issues };
 
   function renderBenefits() {
     const box = $('sim-benefits');
     box.replaceChildren();
     if (state.scenario !== 'proposed' && !compare?.active) { box.append(el('p', 'sim-muted', 'Switch to After to see what changes.')); return; }
-    for (const line of benefitsOf(plan, site, state.hour, table)) {
+    for (const line of benefitsOf(current().plan, site, state.hour, current().table)) {
       const item = el('div', 'sim-benefit');
       item.append(el('span', '', line.label), el('strong', '', line.value), el('small', '', line.basis));
       box.append(item);
     }
   }
   function setScenario(scenario) { state.scenario = scenario; update(); }
+  function setGrowth(growth) {
+    if (!canGrow || state.growth === growth) return;
+    state.growth = growth;
+    sets.trees = treeItems();
+    renderIssues();
+    renderProblems();
+    update();
+  }
   function update() {
     const proposed = state.scenario === 'proposed' || Boolean(compare?.active);
     $('sim-existing').setAttribute('aria-pressed', String(!proposed));
     $('sim-proposed').setAttribute('aria-pressed', String(proposed));
+    $('sim-today').setAttribute('aria-pressed', String(state.growth === 'today'));
+    $('sim-grown').setAttribute('aria-pressed', String(state.growth === 'grown'));
     $('sim-hour-label').textContent = `${String(state.hour).padStart(2, '0')}:00`;
     [...chart.children].forEach((column, index) => column.classList.toggle('is-now', HOURS[index] === state.hour));
     const scenario = proposed ? 'proposed' : 'existing';
     const drawn = shadeFeatures(scenario);
-    const row = hourly.find(item => item.hour === state.hour);
-    $('sim-before').textContent = pct(row?.existing);
-    $('sim-after').textContent = pct(row?.proposed);
     map.getSource('sim-shade').setData(drawn.shapes);
     map.getSource('sim-walk').setData(drawn.walk);
     map.getSource('sim-repairs').setData(collection(repairFeatures(scenario)));
-    map.getSource('sim-issues').setData(collection(proposed && state.issues ? issues.filter(issue => issue.severity !== 'info').map(issue =>
+    map.getSource('sim-issues').setData(collection(proposed && state.issues ? current().issues.filter(issue => issue.severity !== 'info').map(issue =>
       feature(issue.id, { type: 'Point', coordinates: issue.coordinates }, { id: issue.id, colour: SEVERITY_COLOURS[issue.severity] })) : []));
     proposals = viewItems(scenario, sets, state);
     renderRecords();
+    renderBars();
     renderBenefits();
     if (drawn.shade.percent === null) status(drawn.shade.reason); else $('status').hidden = true;
   }
   $('sim-existing').addEventListener('click', () => { compare?.stop(); setScenario('existing'); });
   $('sim-proposed').addEventListener('click', () => { compare?.stop(); setScenario('proposed'); });
+  $('sim-today').addEventListener('click', () => setGrowth('today'));
+  $('sim-grown').addEventListener('click', () => { if (state.scenario !== 'proposed' && !compare?.active) state.scenario = 'proposed'; setGrowth('grown'); });
   $('sim-hour').addEventListener('input', event => { state.hour = Number(event.target.value); update(); });
-  for (const key of ['shade', 'trees', 'sails', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
+  for (const key of ['shade', 'trees', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
   view.update = update;
+  renderIssues();
+  renderProblems();
   setupCompare(view);
   update();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) map.easeTo({ bearing: -30, duration: 900 });
