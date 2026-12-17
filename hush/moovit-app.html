@@ -551,9 +551,9 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
  }catch(err){S.sending=false;S.submitError=err.message||'Could not send the report.';render();}}
 
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
-const WALK_M_PER_MIN=80;
+const WALK_M_PER_MIN=95;
 const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e'};
-let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[];
+let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[],walkIndex=-1;
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
  while(i<cum.length-1&&cum[i]<d)i++;
@@ -576,13 +576,17 @@ function walkerIcon(pose){return L.divIcon({className:'gm-pin',iconSize:[40,40],
 function segmentHeading(route,index){const a=route.coordinates[index-1],b=route.coordinates[index],cos=Math.cos(a[1]*Math.PI/180);
  return (Math.atan2((b[0]-a[0])*cos,b[1]-a[1])*180/Math.PI+360)%360;}
 // Keeps the walker horizontally centred and about three-quarters of the way down the map.
-function centreWalker(point){const size=map.getSize(),here=map.latLngToContainerPoint(ll(point)),target=L.point(size.x/2,size.y*0.75);
- map.panBy(here.subtract(target),{animate:false});}
+function centreWalker(point){const size=map.getSize(),here=map.latLngToContainerPoint(ll(point)),target=L.point(size.x/2,size.y*0.75),off=here.subtract(target);
+ // Pans only when the walker is more than about 1.5 px off target. Smaller pans cost a full map update and are not visible.
+ if(Math.hypot(off.x,off.y)>1.5)map.panBy(off,{animate:false});}
+// Sets the bearing only when it changes by 2 degrees or more. Each change re-renders the rotated map.
+function setMapBearing(h){if(walk&&walk.bearingSet!=null&&Math.abs(((h-walk.bearingSet+540)%360)-180)<2)return;
+ if(walk)walk.bearingSet=h;map.setBearing(h);}
 // Real walks turn the map with the phone's compass. iOS asks for motion permission, so this must run from a tap.
 function onCompass(e){if(!walk||!walk.gps)return;
  const h=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);
  if(h==null||Number.isNaN(h))return;
- walk.compassSeen=true;walk.heading=h;map.setBearing(-h);}
+ walk.compassSeen=true;walk.heading=h;setMapBearing(-h);}
 function startCompass(){const DOE=window.DeviceOrientationEvent;if(!DOE)return;
  const listen=()=>window.addEventListener('deviceorientation',onCompass);
  if(typeof DOE.requestPermission==='function')DOE.requestPermission().then(s=>{if(s==='granted'&&walk&&walk.gps)listen();}).catch(()=>{});
@@ -592,7 +596,7 @@ function stopCompass(){window.removeEventListener('deviceorientation',onCompass)
 function updateBearing(at){if(walk.gps&&walk.compassSeen)return;
  const target=segmentHeading(walk.route,at.index),diff=((target-walk.heading+540)%360)-180;
  walk.heading=(walk.heading+diff*0.3+360)%360;
- map.setBearing(-walk.heading);}
+ setMapBearing(-walk.heading);}
 function updateWalkPose(){const pose=walk.playing||walk.gps?'walk':'stand';
  if(pose!==walk.pose){walk.pose=pose;walkMarker.setIcon(walkerIcon(pose));}}
 function startWalk(route){stopWalk();
@@ -631,11 +635,14 @@ function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk
  setText('#w-min',`${mins} min`);
  setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
 // Grey for the part already walked, then blue or orange for the shaded and sunny stretches ahead.
-function drawWalkLayers(at){walkLayers.forEach(l=>l.remove());walkLayers=[];
- const {route}=walk,c=route.coordinates;
- walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));
- for(const r of shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point))
-  walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
+function drawWalkLayers(at){
+ const {route}=walk,c=route.coordinates,walked=[...c.slice(0,at.index),at.point].map(ll),runs=shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point);
+ // Layers are reused between ticks. The stretches are rebuilt only when the walker moves onto a new segment.
+ if(!walkLayers.length){walkLayers.push(L.polyline(walked,{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));walkIndex=-1;}
+ walkLayers[0].setLatLngs(walked);
+ if(at.index!==walkIndex){walkLayers.slice(1).forEach(l=>l.remove());walkLayers=[walkLayers[0]];walkIndex=at.index;
+  for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
+ else runs.forEach((r,i)=>walkLayers[i+1].setLatLngs(r.pts.map(ll)));}
 function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
  updateWalkPose();
