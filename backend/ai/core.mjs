@@ -357,20 +357,20 @@ export function checkProposal(output, data) {
   const result = {
     label: 'AI draft for council review',
     decision: { action: required(decision.action, 400, 'decision'), responsible_unit: optional(decision.responsible_unit, 160) ?? pending },
-    location: { summary: required(location.summary, 600, 'location'), reasons: lines(location.reasons, 5) },
+    location: { summary: required(location.summary, 600, 'location'), reasons: lines(location.reasons, 3) },
     works: {
       problem: required(works.problem, 600, 'problem'),
       recommended: required(works.recommended, 600, 'recommended works'),
       alternative: optional(works.alternative, 600),
       phasing: optional(works.phasing, 600),
     },
-    delivery: { constraints: lines(delivery.constraints), exclusions: lines(delivery.exclusions), to_obtain: lines(delivery.to_obtain) },
+    delivery: { constraints: lines(delivery.constraints, 3), exclusions: lines(delivery.exclusions, 3), to_obtain: lines(delivery.to_obtain, 4) },
     implementation: {
-      checks: lines(implementation.checks),
+      checks: lines(implementation.checks, 4),
       owner: optional(implementation.owner, 160) ?? pending,
       next_milestone: optional(implementation.next_milestone, 300),
     },
-    impact: { beneficiaries: required(impact.beneficiaries, 400, 'beneficiaries'), verification: lines(impact.verification, 4) },
+    impact: { beneficiaries: required(impact.beneficiaries, 400, 'beneficiaries'), verification: lines(impact.verification, 3) },
     // The selected plan comes from the app, never from the model.
     recommended_option: data.selected_option ?? null,
     warnings: [],

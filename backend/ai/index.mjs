@@ -87,9 +87,10 @@ const AI = {
   digest: { maxTokens: 1500, gatewayMs: 14000, system: DIGEST_SYSTEM_PROMPT, message: digestUserMessage, check: checkDigest },
   // Haiku 5.5 on the gateway hit an 800-token cap mid-answer, so 2,000; it takes ~9 s.
   // Six sections are longer than the old five-field draft, so 3,000.
-  proposal: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
+  // hedgeMs: if the first choice has not answered by then, the fallback starts too and the first valid answer wins.
+  proposal: { maxTokens: 3000, gatewayMs: 12000, hedgeMs: 4500, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
   // A chat answer can carry a whole revised proposal.
-  proposalChat: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_CHAT_SYSTEM_PROMPT, message: proposalChatUserMessage, check: checkProposalChat },
+  proposalChat: { maxTokens: 3000, gatewayMs: 12000, hedgeMs: 4500, system: PROPOSAL_CHAT_SYSTEM_PROMPT, message: proposalChatUserMessage, check: checkProposalChat },
   // A patch for one proposal: a short answer, but Haiku 5.5 counts hidden reasoning in the cap.
   refine: { maxTokens: 1500, gatewayMs: 12000, system: REFINE_SYSTEM_PROMPT, message: refineUserMessage, check: checkRefine },
 };
@@ -115,6 +116,16 @@ async function bedrockFallback(task, userText, timeoutMs, images = [], modelId =
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Runs `first`; if it fails, or has not answered within afterMs, `second` runs too. The first valid answer wins.
+export async function firstValid(first, second, afterMs) {
+  const a = first();
+  const early = await Promise.race([a.then(value => ({ value }), error => ({ error })), new Promise(resolve => setTimeout(() => resolve(null), afterMs))]);
+  if (early?.value) return early.value;
+  const b = second();
+  if (early?.error) return b;
+  return Promise.any([a, b]);
 }
 
 async function attempt(task, request, model, call, attempts) {
@@ -168,6 +179,17 @@ export function createHandler(deps = {}) {
       console.log(JSON.stringify({ task: name, answeredBy: answer?.model ?? null, ms: Date.now() - started, attempts }));
       return answer ? { ...answer, attempts } : { attempts };
     };
+    const hedgeAfter = config.hedgeMs ?? task.hedgeMs;
+    if (hedgeAfter && config.gatewayUrl && config.gatewayModel && config.fallbackModelId) {
+      // A slow or failing first choice must not add its whole wait to the officer's. Both models get the same request.
+      const viaGateway = () => attempt(task, request, config.gatewayModel, () => gateway({
+        url: config.gatewayUrl, model: config.gatewayModel, system: task.system, userText,
+        maxTokens: task.maxTokens, timeoutMs: Math.min(task.gatewayMs, budgetMs - 3000), images,
+      }), attempts);
+      const viaFallback = () => attempt(task, request, config.fallbackModelId,
+        () => fallback(task, userText, Math.max(budgetMs - (Date.now() - started), 1000), images, config.fallbackModelId), attempts);
+      try { return done(await firstValid(viaGateway, viaFallback, hedgeAfter)); } catch { return done(null); }
+    }
     if (config.gatewayUrl && config.gatewayModel) {
       try {
         return done(await attempt(task, request, config.gatewayModel, () => gateway({
@@ -193,7 +215,7 @@ export function createHandler(deps = {}) {
       : 'AI is unavailable right now. Try again later.' });
   };
   const aiSuccess = answer => respond(200, { result: answer.checked, model: answer.model, model_name: modelName(answer.model),
-    generated_at: new Date().toISOString(), usage: answer.usage });
+    generated_at: new Date().toISOString(), usage: answer.usage, attempts: answer.attempts });
 
   // Existing reports on the street, for the duplicate check. Read from DynamoDB when it is configured.
   async function withStreetReports(request, skipId = null) {

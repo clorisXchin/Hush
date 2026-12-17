@@ -154,3 +154,60 @@ test('chat: logs carry no message text', async () => {
   assert.ok(lines.length > 0);
   assert.ok(lines.every(line => !line.includes('secret-word-xyz')));
 });
+
+// ---- Speed: a slow or failing first choice must not add its wait to the officer's ----
+const { firstValid } = await import('./index.mjs');
+const later = (ms, value) => new Promise(resolve => setTimeout(() => resolve(value), ms));
+const fails = (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error('failed')), ms));
+
+test('firstValid: a quick first answer wins and the second never starts', async () => {
+  let started = 0;
+  const answer = await firstValid(() => later(5, 'first'), async () => { started++; return 'second'; }, 100);
+  assert.equal(answer, 'first');
+  assert.equal(started, 0);
+});
+
+test('firstValid: a slow first choice is overtaken by the second', async () => {
+  const t0 = Date.now();
+  const answer = await firstValid(() => later(400, 'slow'), () => later(20, 'fast'), 30);
+  assert.equal(answer, 'fast');
+  assert.ok(Date.now() - t0 < 300, 'did not wait for the slow one');
+});
+
+test('firstValid: a failing first choice starts the second at once, without waiting for the hedge time', async () => {
+  const t0 = Date.now();
+  const answer = await firstValid(() => fails(5), () => later(5, 'second'), 5000);
+  assert.equal(answer, 'second');
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test('firstValid: a slow first choice still wins when the second then fails, and both failing is an error', async () => {
+  assert.equal(await firstValid(() => later(80, 'first'), () => fails(5), 20), 'first');
+  await assert.rejects(firstValid(() => fails(5), () => fails(5), 20));
+  await assert.rejects(firstValid(() => later(60).then(() => { throw new Error('slow fail'); }), () => fails(5), 20));
+});
+
+test('the proposal route answers from the fallback while the gateway is still slow, and reports both attempts', async () => {
+  const handler = createHandler({
+    store: { TABLE: null }, guard: passGuard, photos: { async check() { return { ok: true }; } },
+    config: { gatewayUrl: 'https://gateway.test/v1/converse', gatewayModel: 'haiku-5.5', fallbackModelId: 'fallback-model', hedgeMs: 20 },
+    callGateway: async () => { await later(500); return { text: JSON.stringify(PROPOSAL), usage: {}, stopReason: 'end_turn' }; },
+    fallback: async () => { await later(30); return { text: JSON.stringify(PROPOSAL), usage: { inputTokens: 1, outputTokens: 2 }, stopReason: 'end_turn' }; },
+  });
+  const t0 = Date.now();
+  const response = await handler(post('POST /api/ai/proposal', STREET));
+  assert.equal(response.statusCode, 200, response.body);
+  assert.ok(Date.now() - t0 < 400, 'did not wait for the slow gateway');
+  const body = json(response);
+  assert.equal(body.model, 'fallback-model');
+  assert.ok(Array.isArray(body.attempts) && body.attempts.every(item => 'ms' in item || item.ok === false));
+});
+
+test('drafts stay short: lists are cut to three or four short items', () => {
+  const long = { ...PROPOSAL, location: { ...PROPOSAL.location, reasons: ['a', 'b', 'c', 'd', 'e'] },
+    delivery: { constraints: ['1', '2', '3', '4', '5'], exclusions: ['1', '2', '3', '4'], to_obtain: ['1', '2', '3', '4', '5', '6'] },
+    implementation: { ...PROPOSAL.implementation, checks: ['1', '2', '3', '4', '5', '6'] }, impact: { ...PROPOSAL.impact, verification: ['1', '2', '3', '4'] } };
+  const checked = checkProposal(JSON.stringify(long), STREET);
+  assert.deepEqual([checked.location.reasons.length, checked.delivery.constraints.length, checked.delivery.exclusions.length, checked.delivery.to_obtain.length,
+    checked.implementation.checks.length, checked.impact.verification.length], [3, 3, 3, 4, 4, 3]);
+});

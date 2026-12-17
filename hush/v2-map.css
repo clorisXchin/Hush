@@ -539,5 +539,10 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .street-ai-draft .proposal-section h4{margin:0 0 6px;text-transform:none;letter-spacing:0}
 .proposal-card-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 
-.proposal-summary-part h5{margin:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#52665b}
-.proposal-summary-part ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.proposal-summary{border:1px solid #e1e8e2;border-radius:10px;padding:2px 12px 6px;background:#fff}
+.proposal-summary-part{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 0;border-top:1px solid #edf1ed}
+.proposal-summary summary+.proposal-summary-part{border-top:0}
+.proposal-summary-part h5{margin:1px 0 0;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#52665b}
+.proposal-summary-lines{display:grid;gap:3px}
+.proposal-summary-lines p{margin:0;font-size:13px;line-height:1.4}
+.proposal-summary-lines p:not(:first-child){color:#52665b;font-size:12.5px}

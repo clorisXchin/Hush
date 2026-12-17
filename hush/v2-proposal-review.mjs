@@ -22,31 +22,55 @@ const SOURCES = { ai_generated: 'Created with AI draft', plan: 'Created from str
 
 const when = iso => new Date(iso).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-// The saved proposal as a short report: one entry per section, in the order the council reads it.
-// Six-section drafts give six entries; an older draft (why, recommendation, steps, KPIs) still reads.
+// A long AI sentence cut at a sentence end, or a word, so the summary stays a summary. The whole text
+// is in the street's proposal card ("Ask for changes") and in Save as PDF.
+export function brief(text, max = 130) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max);
+  const sentence = cut.lastIndexOf('. ');
+  if (sentence > max * 0.5) return cut.slice(0, sentence + 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max).replace(/[,;:]$/, '')}…`;
+}
+
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// The saved proposal as a short report: one or two short lines for each of the six sections.
+// Older drafts (why, recommendation, steps, KPIs) still read.
 export function proposalSummary(draft) {
   if (!draft) return [];
   const some = list => list.filter(Boolean);
   if (draft.works) {
-    const costs = draft.inputs?.length ? [`Inputs: ${draft.inputs.map(input => `${input.name} (${String(input.status).toLowerCase()})`).join('; ')}`] : [];
+    const inputs = draft.inputs || [];
+    const by = status => inputs.filter(input => String(input.status).toLowerCase() === status).length;
+    const known = by('measured') + by('reported'), estimated = by('estimated'), missing = by('missing');
+    const inputLine = inputs.length ? `Inputs: ${known} measured or reported, ${estimated} estimated, ${missing} missing` : '';
+    const delivery = draft.delivery || {};
+    const deliveryLine = some([delivery.constraints?.length && count(delivery.constraints.length, 'constraint'),
+      delivery.to_obtain?.length && `${delivery.to_obtain.length} to obtain`, delivery.exclusions?.length && count(delivery.exclusions.length, 'exclusion')]).join(' · ');
     return [
-      { title: '1. Decision requested', lines: some([draft.decision?.action, draft.decision?.responsible_unit && `Responsible unit: ${draft.decision.responsible_unit}`]) },
-      { title: '2. Location and priority', lines: some([draft.location?.summary, ...(draft.location?.reasons || []), ...costs]) },
-      { title: '3. Recommended works', lines: some([draft.works.problem && `Problem: ${draft.works.problem}`, draft.works.recommended && `Recommended: ${draft.works.recommended}`,
-        draft.works.alternative && `Alternative: ${draft.works.alternative}`, draft.works.phasing && `Phasing: ${draft.works.phasing}`]) },
-      { title: '4. Delivery constraints', lines: some([...(draft.delivery?.constraints || []), ...(draft.delivery?.to_obtain || []).map(item => `To obtain: ${item}`),
-        ...(draft.delivery?.exclusions || []).map(item => `Excluded: ${item}`)]) },
-      { title: '5. Implementation and handover', lines: some([...(draft.implementation?.checks || []), draft.implementation?.owner && `Proposed owner: ${draft.implementation.owner}`,
-        draft.implementation?.next_milestone && `Next milestone: ${draft.implementation.next_milestone}`]) },
-      { title: '6. Expected impact', lines: some([draft.impact?.beneficiaries, ...(draft.impact?.verification || []).map(item => `Check: ${item}`)]) },
+      { title: '1. Decision', lines: some([brief(draft.decision?.action, 150)]) },
+      { title: '2. Location', lines: some([brief(draft.location?.summary, 120), inputLine]) },
+      { title: '3. Works', lines: some([brief(draft.works.recommended, 150), draft.works.alternative && `Alternative: ${brief(draft.works.alternative, 90)}`]) },
+      { title: '4. Delivery', lines: some([brief(delivery.constraints?.[0], 110), deliveryLine]) },
+      { title: '5. Handover', lines: some([draft.implementation?.next_milestone && `Next: ${brief(draft.implementation.next_milestone, 100)}`,
+        draft.implementation?.checks?.length && count(draft.implementation.checks.length, 'site check')]) },
+      { title: '6. Impact', lines: some([brief(draft.impact?.beneficiaries, 130)]) },
     ].filter(section => section.lines.length);
   }
   return [
-    { title: 'Why this street', lines: some([draft.why]) },
-    { title: 'Recommendation', lines: some([draft.recommendation]) },
-    { title: 'Site checks', lines: draft.steps || [] },
-    { title: 'What the council can check', lines: draft.kpis || [] },
+    { title: 'Why this street', lines: some([brief(draft.why, 150)]) },
+    { title: 'Recommendation', lines: some([brief(draft.recommendation, 150)]) },
+    { title: 'Site checks', lines: (draft.steps || []).slice(0, 3).map(item => brief(item, 100)) },
+    { title: 'What the council can check', lines: (draft.kpis || []).slice(0, 3).map(item => brief(item, 100)) },
   ].filter(section => section.lines.length);
+}
+
+// One line for a version: which parts changed. Costs show before and after; text is not repeated.
+export function changeSummary(rows, limit = 4) {
+  const names = [...new Set(rows.map(row => changeLabel(row).replace(/^(Added|Removed|Moved|Changed): /, '')))];
+  const shown = names.slice(0, limit).join(', ');
+  return names.length > limit ? `${shown} and ${names.length - limit} more` : shown;
 }
 
 export function createProposalReview({ rerender, message, openStreet }) {
@@ -140,11 +164,11 @@ export function createProposalReview({ rerender, message, openStreet }) {
       summary.open = true;
       summary.append(node('summary', '', 'Proposal summary'));
       for (const section of sections) {
-        const part = node('section', 'proposal-summary-part');
+        const part = node('div', 'proposal-summary-part');
         part.append(node('h5', '', section.title));
-        const list = node('ul');
-        for (const line of section.lines) list.append(node('li', '', line));
-        part.append(list);
+        const lines = node('div', 'proposal-summary-lines');
+        for (const line of section.lines) lines.append(node('p', '', line));
+        part.append(lines);
         summary.append(part);
       }
       content.append(summary);
@@ -168,8 +192,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
       if (version.version === proposal.published_version) tags.push('Published');
       item.append(node('strong', '', tags.filter(Boolean).join(' · ')));
       if (version.instruction) item.append(node('p', 'proposal-instruction', `“${version.instruction}”`));
-      if (version.changed_fields.length) item.append(node('p', 'workspace-muted', version.changed_fields
-        .map(change => `${changeLabel(change)}: ${changeValue(change.field, change.before)} → ${changeValue(change.field, change.after)}`).join(' · ')));
+      if (version.changed_fields.length) item.append(node('p', 'workspace-muted', `Changed: ${changeSummary(version.changed_fields)}`));
       const row = node('div', 'proposal-actions');
       const link = node('a', 'workspace-secondary proposal-link', 'View in 3D');
       link.href = viewerLink(proposal.id, version.version);
