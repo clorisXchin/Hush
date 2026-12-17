@@ -9,9 +9,11 @@ $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 $conv = Join-Path $PSScriptRoot 'md2html.mjs'
 
 # Source Markdown -> PDF to upload
+# Day-1 Note and Lab 1 use the checklist layout: build them first.
+node (Join-Path $PSScriptRoot 'build-evidence.mjs')
 $jobs = [ordered]@{
-  'Submission\5_Day1Note\CA26_AWSume_Sunway_Day1Note.md'       = 'Submission\5_Day1Note\CA26_AWSume_Sunway_Day1Note.pdf'
-  'Evidence\prompt-tests.md'                                   = 'Submission\8_Lab1\CA26_AWSume_Sunway_Lab1.pdf'
+  'Submission\5_Day1Note\day1.print.html' = 'Submission\5_Day1Note\CA26_AWSume_Sunway_Day1Note.pdf'
+  'Submission\8_Lab1\lab1.print.html'     = 'Submission\8_Lab1\CA26_AWSume_Sunway_Lab1.pdf'
   'Submission\6_FinalCommit\CA26_AWSume_Sunway_FinalCommit.md' = 'Submission\6_FinalCommit\CA26_AWSume_Sunway_FinalCommit.pdf'
 }
 
@@ -21,8 +23,7 @@ foreach ($source in $jobs.Keys) {
   $pdf = Join-Path $repo $jobs[$source]
   New-Item -ItemType Directory -Force (Split-Path $pdf) | Out-Null
   # The HTML sits next to the Markdown so image links resolve.
-  $html = [IO.Path]::ChangeExtension($md, '.print.html')
-  node $conv $md $html
+  if ($md -like '*.print.html') { $html = $md } else { $html = [IO.Path]::ChangeExtension($md, '.print.html'); node $conv $md $html }
   & $edge --headless=new --disable-gpu --no-pdf-header-footer "--print-to-pdf=$pdf" ([Uri]$html).AbsoluteUri 2>$null | Out-Null
   Start-Sleep -Milliseconds 800
   Remove-Item $html -ErrorAction SilentlyContinue
