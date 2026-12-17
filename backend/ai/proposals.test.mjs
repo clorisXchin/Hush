@@ -207,6 +207,19 @@ test('concerns come from the rules: over budget, removed repair, stretch left wi
   assert.ok(planConcerns(applyPatch(plan, { ops: [{ op: 'set_budget', value: 1000 }] }, SITE).plan).some(text => /above the budget/.test(text)));
 });
 
+test('a plan keeps only the builds the user picked, and a bad builds list is refused', () => {
+  const onlyTrees = planFor({ builds: ['trees'] });
+  assert.ok(onlyTrees.trees.length > 0 && !onlyTrees.shelters.length && !onlyTrees.walkways.length, 'trees only');
+  const onlyRoof = planFor({ builds: ['walkway'] });
+  assert.ok(onlyRoof.walkways.length > 0 && !onlyRoof.trees.length && !onlyRoof.shelters.length, 'walkway only');
+  const both = planFor({ builds: ['walkway', 'trees'] });
+  assert.ok(both.trees.length > 0 && both.walkways.length > 0 && !both.shelters.length, 'a combination');
+  const all = planFor();
+  assert.ok(all.trees.length > 0 && all.walkways.length > 0, 'no builds means all three');
+  assert.throws(() => validateCreate(createBody({ builds: [] })), RequestError);
+  assert.throws(() => validateCreate(createBody({ builds: ['temple'] })), RequestError);
+  assert.throws(() => validateCreate(createBody({ builds: 'trees' })), RequestError);
+});
 test('create requests are checked: corridor inside Brickfields, known option, no extra fields', () => {
   assert.throws(() => validateCreate(createBody({ option_id: 'z' })), RequestError);
   assert.throws(() => validateCreate(createBody({ corridor: [[100, 3], [100.1, 3.1]] })), RequestError);

@@ -44,11 +44,11 @@ export function walkersDay(walkersAt) {
 const SECTION_KEYS = ['decision', 'location', 'works', 'delivery', 'implementation', 'impact'];
 // Draft result → the proposal request. The selected plan (A, B or C) sets the items; positions are chosen by code.
 // inputs (how Hush knows each input) come from the planner, not from the AI.
-export function draftRequest(road, draft, budget, walkers, inputs) {
+export function draftRequest(road, draft, budget, walkers, inputs, builds) {
   const fitting = (draft.options || []).filter(option => option.fits_budget).sort((a, b) => b.cost_rm - a.cost_rm)[0];
   const optionId = ['a', 'b', 'c'].includes(draft.recommended_option) ? draft.recommended_option : fitting?.id ?? 'a';
   const base = { street: road.name, road_id: String(road.id), corridor: proposalCorridor(road), option_id: optionId, budget_rm: budget,
-    walkers_day_estimate: walkers };
+    walkers_day_estimate: walkers, ...(builds?.length ? { builds } : {}) };
   if (draft.works) return { ...base, draft: { ...Object.fromEntries(SECTION_KEYS.map(key => [key, draft[key]])),
     ...(draft.warnings?.length ? { warnings: draft.warnings.slice(0, 5) } : {}),
     ...(inputs?.length ? { inputs: inputs.map(({ name, status }) => ({ name, status })) } : {}), recommended_option: optionId } };
@@ -61,8 +61,8 @@ export function draftRequest(road, draft, budget, walkers, inputs) {
   };
 }
 
-export async function saveDraft(road, draft, budget, walkers, inputs) {
-  return staffRequest('/api/proposals', { method: 'POST', body: draftRequest(road, draft, budget, walkers, inputs) });
+export async function saveDraft(road, draft, budget, walkers, inputs, builds) {
+  return staffRequest('/api/proposals', { method: 'POST', body: draftRequest(road, draft, budget, walkers, inputs, builds) });
 }
 
 // The street's proposal and its newest version, or null when there is none.

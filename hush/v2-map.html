@@ -84,6 +84,13 @@
       <input id="budget-slider" type="range" min="20000" max="150000" step="500" aria-label="Budget amount">
       <div class="budget-range"><span>RM20,000</span><span>RM150,000</span></div>
       <p id="budget-error" class="budget-error" role="alert" hidden>Enter an amount from RM20,000 to RM150,000.</p>
+      <fieldset class="budget-builds">
+        <legend>What should the plan build?</legend>
+        <label><input type="checkbox" name="build" value="trees" checked> Trees</label>
+        <label><input type="checkbox" name="build" value="walkway" checked> Covered walkway</label>
+        <label><input type="checkbox" name="build" value="shelter" checked> Bus stop shelter</label>
+        <p id="budget-builds-error" class="budget-error" role="alert" hidden>Choose at least one.</p>
+      </fieldset>
       <div class="budget-actions"><button type="button" class="budget-cancel" data-close-budget>Cancel</button><button type="submit" class="budget-save">Proceed</button></div>
     </form>
   </dialog>

@@ -7,6 +7,7 @@ import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
 import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
 import { planLayout, shortfall } from './v2-plan-layout.mjs';
+import { cleanBuilds } from './v2-plan-build.mjs';
 import { daylightAt, clockLook } from './v2-daylight.mjs';
 import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees, walkRuns, RIBBON, pixelsPerMetre } from './v2-preview-3d.mjs';
 import { itemInfo, money as rm } from './v2-item-info.mjs';
@@ -21,6 +22,8 @@ const requestedBudget = Number(new URLSearchParams(location.search).get('budget'
 const previewBudget = Number.isFinite(requestedBudget) && requestedBudget >= budgetMin && requestedBudget <= budgetMax ? requestedBudget : defaultBudget;
 const requestedPlan = new URLSearchParams(location.search).get('plan');
 const requestedRoad = new URLSearchParams(location.search).get('road');
+// The builds the user picked in the planner (trees, walkway, shelter), comma separated; all three when absent.
+const requestedBuilds = cleanBuilds((new URLSearchParams(location.search).get('builds') || '').split(','));
 // Implementation view: one saved proposal version, opened from the council's proposal list.
 const proposalId = new URLSearchParams(location.search).get('proposal');
 const proposalVersion = new URLSearchParams(location.search).get('version');
@@ -524,10 +527,10 @@ function addShadeLayers(beforeLayer) {
 // code a saved proposal uses). Two sliders: tree growth, from planted to fully grown (the trees get bigger and shade
 // more), and time of day (the sun and the shade move). Nothing here is saved.
 function startPreview(data, beforeLayer) {
-  const planId = ['a', 'b', 'c'].includes(requestedPlan) ? requestedPlan : planForBudget(previewBudget)?.id;
-  const fixed = planId && fixedPlanForBudget(planId, previewBudget);
+  const planId = ['a', 'b', 'c'].includes(requestedPlan) ? requestedPlan : planForBudget(previewBudget, requestedBuilds)?.id;
+  const fixed = planId && fixedPlanForBudget(planId, previewBudget, requestedBuilds);
   if (!fixed) { status('This plan does not fit the selected budget. Return to the map and choose another plan.'); return; }
-  const layout = planLayout(previewRoad, planId, siteFromMap(data), { budget: previewBudget });
+  const layout = planLayout(previewRoad, planId, siteFromMap(data), { budget: previewBudget, builds: requestedBuilds });
   if (!layout.ok) {
     status(layout.reason === 'outside' ? 'This street is outside the Brickfields planning area, so this plan cannot be drawn.'
       : 'Nothing in this plan can be placed on this street, so there is nothing to preview.');

@@ -1,7 +1,7 @@
 // Where a plan's trees would stand on the street the planner has open, before anything is saved.
 // It runs the same placement code the server runs when a plan is saved as a proposal (v2-plan-build.mjs),
 // on the same street line, so the dialog shows the positions the saved proposal will carry.
-import { buildPlan, OPTIONS } from './v2-plan-build.mjs';
+import { buildPlan, OPTIONS, optionFor } from './v2-plan-build.mjs';
 // The pilot area. A street needs at least two points inside it to be planned.
 export const PILOT_BOUNDS = { west: 101.6775, east: 101.6955, south: 3.1215, north: 3.1405 };
 // The street line sent with a proposal: inside the pilot area, at most 300 points.
@@ -18,12 +18,12 @@ const LAYOUT_ID = 'prop-00000000-0000-0000-0000-000000000000';
 //       `fits` trees found room out of the `wanted` the option calls for; `shelters` and `walkway_m` say the same for bus stop
 //       shelters and metres of covered walkway ({ wanted, fits }); `unplaced` lists what could not be placed and why.
 // `site` is the map data as siteFromMap() makes it. `reports` are left out: the three plans are trees, a covered walkway and a bus stop shelter.
-export function planLayout(road, optionId, site, { budget = 15000 } = {}) {
-  const option = OPTIONS[optionId];
-  if (!option) throw Error(`Unknown plan ${optionId}`);
+export function planLayout(road, optionId, site, { budget = 15000, builds } = {}) {
+  if (!OPTIONS[optionId]) throw Error(`Unknown plan ${optionId}`);
+  const option = optionFor(optionId, builds);
   const corridor = proposalCorridor(road).map(([lng, lat]) => [Number(lng.toFixed(6)), Number(lat.toFixed(6))]);
   if (corridor.length < 2 || !site) return { ok: false, reason: 'outside' };
-  const plan = buildPlan({ street: road.name, road_id: String(road.id), corridor, option_id: optionId, budget_rm: Math.round(budget), report_ids: [] }, LAYOUT_ID, { site, reports: [] });
+  const plan = buildPlan({ street: road.name, road_id: String(road.id), corridor, option_id: optionId, builds, budget_rm: Math.round(budget), report_ids: [] }, LAYOUT_ID, { site, reports: [] });
   const roofed = (plan.walkways || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0);
   if (!plan.trees.length && !plan.shelters.length && !roofed) return { ok: false, reason: 'no-room' };
   return { ok: true, plan, wanted: option.trees, fits: plan.trees.length,

@@ -40,14 +40,14 @@ export function createPlanCheck(container) {
     const mine = ++token;
     if (!road || !plan) { clear(); return; }
     if (!site || !data) { message('Check the shade, today and grown', 'The map data is still loading. Reopen this plan in a moment.'); return; }
-    const key = `${road.id}|${plan.id}`;
+    const key = `${road.id}|${plan.id}|${(plan.builds || []).join(',')}`;
     let entry = cache.get(key);
     if (entry) { draw(entry, plan, road, budget); return; }
     message('Check the shade, today and grown', `Checking the shade for ${plan.label}…`);
     // Let the dialog paint first: the shade check runs ten hours, before and after, young and grown.
     setTimeout(() => {
       if (mine !== token) return;
-      const layout = planLayout(road, plan.id, site, { budget });
+      const layout = planLayout(road, plan.id, site, { budget, builds: plan.builds });
       if (!layout.ok) { entry = { layout }; } else {
         const local = localSite(site, layout.plan.corridor);
         entry = { layout, local, around: streetContext(layout.plan, data), data,
