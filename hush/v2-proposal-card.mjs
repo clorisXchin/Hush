@@ -22,7 +22,7 @@ const button = (label, action, className = '') => {
 
 export const CHANGE_EXAMPLES = [
   'Move the trees to the stretch with least shade',
-  'Replace the shade sail with trees',
+  'Plant four more trees on the sunniest stretch',
   'Add two trees near the crossing',
   'Keep within RM5,000 without removing the path repair',
   'Add a delivery constraint: work only outside school hours',
@@ -355,7 +355,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   text.id = `proposal-change-${proposal.id}`;
   label.htmlFor = text.id;
   text.rows = 2; text.maxLength = 500; text.value = chat.text;
-  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the shade sail'
+  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the footpath repair'
     : 'For example: move the trees to the stretch with least shade, shorten the site checks, or why this street?';
   text.addEventListener('input', () => { chat.text = text.value; });
   const chips = node('div', 'proposal-examples');
@@ -389,7 +389,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   nameLabel.append(name);
   form.append(label, text, go);
   box.append(chips, form, node('p', 'proposal-small',
-    'Messages go to the AI with the street data. It can change the wording of any section and the trees, shade sails and repairs. '
+    'Messages go to the AI with the street data. It can change the wording of any section and the trees and repairs. '
     + 'Costs, positions and shade are recalculated by the system, and nothing is saved until you accept the preview.'), nameLabel);
   return box;
 }

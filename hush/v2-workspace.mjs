@@ -118,7 +118,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onOpenStr
     const existing = JSON.parse(localStorage.getItem(planKey) || '[]');
     if (!Array.isArray(existing)) return;
     const oldIndex = existing.findIndex(item => item.roadId === road.id && item.budget === 110000
-      && item.cost === 95000 && !item.planId && item.items?.map(work => work.id).join(',') === 'trees,sail,crossing,site'
+      && item.cost === 95000 && !item.planId
       && item.items.every(work => work.status === 'Proposed' && !work.locationReviewed));
     if (oldIndex >= 0) {
       existing[oldIndex] = buildSavedPlan(road, defaultBudget, planForBudget(defaultBudget), existing[oldIndex]);

@@ -1556,7 +1556,6 @@ const planPhotoByScientificName = {
   'Cinnamomum iners': './assets/plan-photos/cinnamomum-iners.jpg',
   'Lagerstroemia speciosa': './assets/plan-photos/lagerstroemia-speciosa.jpg',
 };
-const shadeSailPhoto = './assets/plan-photos/shade-sail.jpg';
 
 function renderPlanOptions() {
   const options = document.getElementById('budget-plan-options');
@@ -1573,12 +1572,10 @@ function renderPlanOptions() {
     const visual = document.createElement('span');
     const treeItem = option.items.find(item => item.id === 'trees');
     const treeMix = treeItem?.mix || [];
-    const sailCount = option.items.find(item => item.id === 'sail')?.count || 0;
     const planPhotos = treeMix.flatMap(tree => {
       const src = planPhotoByScientificName[tree.scientific];
       return src ? [{ src, species: src.split('/').at(-1).replace('.jpg', '') }] : [];
     });
-    if (sailCount) planPhotos.push({ src: shadeSailPhoto, species: 'shade-sail' });
     visual.className = `budget-plan-visual budget-plan-visual-${option.id}`;
     visual.setAttribute('aria-hidden', 'true');
     for (const { src, species } of planPhotos) {

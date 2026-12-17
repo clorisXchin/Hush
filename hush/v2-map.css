@@ -134,7 +134,6 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-plan-photo[data-species="mimusops-elengi"]{object-position:52% 56%}
 .budget-plan-photo[data-species="cinnamomum-iners"]{object-position:center 52%}
 .budget-plan-photo[data-species="lagerstroemia-speciosa"]{object-position:50% 56%}
-.budget-plan-photo[data-species="shade-sail"]{object-position:50% 55%}
 .budget-plan-photo-credits{margin:-12px 0 24px;color:#52665b;font-size:12px;line-height:1.45}
 .budget-plan-photo-credits summary{width:max-content;cursor:pointer;color:#365849;font-weight:700;text-underline-offset:3px}
 .budget-plan-photo-credits p{max-width:90ch;margin:6px 0 0}

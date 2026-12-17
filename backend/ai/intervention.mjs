@@ -1,25 +1,24 @@
 // The structured proposal ("InterventionPlan") and the rules that change it.
-// The model only suggests operations ("add 2 trees in S6", "move sail s1 to S3"); everything here is
+// The model only suggests operations ("add 2 trees in S6", "move trees t1 and t2 to S3"); everything here is
 // deterministic: positions are chosen by code against the map, costs come from unit prices, and the
 // before/after is computed from the stored plan.
 //
-// A plan keeps positions along the street, not map coordinates: each tree or sail has `along`
+// A plan keeps positions along the street, not map coordinates: each tree has `along`
 // (0 to 1 along the walkway line) and `offset_m` (metres to the side of it; positive is left).
 // Repairs keep `from_m` and `to_m` (metres from the start of the line).
 import { RequestError, extractJson } from './core.mjs';
 import { corridorGeometry } from './geo/v2-intervention.mjs';
 import { detectProblems, findSpot, segmentsOf, shadeTable, localSite, placeText } from './geo/v2-site.mjs';
 
-// Allowances from README.md (planning figures, not quotations). Tree, sail and site figures equal
+// Allowances from README.md (planning figures, not quotations). The tree figure equals
 // hush/v2-street-plan.mjs; a test in hush/ fails if they drift apart. The footpath repair rate is an
 // ASSUMED rate (no council rate is available): replace it with the council's rate.
-export const UNIT = { tree_rm: 500, sail_rm: 7000, site_with_trees_rm: 2000, site_sail_only_rm: 1000, path_repair_rm_per_m2: 150 };
-export const LIMITS = { trees: [0, 40], sails: [0, 4], budget_rm: [1000, 200000], months: [1, 36], offset_m: [0.5, 12],
-  sail_width_m: [3, 8], sail_length_m: [2, 6], repairs: [0, 6] };
+export const UNIT = { tree_rm: 500, path_repair_rm_per_m2: 150 };
+export const LIMITS = { trees: [0, 40], budget_rm: [1000, 200000], months: [1, 36], offset_m: [0.5, 12], repairs: [0, 6] };
 export const OPTIONS = {
-  a: { label: 'Plan A', trees: 2, sails: 0 },
-  b: { label: 'Plan B', trees: 0, sails: 1 },
-  c: { label: 'Plan C', trees: 8, sails: 1 },
+  a: { label: 'Plan A', trees: 2 },
+  b: { label: 'Plan B', trees: 4 },
+  c: { label: 'Plan C', trees: 8 },
 };
 export const SPECIES = ['Bunga Tanjung', 'Bunga Tanjung', 'Kayu Manis hutan', 'Bungor Raya'];
 export const DEFAULT_OFFSET_M = 3;
@@ -38,31 +37,30 @@ export const maxTrees = corridor => Math.min(LIMITS.trees[1], Math.max(2, Math.f
 const repairLength = repair => Math.abs(repair.to_m - repair.from_m);
 
 export function costOf(plan) {
-  const trees = plan.trees.length, sails = plan.sails.length, repairs = plan.repairs || [];
-  const site = sails ? (trees ? UNIT.site_with_trees_rm : UNIT.site_sail_only_rm) : 0;
+  const trees = plan.trees.length, repairs = plan.repairs || [];
   const lines = [];
   if (trees) lines.push({ item: plural(trees, 'street tree'), cost_rm: trees * UNIT.tree_rm });
-  if (sails) lines.push({ item: plural(sails, 'shade sail'), cost_rm: sails * UNIT.sail_rm });
   for (const repair of repairs) {
     const area = repairLength(repair) * (repair.width_m || REPAIR_WIDTH_M);
     lines.push({ item: `Footpath repair ${repair.id}: ${Math.round(repairLength(repair))} m (assumed RM${UNIT.path_repair_rm_per_m2}/m²)`,
       cost_rm: Math.round(area * UNIT.path_repair_rm_per_m2) });
   }
-  if (site) lines.push({ item: 'Siting and contingency', cost_rm: site });
   return { lines, total_rm: lines.reduce((sum, line) => sum + line.cost_rm, 0) };
 }
 
-// Which problem each item helps: trees and sails help the heat problem whose stretch they stand in;
+// Which problem each item helps: trees help the heat problem whose stretch they stand in;
 // repairs keep the problem they were made for. Worked out by code after every change.
 function linkProblems(plan) {
   const total = corridorLength(plan.corridor) || 1;
   const heat = (plan.problems || []).filter(problem => problem.type === 'heat');
   const link = item => heat.filter(problem => item.along * total >= problem.from_m - 5 && item.along * total <= problem.to_m + 5).map(problem => problem.id);
-  return { ...plan, trees: plan.trees.map(tree => ({ ...tree, addresses: link(tree) })), sails: plan.sails.map(sail => ({ ...sail, addresses: link(sail) })) };
+  return { ...plan, trees: plan.trees.map(tree => ({ ...tree, addresses: link(tree) })) };
 }
 
 function finish(plan) {
-  const linked = linkProblems(plan);
+  // Versions saved while shade sails existed carry a `sails` list; it is dropped here and never read.
+  const { sails: _dropped, ...current } = plan;
+  const linked = linkProblems(current);
   const cost = costOf(linked);
   return { ...linked, cost_breakdown: cost.lines, cost_rm: cost.total_rm };
 }
@@ -84,8 +82,7 @@ const textList = (value, name, count, max) => {
   return value.map(item => bounded(item, name, 1, max));
 };
 
-export const optionCost = id => costOf({ trees: Array.from({ length: OPTIONS[id].trees }, () => ({})),
-  sails: Array.from({ length: OPTIONS[id].sails }, () => ({})), repairs: [] }).total_rm;
+export const optionCost = id => costOf({ trees: Array.from({ length: OPTIONS[id].trees }, () => ({})), repairs: [] }).total_rm;
 // The option assessments shown in the draft card; costs are taken from the price list, not from the request.
 function draftOptions(list) {
   if (list.length > 6) throw new RequestError('draft.options is too long');
@@ -185,8 +182,8 @@ export function validateCreate(body) {
 
 export const officerName = value => value === undefined || value === '' ? 'Council officer' : bounded(value, 'officer_name', 1, 60);
 
-// Places `count` items of a kind, worst-shaded segments of the heat problems first, then anywhere.
-function placeMany(plan, site, kind, count, segments, options = {}) {
+// Places `count` trees, worst-shaded segments of the heat problems first, then anywhere.
+function placeMany(plan, site, count, segments, options = {}) {
   const heat = new Set((plan.problems || []).filter(problem => problem.type === 'heat').flatMap(problem => problem.segment_ids));
   const byShade = (a, b) => (a.shade_now_avg ?? 100) - (b.shade_now_avg ?? 100);
   // Stretches short of shade first (spread across them, least shade first), the rest only when they are full.
@@ -199,23 +196,20 @@ function placeMany(plan, site, kind, count, segments, options = {}) {
     const order = first.length ? [...first.slice(n % first.length), ...first.slice(0, n % first.length), ...rest] : rest;
     for (let pass = 0; pass < order.length && !placed; pass++) {
       const segment = order[pass];
-      const spot = findSpot(next, site, { kind, from_along: segment.from_along, to_along: segment.to_along, maturity: options.maturity, length_m: options.length_m });
+      const spot = findSpot(next, site, { from_along: segment.from_along, to_along: segment.to_along, maturity: options.maturity });
       if (spot.reason) continue;
-      next = addItem(next, kind, spot, options);
+      next = addItem(next, spot, options);
       placed = true;
     }
-    if (!placed) { skipped.push(`No room for another ${kind === 'tree' ? 'tree' : 'shade sail'} on this street.`); break; }
+    if (!placed) { skipped.push('No room for another tree on this street.'); break; }
   }
   return { plan: next, skipped };
 }
 
-function addItem(plan, kind, spot, { maturity = 'young', width_m = 5, length_m = 3 } = {}) {
-  if (kind === 'tree') {
-    const id = nextId(plan.trees, 't');
-    const species = SPECIES[(Number(id.slice(1)) - 1) % SPECIES.length];
-    return { ...plan, trees: [...plan.trees, { id, along: spot.along, offset_m: spot.offset_m, species, maturity }] };
-  }
-  return { ...plan, sails: [...plan.sails, { id: nextId(plan.sails, 's'), along: spot.along, offset_m: spot.offset_m, width_m, length_m }] };
+function addItem(plan, spot, { maturity = 'young' } = {}) {
+  const id = nextId(plan.trees, 't');
+  const species = SPECIES[(Number(id.slice(1)) - 1) % SPECIES.length];
+  return { ...plan, trees: [...plan.trees, { id, along: spot.along, offset_m: spot.offset_m, species, maturity }] };
 }
 
 function repairFor(plan, problem) {
@@ -229,7 +223,7 @@ export function buildPlan(request, proposalId, { site, reports = [] } = {}) {
   let plan = {
     proposal_id: proposalId, street: request.street, road_id: request.road_id, corridor: request.corridor,
     option_id: request.option_id, report_ids: request.report_ids,
-    trees: [], sails: [], repairs: [], problems: [],
+    trees: [], repairs: [], problems: [],
     budget_rm: request.budget_rm,
     // Left for the council, as the proposal draft already says.
     timeline_months: null, priority_area: null, accessibility_notes: [],
@@ -239,14 +233,13 @@ export function buildPlan(request, proposalId, { site, reports = [] } = {}) {
   plan.problems = detectProblems(plan, local, reports, table);
   for (const problem of plan.problems.filter(item => item.type === 'broken_path')) plan.repairs = [...plan.repairs, repairFor(plan, problem)];
   const segments = segmentsOf(plan, local, table);
-  plan = placeMany(plan, local, 'sail', option.sails, segments).plan;
-  plan = placeMany(plan, local, 'tree', option.trees, segments, { maturity: 'young' }).plan;
+  plan = placeMany(plan, local, option.trees, segments, { maturity: 'young' }).plan;
   return finish(plan);
 }
 
 // ---- operations: how a plan is changed -------------------------------------------------------
 
-export const OPS = ['add_trees', 'remove_trees', 'move_trees', 'set_trees', 'add_sail', 'remove_sail', 'move_sail', 'resize_sail',
+export const OPS = ['add_trees', 'remove_trees', 'move_trees', 'set_trees',
   'add_repair', 'remove_repair', 'set_budget', 'set_timeline_months', 'set_priority_area', 'add_accessibility_note',
   'set_recommendation', 'set_steps', 'set_kpis', 'edit_section'];
 // The six-section draft's fields the AI may rewrite with edit_section: [kind, max items, max characters].
@@ -270,7 +263,7 @@ const isNumber = value => typeof value === 'number' && Number.isFinite(value);
 const text = (value, max) => typeof value === 'string' && value.trim() && value.trim().length <= max ? value.trim() : null;
 
 // Old saved changes were whole-plan fields; they are read as operations.
-const LEGACY = ['tree_count', 'tree_maturity', 'tree_offset_m', 'sail_count', 'budget_rm', 'timeline_months', 'priority_area', 'accessibility_notes_add'];
+const LEGACY = ['tree_count', 'tree_maturity', 'tree_offset_m', 'budget_rm', 'timeline_months', 'priority_area', 'accessibility_notes_add'];
 function legacyOps(raw, plan) {
   const ops = [];
   if (isNumber(raw.tree_count)) {
@@ -280,11 +273,6 @@ function legacyOps(raw, plan) {
   }
   if (raw.tree_maturity !== undefined || raw.tree_offset_m !== undefined)
     ops.push({ op: 'set_trees', ids: 'all', ...(raw.tree_maturity !== undefined ? { maturity: raw.tree_maturity } : {}), ...(raw.tree_offset_m !== undefined ? { offset_m: raw.tree_offset_m } : {}) });
-  if (isNumber(raw.sail_count)) {
-    const diff = Math.round(raw.sail_count) - plan.sails.length;
-    for (let i = 0; i < diff; i++) ops.push({ op: 'add_sail' });
-    for (const sail of plan.sails.slice(plan.sails.length + Math.min(0, diff))) ops.push({ op: 'remove_sail', id: sail.id });
-  }
   if (raw.budget_rm !== undefined) ops.push({ op: 'set_budget', value: raw.budget_rm });
   if (raw.timeline_months !== undefined) ops.push({ op: 'set_timeline_months', value: raw.timeline_months });
   if (raw.priority_area !== undefined) ops.push({ op: 'set_priority_area', value: raw.priority_area });
@@ -298,7 +286,7 @@ export function validatePatch(raw, plan) {
   const ignored = [], limited = [];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { patch: { ops: [] }, ignored: ['patch'], limited };
   const segmentIds = new Set(segmentIdsOf(plan));
-  const treeIds = new Set(plan.trees.map(item => item.id)), sailIds = new Set(plan.sails.map(item => item.id));
+  const treeIds = new Set(plan.trees.map(item => item.id));
   const repairIds = new Set((plan.repairs || []).map(item => item.id)), problemIds = new Set((plan.problems || []).map(item => item.id));
   const list = Array.isArray(raw.ops) ? raw.ops : LEGACY.some(key => key in raw) ? legacyOps(raw, plan) : null;
   for (const key of Object.keys(raw)) if (key !== 'ops' && !LEGACY.includes(key)) ignored.push(key);
@@ -347,12 +335,6 @@ export function validatePatch(raw, plan) {
         if (!out.maturity && out.offset_m === undefined) { ignored.push('set_trees'); continue; }
         break;
       }
-      case 'add_sail':
-        if (plan.sails.length + ops.filter(op => op.op === 'add_sail').length >= LIMITS.sails[1]) { limited.push({ field: 'sail_count', asked: plan.sails.length + 1, used: LIMITS.sails[1] }); continue; }
-        if (item.segment !== undefined) { const found = segmentsList(item.segment); if (found.length) out.segments = found; }
-        if (isNumber(item.width_m)) out.width_m = limit('sail_width_m', item.width_m, LIMITS.sail_width_m);
-        if (isNumber(item.length_m)) out.length_m = limit('sail_length_m', item.length_m, LIMITS.sail_length_m);
-        break;
       case 'edit_section': {
         // Only a six-section draft has sections; the value is checked like the draft itself.
         const spec = DRAFT_FIELDS[item.field];
@@ -364,18 +346,6 @@ export function validatePatch(raw, plan) {
         if (!value || (Array.isArray(value) && !value.length)) { ignored.push('edit_section'); continue; }
         out.field = item.field;
         out.value = value;
-        break;
-      }
-      case 'remove_sail': case 'move_sail': case 'resize_sail': {
-        const id = sailIds.has(item.id) ? item.id : plan.sails.length === 1 ? plan.sails[0].id : null;
-        if (!id) { ignored.push(item.op); continue; }
-        out.id = id;
-        if (item.op === 'move_sail') { const found = segmentsList(item.segment ?? item.segments ?? []); if (!found.length) { ignored.push('move_sail'); continue; } out.segments = found; }
-        if (item.op === 'resize_sail') {
-          if (!isNumber(item.width_m) && !isNumber(item.length_m)) { ignored.push('resize_sail'); continue; }
-          if (isNumber(item.width_m)) out.width_m = limit('sail_width_m', item.width_m, LIMITS.sail_width_m);
-          if (isNumber(item.length_m)) out.length_m = limit('sail_length_m', item.length_m, LIMITS.sail_length_m);
-        }
         break;
       }
       case 'add_repair': {
@@ -431,16 +401,16 @@ const segmentIdsOf = plan => {
 // plan and the operations that could not be carried out, with the reason.
 export function applyPatch(plan, patch, site) {
   const local = localSite(site, plan.corridor);
-  let next = { ...plan, trees: [...plan.trees], sails: [...plan.sails], repairs: [...(plan.repairs || [])],
+  let next = { ...plan, trees: [...plan.trees], repairs: [...(plan.repairs || [])],
     accessibility_notes: [...plan.accessibility_notes], draft: plan.draft ? { ...plan.draft } : null };
   const skipped = [];
   const segments = segmentsOf(next, local);
   const byId = new Map(segments.map(segment => [segment.id, segment]));
   const problemSegments = id => segments.filter(segment => (next.problems || []).find(problem => problem.id === id)?.segment_ids.includes(segment.id));
   const pick = op => op.segments ? op.segments.map(id => byId.get(id)).filter(Boolean) : op.problem ? problemSegments(op.problem) : null;
-  const place = (kind, targets, options, ignoreId) => {
+  const place = (targets, options, ignoreId) => {
     for (const segment of targets) {
-      const spot = findSpot(next, local, { kind, from_along: segment.from_along, to_along: segment.to_along, ignoreId, ...options });
+      const spot = findSpot(next, local, { from_along: segment.from_along, to_along: segment.to_along, ignoreId, ...options });
       if (!spot.reason) return spot;
     }
     return null;
@@ -451,15 +421,15 @@ export function applyPatch(plan, patch, site) {
       case 'add_trees': {
         const targets = pick(op);
         if (!targets) {
-          const result = placeMany(next, local, 'tree', op.count, segments, { maturity: op.maturity ?? next.trees[0]?.maturity ?? 'young' });
+          const result = placeMany(next, local, op.count, segments, { maturity: op.maturity ?? next.trees[0]?.maturity ?? 'young' });
           next = result.plan; skipped.push(...result.skipped);
           break;
         }
         for (let n = 0; n < op.count; n++) {
           const rotated = [...targets.slice(n % targets.length), ...targets.slice(0, n % targets.length)];
-          const spot = place('tree', rotated, { maturity: op.maturity ?? 'young' });
+          const spot = place(rotated, { maturity: op.maturity ?? 'young' });
           if (!spot) { skipped.push(`Only ${n} of ${op.count} new trees fit in ${targets.map(item => item.id).join(', ')}: no room left that is clear of buildings, the walking line, crossings and roads.`); break; }
-          next = addItem(next, 'tree', spot, { maturity: op.maturity ?? next.trees[0]?.maturity ?? 'young' });
+          next = addItem(next, spot, { maturity: op.maturity ?? next.trees[0]?.maturity ?? 'young' });
         }
         break;
       }
@@ -474,7 +444,7 @@ export function applyPatch(plan, patch, site) {
           const tree = next.trees.find(item => item.id === id);
           if (!tree) return;
           const rotated = [...targets.slice(n % targets.length), ...targets.slice(0, n % targets.length)];
-          const spot = place('tree', rotated, { maturity: tree.maturity }, id);
+          const spot = place(rotated, { maturity: tree.maturity }, id);
           if (!spot) { skipped.push(`Tree ${id} stays where it is: no clear spot in ${targets.map(item => item.id).join(', ')}.`); return; }
           next.trees = next.trees.map(item => item.id === id ? { ...item, along: spot.along, offset_m: spot.offset_m } : item);
         });
@@ -488,28 +458,6 @@ export function applyPatch(plan, patch, site) {
             ...(op.offset_m !== undefined ? { offset_m: (Math.sign(tree.offset_m) || 1) * op.offset_m } : {}) };
           next.trees = next.trees.map(item => item.id === id ? changed : item);
         }
-        break;
-      case 'add_sail': {
-        const options = { width_m: op.width_m ?? 5, length_m: op.length_m ?? 3 };
-        const targets = pick(op);
-        if (!targets) { const result = placeMany(next, local, 'sail', 1, segments, options); next = result.plan; skipped.push(...result.skipped); break; }
-        const spot = place('sail', targets, { length_m: options.length_m });
-        if (!spot) skipped.push(`No room for a shade sail in ${targets.map(item => item.id).join(', ')}.`);
-        else next = addItem(next, 'sail', spot, options);
-        break;
-      }
-      case 'remove_sail':
-        next.sails = next.sails.filter(sail => sail.id !== op.id);
-        break;
-      case 'move_sail': {
-        const sail = next.sails.find(item => item.id === op.id);
-        const spot = sail && place('sail', pick(op), { length_m: sail.length_m }, op.id);
-        if (!spot) { skipped.push(`Shade sail ${op.id} stays where it is: no clear spot in ${op.segments.join(', ')}.`); break; }
-        next.sails = next.sails.map(item => item.id === op.id ? { ...item, along: spot.along, offset_m: spot.offset_m } : item);
-        break;
-      }
-      case 'resize_sail':
-        next.sails = next.sails.map(item => item.id === op.id ? { ...item, ...(op.width_m ? { width_m: op.width_m } : {}), ...(op.length_m ? { length_m: op.length_m } : {}) } : item);
         break;
       case 'add_repair': {
         if (next.repairs.length >= LIMITS.repairs[1]) { skipped.push('No more than 6 repairs in one proposal.'); break; }
@@ -546,12 +494,12 @@ export function applyPatch(plan, patch, site) {
 
 const itemText = (plan, item, kind) => kind === 'repair'
   ? `${Math.round(item.from_m)} m to ${Math.round(item.to_m)} m along, ${item.width_m || REPAIR_WIDTH_M} m wide`
-  : `${placeText(plan, item)}${kind === 'tree' ? `, ${item.maturity}` : `, ${item.width_m} × ${item.length_m} m`}`;
+  : `${placeText(plan, item)}, ${item.maturity}`;
 
 // Field-by-field and item-by-item difference, computed here and never taken from the model or the browser.
 export function diffPlans(before, after) {
   const rows = [];
-  for (const [kind, key, label] of [['tree', 'trees', 'Tree'], ['sail', 'sails', 'Shade sail'], ['repair', 'repairs', 'Footpath repair']]) {
+  for (const [kind, key, label] of [['tree', 'trees', 'Tree'], ['repair', 'repairs', 'Footpath repair']]) {
     const was = new Map((before[key] || []).map(item => [item.id, item])), now = new Map((after[key] || []).map(item => [item.id, item]));
     for (const [id, item] of now) {
       const old = was.get(id);
@@ -561,7 +509,7 @@ export function diffPlans(before, after) {
     }
     for (const [id, item] of was) if (!now.has(id)) rows.push({ field: `${kind}:${id}`, change: 'removed', label: `${label} ${id}`, before: itemText(before, item, kind), after: null });
   }
-  const counts = plan => `${plural(plan.trees.length, 'tree')}, ${plural(plan.sails.length, 'shade sail')}, ${plural((plan.repairs || []).length, 'repair')}`;
+  const counts = plan => `${plural(plan.trees.length, 'tree')}, ${plural((plan.repairs || []).length, 'repair')}`;
   if (counts(before) !== counts(after)) rows.unshift({ field: 'counts', change: 'changed', label: 'In this proposal', before: counts(before), after: counts(after) });
   const fields = [
     ['budget_rm', 'Budget', plan => plan.budget_rm], ['cost_rm', 'Estimated cost', plan => plan.cost_rm],
@@ -594,9 +542,9 @@ export function planConcerns(plan, limited = [], { before = null, skipped = [] }
       concerns.push(`Repair ${repair.id} is removed, so the damaged footpath reported there (an accessibility problem) stays.`);
   }
   for (const problem of (plan.problems || []).filter(item => item.type === 'heat'))
-    if (!plan.trees.some(tree => tree.addresses?.includes(problem.id)) && !plan.sails.some(sail => sail.addresses?.includes(problem.id)))
+    if (!plan.trees.some(tree => tree.addresses?.includes(problem.id)))
       concerns.push(`The stretch from ${Math.round(problem.from_m)} m to ${Math.round(problem.to_m)} m (${problem.id}) gets no new shade.`);
-  if (plan.trees.length && plan.trees.every(tree => tree.maturity === 'young') && plan.sails.length === 0)
+  if (plan.trees.length && plan.trees.every(tree => tree.maturity === 'young'))
     concerns.push('Young trees give little shade at first; shade grows over several years.');
   return [...new Set(concerns)];
 }
@@ -622,9 +570,8 @@ export function promptView(plan, segments) {
   const segmentOf = item => segments.find(segment => item.along >= segment.from_along && item.along <= segment.to_along)?.id ?? null;
   return {
     street: plan.street, street_length_m: Math.round(total),
-    budget_rm: plan.budget_rm, estimated_cost_rm: plan.cost_rm, unit_prices_rm: { tree: UNIT.tree_rm, shade_sail: UNIT.sail_rm, footpath_repair_per_m2_assumed: UNIT.path_repair_rm_per_m2 },
+    budget_rm: plan.budget_rm, estimated_cost_rm: plan.cost_rm, unit_prices_rm: { tree: UNIT.tree_rm, footpath_repair_per_m2_assumed: UNIT.path_repair_rm_per_m2 },
     trees: plan.trees.map(tree => ({ id: tree.id, segment: segmentOf(tree), metres_along: Math.round(tree.along * total), maturity: tree.maturity, metres_from_walking_line: Math.abs(tree.offset_m) })),
-    shade_sails: plan.sails.map(sail => ({ id: sail.id, segment: segmentOf(sail), metres_along: Math.round(sail.along * total), width_m: sail.width_m, length_m: sail.length_m })),
     footpath_repairs: (plan.repairs || []).map(repair => ({ id: repair.id, from_m: Math.round(repair.from_m), to_m: Math.round(repair.to_m), for_problem: repair.addresses?.[0] ?? null })),
     problems: (plan.problems || []).map(problem => ({ id: problem.id, type: problem.type, from_m: problem.from_m, to_m: problem.to_m, segments: problem.segment_ids,
       resident_reports: problem.evidence?.report_ids?.length ?? 0, shade_now_pct: problem.evidence?.shade_now ?? undefined })),

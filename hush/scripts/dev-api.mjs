@@ -77,8 +77,9 @@ function scriptedRefine(userText) {
     return reply({ explanation: 'Shortens the decision requested to its first sentence.' });
   }
   if (/least shade|unshaded|most sun/.test(instruction)) ops.push({ op: 'move_trees', ids: 'all', segments: leastShade.slice(0, 3).map(item => item.id) });
-  if (/replace the (shade )?sail with trees/.test(instruction) && view.shade_sails[0]) {
-    ops.push({ op: 'remove_sail', id: view.shade_sails[0].id }, { op: 'add_trees', count: 2, ...(view.problems.find(item => item.type === 'heat') ? { problem: view.problems.find(item => item.type === 'heat').id } : {}) });
+  if (/plant (\w+) more trees on the sunniest stretch/.test(instruction)) {
+    const heat = view.problems.find(item => item.type === 'heat');
+    ops.push({ op: 'add_trees', count: num(instruction.match(/plant (\w+) more trees/)[1]) || 1, ...(heat ? { problem: heat.id } : {}) });
   }
   if ((m = instruction.match(/add (\d+|\w+) trees? near the crossing/))) {
     const crossing = view.segments.find(segment => segment.crossing_nearby);
@@ -91,7 +92,6 @@ function scriptedRefine(userText) {
     if (over > 0) {
       const trees = Math.min(view.trees.length, Math.ceil(over / view.unit_prices_rm.tree));
       if (trees) ops.push({ op: 'remove_trees', count: trees });
-      if (over - trees * view.unit_prices_rm.tree > 0 && view.shade_sails[0]) ops.push({ op: 'remove_sail', id: view.shade_sails[0].id });
     }
   } else if ((m = instruction.match(/(?:to|keep) (\d+|\w+) trees/)) && Number.isFinite(num(m[1]))) {
     const diff = num(m[1]) - view.trees.length;
@@ -99,8 +99,8 @@ function scriptedRefine(userText) {
   }
   if ((m = instruction.match(/(\d+|\w+) months?/)) && Number.isFinite(num(m[1]))) ops.push({ op: 'set_timeline_months', value: num(m[1]) });
   if (/mature/.test(instruction)) ops.push({ op: 'set_trees', ids: 'all', maturity: 'mature' });
-  if (/wheelchair|accessib/.test(instruction)) ops.push({ op: 'add_accessibility_note', value: 'Keep at least 1.5 m of clear, level walkway past every tree pit and sail post.' });
-  if (!ops.length) return reply({ needs_clarification: 'Which part should change: where the trees go, the shade sail, the footpath repair, the budget or the timeline?' });
+  if (/wheelchair|accessib/.test(instruction)) ops.push({ op: 'add_accessibility_note', value: 'Keep at least 1.5 m of clear, level walkway past every tree pit.' });
+  if (!ops.length) return reply({ needs_clarification: 'Which part should change: where the trees go, the footpath repair, the budget or the timeline?' });
   return reply({ explanation: `Changes ${[...new Set(ops.map(op => op.op.replace(/_/g, ' ')))].join(', ')} as asked; everything else stays the same.` });
 }
 function scriptedProposal(userText) {
@@ -161,7 +161,7 @@ const { priorityFactors } = await import('../v2-street-priority.mjs');
 // The same street lines the planner sends (brickfields-priority-roads.json).
 for (const [name, id, budget] of [['Jalan Scott', 'way/39910873', 15000], ['Jalan Berhala', 'way/466003300', 20000]]) {
   const road = priorityRoads.find(item => item.id === id && item.name === name);
-  const draft = { why: `${name} is on the priority list and residents report problems walking here.`, recommendation: 'Plan C: shade now from a sail and a canopy later from trees.',
+  const draft = { why: `${name} is on the priority list and residents report problems walking here.`, recommendation: 'Plan C: eight young trees, with a canopy that grows over the years.',
     steps: ['Check the verge and buried utilities.', 'Repair the reported footpath, then plant and install.', 'Water and inspect monthly for a year.'],
     kpis: ['Shaded share of the walkway at noon, target set by council', 'Trees alive after one year', 'Resident reports about this street'] };
   const result = await handler({ routeKey: 'POST /api/proposals', headers: {}, body: JSON.stringify({ street: name, road_id: id,

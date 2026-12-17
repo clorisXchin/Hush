@@ -4,12 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { proposalAreaHtml, proposalPrintHtml, proposalInputs, chatHistory, costTableHtml } from './v2-proposal.mjs';
 import { fixedPlanForBudget } from './v2-street-plan.mjs';
 
-const plan = fixedPlanForBudget('c', 13000);
+const plan = fixedPlanForBudget('c', 13000);  // the budget is RM13,000; the plan costs RM4,000
 const proposal = {
   label: 'AI draft for council review',
   decision: { action: 'Review Plan C for funding.', responsible_unit: 'pending: to be confirmed by council' },
   location: { summary: 'Near SJK(T) Vivekananda.', reasons: ['Ranked first', 'Two schools'] },
-  works: { problem: 'No shade <b>here</b>.', recommended: 'Eight trees and a sail.', alternative: 'Plan A only.', phasing: null },
+  works: { problem: 'No shade <b>here</b>.', recommended: 'Eight young trees.', alternative: 'Plan A only.', phasing: null },
   delivery: { constraints: ['Pedestrian diversion'], exclusions: ['Crossing works'], to_obtain: ['Unit rates'] },
   implementation: { checks: ['Utility check'], owner: 'pending: to be confirmed by council', next_milestone: 'Site visit' },
   impact: { beneficiaries: 'Pupils and parents.', verification: ['Shade installed'] },
@@ -91,7 +91,7 @@ test('chat history keeps the last turns and drops held and error notices', () =>
 
 test('the print copy carries the street, plan, label and every section, with no chat', () => {
   const html = proposalPrintHtml(run({ chat: [{ role: 'officer', text: 'secret chat' }] }), { generatedAt: '17 Dec', printedAt: '17 Dec' });
-  assert.match(html, /Jalan Thambipillay: Plan C, Trees and shade sail/);
+  assert.match(html, /Jalan Thambipillay: Plan C, Shade the street/);
   assert.match(html, /AI draft for council review/);
   assert.match(html, /Expected impact and verification/);
   assert.ok(!html.includes('secret chat'));

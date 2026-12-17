@@ -20,12 +20,12 @@ const plan = buildPlan(validateCreate({ street: berhala.name, road_id: berhala.i
 test('Before shows no proposed item; existing trees are in both views', () => {
   const scene = sceneFromPlan(plan);
   const existingTrees = map.trees.map((point, index) => ({ id: `mapped-${index}`, kind: 'tree', existing: true, coordinates: point }));
-  const sets = { existingTrees, trees: scene.trees, sails: scene.sails };
+  const sets = { existingTrees, trees: scene.trees };
   const before = viewItems('existing', sets), after = viewItems('proposed', sets);
   assert.equal(before.length, existingTrees.length);
   assert.ok(before.every(item => item.existing));
-  assert.equal(after.length, existingTrees.length + scene.trees.length + scene.sails.length);
-  assert.equal(viewItems('proposed', sets, { trees: false, sails: true }).filter(item => !item.existing).length, scene.sails.length);
+  assert.equal(after.length, existingTrees.length + scene.trees.length);
+  assert.equal(viewItems('proposed', sets, { trees: false }).filter(item => !item.existing).length, 0);
 });
 
 test('a broken-path report becomes a problem with a repair band drawn in both views', () => {

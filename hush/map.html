@@ -34,7 +34,6 @@
           <p>Select a fix, then click the map. Drag it to adjust the location.</p>
           <div class="tool-grid" role="group" aria-label="Proposed fix type">
             <button class="tool" data-tool="tree" type="button" aria-pressed="false"><span>♣</span>Tree<small>RM 5k</small></button>
-            <button class="tool" data-tool="sail" type="button" aria-pressed="false"><span>◭</span>Shade sail<small>RM 15k</small></button>
             <button class="tool" data-tool="crossing" type="button" aria-pressed="false"><span>⇄</span>Crossing<small>RM 90k</small></button>
             <button class="tool" data-tool="light" type="button" aria-pressed="false"><span>✦</span>Light<small>RM 6k</small></button>
           </div>
@@ -53,7 +52,7 @@
       <section class="map-area" aria-label="Brickfields map">
         <div class="map-toolbar"><div class="map-heading"><strong>Brickfields</strong><span>Walking priority by hour</span></div><label class="hour-control" for="priorityHour"><span>FIND</span><input id="priorityHour" type="range" min="7" max="19" step="1" value="12" aria-label="Hour for walking priority"><output id="priorityTime" for="priorityHour">12:00 PM</output></label><div class="map-controls"><button id="fitBtn" class="button secondary" type="button">Fit area</button><span id="saveStatus" role="status">Plan stored on this device</span></div></div>
         <div id="map" role="application" aria-label="OpenStreetMap map of Brickfields with editable Hush planning overlays"></div>
-        <div class="map-legend" aria-label="Map legend"><span><i class="legend-line priority"></i>Priority</span><span><i class="legend-line walk"></i>Mapped walking link</span><span><i class="legend-line route"></i>Selected route</span><span><i class="legend-dot"></i>Proposed fix</span><span><i class="legend-dot report"></i>Resident report</span><span class="preview-key"><i class="preview-dot tree"></i>8 trees</span><span class="preview-key"><i class="preview-dot sail"></i>Shade sail</span><span class="preview-key"><i class="preview-dot crossing"></i>Raised crossing</span></div>
+        <div class="map-legend" aria-label="Map legend"><span><i class="legend-line priority"></i>Priority</span><span><i class="legend-line walk"></i>Mapped walking link</span><span><i class="legend-line route"></i>Selected route</span><span><i class="legend-dot"></i>Proposed fix</span><span><i class="legend-dot report"></i>Resident report</span><span class="preview-key"><i class="preview-dot tree"></i>8 trees</span><span class="preview-key"><i class="preview-dot crossing"></i>Raised crossing</span></div>
         <div id="mapNotice" class="map-notice" role="status">Loading mapped streets and buildings…</div>
       </section>
       <aside class="panel insights" aria-label="Plan details">

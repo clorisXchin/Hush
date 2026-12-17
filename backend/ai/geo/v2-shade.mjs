@@ -2,7 +2,7 @@
 // footprints (heights partly estimated), assumed crown sizes and the sun's position; none of it is a
 // measurement of temperature or of real shade. Pure functions, no map library.
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
-import { CROWN, MAPPED_TREE, SAIL, corridorGeometry, pointAlong, projector, sceneFromPlan } from './v2-intervention.mjs';
+import { CROWN, MAPPED_TREE, corridorGeometry, pointAlong, projector, sceneFromPlan } from './v2-intervention.mjs';
 
 // A typical day near the equinox, when the sun is high over Kuala Lumpur at noon.
 export const SIMULATION_DATE = '2026-03-21';
@@ -45,19 +45,6 @@ function crownShadow(xy, crown, sun, sides = 20) {
   });
 }
 
-function sailShadow(sail, sun) {
-  const length = sail.height_m / Math.tan(sun.altitude * Math.PI / 180);
-  const away = (sun.azimuth + 180) * Math.PI / 180;
-  const shift = [Math.sin(away) * length, Math.cos(away) * length];
-  const bearing = sail.bearing * Math.PI / 180;
-  const along = [Math.sin(bearing), Math.cos(bearing)], side = [-Math.cos(bearing), Math.sin(bearing)];
-  const hw = sail.width_m / 2, hl = sail.length_m / 2;
-  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [
-    sail.xy[0] + shift[0] + along[0] * hw * u + side[0] * hl * v,
-    sail.xy[1] + shift[1] + along[1] * hw * u + side[1] * hl * v,
-  ]);
-}
-
 // Samples down the middle of the walkway; the shaded share of these is the figure shown.
 function walkwaySamples(corridor) {
   const { total } = corridorGeometry(corridor);
@@ -76,7 +63,7 @@ function nearBuildings(buildings, corridor) {
     .filter(({ ring }) => ring.some(vertex => nearLine(vertex, points, NEAR_M)));
 }
 
-// scenario: 'existing' (buildings and mapped trees only) or 'proposed' (plus the plan's trees and sails).
+// scenario: 'existing' (buildings and mapped trees only) or 'proposed' (plus the plan's new trees).
 export function shadeAnalysis({ plan, buildings = [], mappedTrees = [], date = SIMULATION_DATE, hour = 12, scenario = 'proposed' }) {
   const sun = sunPosition(date, hour, plan.corridor[0][1], plan.corridor[0][0]);
   if (sun.altitude <= 8) return { sun, percent: null, shapes: [], reason: 'The sun is too low for a useful estimate.' };
@@ -94,7 +81,6 @@ export function shadeAnalysis({ plan, buildings = [], mappedTrees = [], date = S
   if (scenario === 'proposed') {
     const scene = sceneFromPlan(plan);
     for (const tree of scene.trees) shapes.push({ type: 'proposed-tree', id: tree.id, ring: crownShadow(tree.xy, tree, sun) });
-    for (const sail of scene.sails) shapes.push({ type: 'proposed-sail', id: sail.id, ring: sailShadow(sail, sun) });
   }
   const samples = walkwaySamples(plan.corridor).map(sample => ({ xy: sample.xy, shaded: shapes.some(shape => inRing(sample.xy, shape.ring)) }));
   const shaded = samples.filter(sample => sample.shaded).length;
@@ -125,21 +111,17 @@ export function findConflicts({ plan, buildings = [], crossings = [], otherRoads
   const found = [];
   const add = (type, severity, item, title, detail) => found.push({ id: `${type}:${item.id}`, type, severity, item_id: item.id,
     coordinates: item.coordinates, title, detail });
-  for (const item of [...scene.trees, ...scene.sails]) {
-    const label = item.kind === 'tree' ? 'Tree' : 'Shade sail';
+  for (const item of scene.trees) {
+    const label = 'Tree';
     const inside = near.find(({ ring }) => inRing(item.xy, ring));
     if (inside) { add('building_overlap', 'high', item, `${label} ${item.id} is inside a building footprint`, 'Its position overlaps a mapped building, so it cannot be built there. Move it along the street.'); continue; }
-    if (item.kind === 'tree') {
-      const gap = Math.min(Infinity, ...near.map(({ ring }) => distanceToRing(item.xy, ring)));
-      if (gap < item.radius_m) add('crown_over_building', 'medium', item, `Tree ${item.id}'s crown may reach a building`,
-        `A building is ${gap.toFixed(1)} m away and the assumed crown radius is ${item.radius_m} m.`);
-      if (Math.abs(item.offset_m) < WALKWAY_CLEAR_M) add('walkway_obstruction', 'high', item, `Tree ${item.id} may block the walkway`,
-        `It is ${Math.abs(item.offset_m).toFixed(1)} m from the walkway centreline; a wheelchair or pushchair needs about ${WALKWAY_CLEAR_M} m clear.`);
-      else if (Math.abs(item.offset_m) - item.radius_m > 3) add('little_shade_on_walkway', 'low', item, `Tree ${item.id} is far from the walkway`,
-        `At ${Math.abs(item.offset_m).toFixed(1)} m back, its shade may not reach the walking line much.`);
-    } else if (Math.min(Math.abs(item.offset_m - item.length_m / 2), Math.abs(item.offset_m + item.length_m / 2)) < WALKWAY_CLEAR_M / 2) {
-      add('walkway_obstruction', 'medium', item, `Shade sail ${item.id} posts may sit on the walkway`, 'Keep the posts to the edge so the walking line stays clear.');
-    }
+    const gap = Math.min(Infinity, ...near.map(({ ring }) => distanceToRing(item.xy, ring)));
+    if (gap < item.radius_m) add('crown_over_building', 'medium', item, `Tree ${item.id}'s crown may reach a building`,
+      `A building is ${gap.toFixed(1)} m away and the assumed crown radius is ${item.radius_m} m.`);
+    if (Math.abs(item.offset_m) < WALKWAY_CLEAR_M) add('walkway_obstruction', 'high', item, `Tree ${item.id} may block the walkway`,
+      `It is ${Math.abs(item.offset_m).toFixed(1)} m from the walkway centreline; a wheelchair or pushchair needs about ${WALKWAY_CLEAR_M} m clear.`);
+    else if (Math.abs(item.offset_m) - item.radius_m > 3) add('little_shade_on_walkway', 'low', item, `Tree ${item.id} is far from the walkway`,
+      `At ${Math.abs(item.offset_m).toFixed(1)} m back, its shade may not reach the walking line much.`);
     if (crossingXY.some(point => Math.hypot(item.xy[0] - point[0], item.xy[1] - point[1]) < 6))
       add('crossing_clearance', 'medium', item, `${label} ${item.id} is close to a crossing`, 'Within 6 m of a mapped crossing; check that drivers and walkers can still see each other.');
     const road = roadLines.reduce((best, line) => {
@@ -164,4 +146,4 @@ export function findConflicts({ plan, buildings = [], crossings = [], otherRoads
   return found.sort((a, b) => SEVERITY[b.severity] - SEVERITY[a.severity]);
 }
 
-export { CROWN, SAIL };
+export { CROWN };

@@ -3,7 +3,7 @@
 (() => {
   const nativeFetch = window.fetch.bind(window);
   const key = 'hush-team-local-v2';
-  const costs = { tree: 5000, sail: 15000, crossing: 90000, light: 6000 };
+  const costs = { tree: 5000, crossing: 90000, light: 6000 };
   // First visit: start with no proposed fixes and no resident reports.
   const SEED = { reports: [], proposals: [] };
   const read = () => {

@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
-const COST = { tree: 5000, sail: 15000, crossing: 90000, light: 6000 };
-const ICON = { tree: '♣', sail: '◭', crossing: '⇄', light: '✦' };
-const LABEL = { tree: 'Tree', sail: 'Shade sail', crossing: 'Raised crossing', light: 'Street light' };
+const COST = { tree: 5000, crossing: 90000, light: 6000 };
+const ICON = { tree: '♣', crossing: '⇄', light: '✦' };
+const LABEL = { tree: 'Tree', crossing: 'Raised crossing', light: 'Street light' };
 const STORAGE_KEY = 'hush-brickfields-plan-v1';
 const BOUNDS = [[3.1255, 101.6805], [3.1372, 101.6915]];
 let data, map, roadLayer, buildingLayer, destinationLayer, proposalLayer, reportLayer, routeLayer, endpointLayer;
@@ -100,20 +100,16 @@ function showFixPreview() {
       fillOpacity: 1, bubblingMouseEvents: false }).bindTooltip(`Tree ${index + 1} of 8 · proposed`).addTo(layer);
   });
   const pin = (fraction, type, label) => L.marker(along(fraction), {
-    icon: L.divIcon({ className: '', html: `<span class="preview-pin ${type}">${type === 'sail' ? 'S' : ''}</span>`,
-      iconSize: type === 'sail' ? [25, 25] : [30, 22], iconAnchor: type === 'sail' ? [12, 12] : [15, 11] }),
+    icon: L.divIcon({ className: '', html: `<span class="preview-pin ${type}"></span>`, iconSize: [30, 22], iconAnchor: [15, 11] }),
     bubblingMouseEvents: false,
   }).bindTooltip(label).addTo(layer);
-  L.marker(beside(.5, -9), { icon: L.divIcon({ className: '', html: '<span class="preview-pin sail">S</span>', iconSize: [25, 25], iconAnchor: [12, 12] }), bubblingMouseEvents: false })
-    .bindTooltip('Shade sail · proposed').addTo(layer);
   pin(.03, 'crossing', 'Raised zebra crossing · proposed');
   map.fitBounds(layer.getBounds(), { padding: [60, 60], maxZoom: 18 });
   document.querySelector('.map-heading strong').textContent = 'Jalan Tun Sambanthan fix preview';
   document.querySelector('.map-heading span').textContent = 'Proposed locations';
   $('featureInfo').innerHTML = `<strong>Jalan Tun Sambanthan · proposed bundle</strong>
-    <div class="priority-readout"><strong>RM70k</strong><span>bundle cost</span></div>
-    <dl><dt>Trees</dt><dd>8 proposed shade spots</dd><dt>Shade sail</dt><dd>1 proposed location</dd>
-    <dt>Crossing</dt><dd>Raised zebra, proposed location</dd><dt>Mapped line</dt><dd>${esc(pilotRoad.name)} · OSM ${esc(pilotRoad.id)}</dd></dl>
+    <div class="priority-readout"><strong>RM${(8 * COST.tree + COST.crossing) / 1000}k</strong><span>bundle cost</span></div>
+    <dl><dt>Trees</dt><dd>8 proposed shade spots</dd><dt>Crossing</dt><dd>Raised zebra, proposed location</dd><dt>Mapped line</dt><dd>${esc(pilotRoad.name)} · OSM ${esc(pilotRoad.id)}</dd></dl>
     <span class="muted">Proposed fix positions.</span>`;
 }
 

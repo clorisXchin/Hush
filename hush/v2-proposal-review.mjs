@@ -152,7 +152,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
     content.append(node('h3', 'proposal-title', proposal.street));
     content.append(node('p', 'workspace-muted', `Version ${proposal.current_version} · ${proposal.published_version
       ? `Published version ${proposal.published_version}` : 'Draft, not yet published'}`));
-    const summary = node('p', 'workspace-muted', `${plan.trees.length} new trees, ${plan.sails.length} shade sails, ${(plan.repairs || []).length} footpath repairs · estimated ${money(plan.cost_rm)} against ${money(plan.budget_rm)}`);
+    const summary = node('p', 'workspace-muted', `${plan.trees.length} new trees, ${(plan.repairs || []).length} footpath repairs · estimated ${money(plan.cost_rm)} against ${money(plan.budget_rm)}`);
     content.append(summary);
     const costs = node('ul', 'proposal-costs');
     for (const line of plan.cost_breakdown) costs.append(node('li', '', `${line.item}: ${money(line.cost_rm)}`));

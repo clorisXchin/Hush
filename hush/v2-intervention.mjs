@@ -9,7 +9,6 @@ export const CROWN = {
   young: { height_m: 3.5, radius_m: 1.2 },
   mature: { height_m: 9, radius_m: 4 },
 };
-export const SAIL = { height_m: 3.7 };
 export const MAPPED_TREE = { height_m: 7, radius_m: 3 };
 
 const metresPerLng = lat => 111320 * Math.cos(lat * Math.PI / 180);
@@ -94,16 +93,11 @@ export function sceneFromPlan(plan) {
     return { id: tree.id, kind: 'tree', status: 'proposed', species: tree.species, maturity: tree.maturity,
       coordinates: where.coordinates, xy: where.xy, offset_m: tree.offset_m, along: tree.along, ...size };
   });
-  const sails = plan.sails.map(sail => {
-    const where = pointAlong(plan.corridor, sail.along, sail.offset_m);
-    return { id: sail.id, kind: 'sail', status: 'proposed', coordinates: where.coordinates, xy: where.xy,
-      width_m: sail.width_m, length_m: sail.length_m, bearing: where.bearing, height_m: SAIL.height_m, offset_m: sail.offset_m, along: sail.along };
-  });
   const repairs = (plan.repairs || []).map(repair => {
     const { total } = corridorGeometry(plan.corridor);
     const middle = pointAlong(plan.corridor, total ? (repair.from_m + repair.to_m) / 2 / total : .5, 0);
     return { id: repair.id, kind: 'repair', status: 'proposed', from_m: repair.from_m, to_m: repair.to_m, width_m: repair.width_m || 2,
       coordinates: middle.coordinates, xy: middle.xy, band: repairBand(plan.corridor, repair), addresses: repair.addresses || [] };
   });
-  return { trees, sails, repairs };
+  return { trees, repairs };
 }

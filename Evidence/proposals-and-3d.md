@@ -19,14 +19,13 @@ The plan holds:
 - the street, its road id and the walkway line (up to 300 points inside the Brickfields bounds);
 - **problems** found by code (section 2);
 - **new trees** (`along` 0 to 1 along the walkway, `offset_m` from its centre line, species, young or mature, `addresses` = problem ids);
-- **shade sails** (position, width and length, `addresses`);
 - **footpath repairs** (`from_m`, `to_m`, 2 m wide, `addresses`);
 - budget, cost breakdown, timeline, priority area, accessibility notes;
 - the AI draft text (why, option assessments, recommendation, steps, KPIs, checks);
 - `walkers_day_estimate`: the planner's own hourly walker estimate summed over 8:00 to 17:00. It is a planning estimate, not a count.
 
 **Costs are computed by code, never by the model:**
-- RM500 a tree, RM7,000 a sail, RM2,000 site work with trees (RM1,000 for a sail only). These match the planner's packages A, B and C; a test checks it.
+- RM500 a tree. Plans A, B and C are two, four and eight trees (RM1,000, RM2,000 and RM4,000); a test checks it.
 - Footpath repair: **RM150 per m², an assumed rate** (no council rate was available). It is one constant, `UNIT.path_repair_rm_per_m2` in `backend/ai/intervention.mjs`, and the cost line says "assumed".
 
 **Versions are append-only.**
@@ -39,12 +38,12 @@ Code finds two kinds of problem on the street (`detectProblems` in `hush/v2-site
 - **Little shade:** the walkway is split into segments of about 20 m (S1, S2, …). Runs of segments whose estimated shade, averaged over 9:00, 12:00 and 15:00, is below 40% become a problem. Heat reports on the street are attached as evidence.
 - **Damaged footpath:** each `broken` report within 40 m of the walkway becomes a stretch of ±10 m around the report, merged when stretches overlap. Each one gets a repair item.
 
-New trees and sails are placed by code (`findSpot`), worst-shaded stretches first, on the first spot that:
+New trees are placed by code (`findSpot`), worst-shaded stretches first, on the first spot that:
 - is not in or against a building;
-- is at least 2 m from the walking line for a tree, with sail posts clear of it;
+- is at least 2 m from the walking line;
 - is at least 6 m from a mapped crossing and 2.5 m from a road;
 - is at least 4 m from a mapped tree;
-- is at least 6 m from another new tree (8 m between sails).
+- is at least 6 m from another new tree.
 
 Each problem gets a table written by code from the numbers, never by the model: **Problem identified, Location, Impact, Proposed solution, How it fixes the problem, Expected outcome.** For shade, the outcome is the estimated shade on that stretch before and after (average of 9:00, 12:00 and 15:00), labelled as an estimate and not a temperature. For a repair, the outcome is the metres of level footpath where damage was reported, labelled as the expected result and not a measurement.
 
@@ -62,13 +61,12 @@ It makes no temperature, health or travel-time claim.
 
 ## 3. Asking for a change (in the proposal card)
 
-The **Ask for changes** box sits at the bottom of the "AI draft for council review" card in the planner. The proposals list has an **Ask for changes** button that opens that card. Example requests: "Move the trees to the stretch with least shade", "Replace the shade sail with trees", "Add two trees near the crossing", "Keep within RM5,000 without removing the path repair", "Why was this location chosen?".
+The **Ask for changes** box sits at the bottom of the "AI draft for council review" card in the planner. The proposals list has an **Ask for changes** button that opens that card. Example requests: "Move the trees to the stretch with least shade", "Plant four more trees on the sunniest stretch", "Add two trees near the crossing", "Keep within RM5,000 without removing the path repair", "Why was this location chosen?".
 
 `POST /api/proposals/{id}/refine`:
 1. **Guardrails check.** The instruction (3 to 500 characters) passes the same Bedrock Guardrails check as report notes. Prompt attacks and abuse are refused with 422.
 2. **What the model gets.** The model receives the plan's items, problems and walkway segments with their estimated shade. It gets no coordinates and no costs to recompute. The instruction is passed as data. `REFINE_SYSTEM_PROMPT` (prompt version 2026-12-17b) allows at most 12 **operations**:
    - Trees: `add_trees`, `remove_trees`, `move_trees`, `set_trees`.
-   - Sails: `add_sail`, `remove_sail`, `move_sail`, `resize_sail`.
    - Repairs: `add_repair`, `remove_repair`.
    - Plan fields: `set_budget`, `set_timeline_months`, `set_priority_area`, `add_accessibility_note`.
    - Text: `set_recommendation`, `set_steps`, `set_kpis`.
@@ -95,7 +93,7 @@ The save route (`POST /api/proposals/{id}/versions`) checks the operations again
 - **Read-only.** The view has no editing; changes are requested through the council in the planner. **Open in planner** goes back to the street's card (`v2-map.html?portal=brickfields&street=<road id>`).
 
 What it shows:
-- **Distinct looks.** Existing (mapped) trees are muted grey-green 3D models in both views. New trees are bright green, with a teal ring on the ground and a **NEW** tag. New shade sails are orange with a ring and a NEW tag. A damaged footpath is a dashed red-brown band labelled "Damaged footpath" in Before. A repaired footpath is a solid blue-grey band labelled "Repaired, 20 m" in After. A legend lists all of them.
+- **Distinct looks.** Existing (mapped) trees are muted grey-green 3D models in both views. New trees are bright green, with a teal ring on the ground and a **NEW** tag. A damaged footpath is a dashed red-brown band labelled "Damaged footpath" in Before. A repaired footpath is a solid blue-grey band labelled "Repaired, 20 m" in After. A legend lists all of them.
 - **Before / After.** The toggle uses the same camera. Before has no new item; After adds the saved proposal.
 - **Compare side by side** (screens wider than 768 px): a second map, synced to the first, shows Before on the left of a draggable divider (also moves with the arrow keys).
 - **Time and shade.** A time-of-day slider (8:00 to 17:00), shade shapes, walkway samples in sun or shade, and an hourly chart of before against after.
@@ -103,7 +101,7 @@ What it shows:
 
 **Shade estimate** (`hush/v2-shade.mjs`):
 - The walkway centre line is sampled every 2 m.
-- A sample is shaded if it falls inside the shadow of a building (mapped heights, some estimated), a mapped tree (assumed 7 m tall, 3 m crown radius), a new tree (young: 3.5 m crown height, 1.2 m radius; mature: 9 m and 4 m) or a sail (3.7 m high).
+- A sample is shaded if it falls inside the shadow of a building (mapped heights, some estimated), a mapped tree (assumed 7 m tall, 3 m crown radius), a new tree (young: 3.5 m crown height, 1.2 m radius; mature: 9 m and 4 m).
 - The sun position is for 21 March 2026 in Kuala Lumpur. Below 8° sun altitude no figure is given.
 - The same three summary hours are used on every screen, so the card and the 3D view give the same figure.
 
@@ -141,7 +139,7 @@ Browser steps:
 3. "Keep within RM5,000 without removing the path repair" got a preview with the removals. Concerns said the cost was still over budget and shade went down.
 4. "and extend the timeline to 6 months" refined the preview, then **Accept** saved version 2, and the card showed version 2. This step found and fixed a bug where the card was redrawn as version 1.
 5. Reload: version 2 kept.
-6. Jalan Scott: "Replace the shade sail with trees" → accept → version 2; "Add two trees near the crossing" → **Reject** → nothing saved.
+6. Jalan Scott: "Plant four more trees on the sunniest stretch" → accept → version 2; "Add two trees near the crossing" → **Reject** → nothing saved.
 7. 3D, Berhala version 1: NEW rings, "Repaired, 20 m"; Before shows "Damaged footpath" and no new items. **Compare side by side** at 1280 px: drag works. This step found and fixed the Before side drawing before its layers existed.
 8. List mode after publishing Jalan Scott version 2.
 
