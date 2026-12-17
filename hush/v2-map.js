@@ -1567,10 +1567,12 @@ function renderPlanOptions() {
     choice.setAttribute('aria-pressed', String(option.id === selectedPlanId));
     choice.dataset.planId = option.id;
     choice.style.setProperty('--plan-order', index);
+    const treeCount = option.items.find(item => item.id === 'trees')?.count || 0;
     for (const [className, value] of [
       ['budget-plan-label', option.label],
       ['budget-plan-title', option.title],
       ['budget-plan-cost', money(option.cost)],
+      ['budget-plan-trees', `${treeCount} ${treeCount === 1 ? 'tree' : 'trees'}`],
       ...(available ? [] : [['budget-plan-state', `${money(option.cost - selectedBudget)} above budget`]]),
     ]) {
       const line = document.createElement('span');

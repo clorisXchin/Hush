@@ -84,12 +84,17 @@ test('the plan dialog is wired: mount point, styles, calls, and a link that open
   assert.ok(page.includes("params.get('road')") && page.includes('planLayout('), 'the full sheet opens an unsaved plan from the dialog');
   assert.ok(readFileSync(new URL('./plan-sheet.css', import.meta.url), 'utf8').includes('page-fit') && readFileSync(new URL('./plan-sheet.html', import.meta.url), 'utf8').includes('plan-sheet-drawing.css'));
 });
-test('the plan buttons show only the name and the price: no photos, pros and cons or photo credits', () => {
+test('the plan buttons show the name, the price and the tree count: no photos, pros and cons or photo credits', () => {
   const js = readFileSync(new URL('./v2-map.js', import.meta.url), 'utf8');
   const card = js.slice(js.indexOf('function renderPlanOptions()'), js.indexOf('function renderBudgetResult()'));
-  assert.ok(card.includes('option.label') && card.includes('option.title') && card.includes('money(option.cost)'));
+  assert.ok(card.includes('option.label') && card.includes('option.title') && card.includes('money(option.cost)') && card.includes('budget-plan-trees'), 'name, price and tree count');
   for (const gone of ['img', 'photo', 'option.pros', 'option.cons', 'option.summary']) assert.ok(!card.includes(gone), `the plan buttons no longer use ${gone}`);
   const html = readFileSync(new URL('./v2-map.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('budget-plan-photo-credits') && !html.includes('Photo credits'));
   assert.ok(!readFileSync(new URL('./v2-map.css', import.meta.url), 'utf8').includes('.budget-plan-photo'));
+});
+test('the shade panel carries no explanatory note about grown trees or the model', () => {
+  const panel = readFileSync(new URL('./v2-plan-check.mjs', import.meta.url), 'utf8');
+  assert.ok(!panel.includes('GROWN_NOTE') && !panel.includes('Grown shows') && !panel.includes('assumed full size'));
+  assert.ok(panel.includes('Trees grown'), 'the switch itself stays');
 });

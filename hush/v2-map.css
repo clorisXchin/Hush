@@ -122,17 +122,6 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-result-header button{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid #cbd8cf;border-radius:9px;background:#fff;color:#173029;font-size:26px;line-height:1}
 .budget-result-body{flex:1;padding:28px clamp(20px,4vw,50px) 35px}
 .budget-result-main{min-width:0}
-.budget-plan-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:24px}
-.budget-plan-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:16px 18px;border:1px solid #cbd8cf;border-radius:12px;background:#fff;color:#173029;text-align:left}
-.budget-plan-card:hover:not(:disabled){border-color:#0b715c;background:#f2f8f3}
-.budget-plan-card.is-selected{border-color:#0b715c;box-shadow:inset 0 0 0 1px #0b715c;background:#edf6ef}
-.budget-plan-card:disabled{opacity:1;cursor:not-allowed;background:#f1f3ef;color:#52665b}
-.budget-plan-card:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
-.budget-plan-label{color:#0b715c;font-size:12px;font-weight:800}
-.budget-plan-title{font:800 18px/1.15 "Bricolage Grotesque","Segoe UI",sans-serif}
-.budget-plan-cost{font:800 25px/1 "Bricolage Grotesque","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-.budget-plan-state{padding-top:4px;color:#0b715c;font-size:12px;font-weight:800}
-.budget-plan-card:disabled .budget-plan-state{color:#52665b}
 .activity-toast{position:fixed;z-index:900;left:16px;bottom:16px;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;column-gap:12px;width:min(480px,calc(100vw - 32px));padding:12px 48px 12px 12px;border:1px solid #d8ded7;border-radius:13px;background:#fff;color:#173029;box-shadow:0 10px 30px rgba(10,36,26,.18);transform:translateX(calc(-100% - 32px));opacity:0;transition:transform .24s cubic-bezier(.16,1,.3,1),opacity .18s ease-out}
 .activity-toast[hidden]{display:none}
 .activity-toast.is-visible{transform:translateX(0);opacity:1}
@@ -183,7 +172,6 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-result-footer #budget-result-preview{border-color:#0b715c;background:#0b715c;color:#fff}
 .budget-result-footer button:hover,.budget-result-header button:hover{filter:brightness(.94)}
 @media(max-width:760px){.budget-result-footer{align-items:flex-start;flex-direction:column}.budget-result-footer>div{width:100%}.budget-result-footer button{flex:1}}
-@media(max-width:520px){.budget-plan-options{grid-template-columns:1fr}.budget-plan-card{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.budget-plan-cost{margin-left:auto;font-size:21px}}
 @media(max-width:520px){.budget-result-header{padding-top:20px}.budget-result-body{padding-top:18px}.budget-result-summary>div{padding:12px 9px}.budget-result-summary span{font-size:10px}.budget-result-summary strong{font-size:17px}.budget-result-item,.budget-result-tree{gap:10px}.budget-result-item-price strong,.budget-result-tree-price strong{font-size:12px}.budget-result-footer>div{flex-wrap:wrap}.budget-result-footer #budget-result-preview{flex-basis:100%}}
 .map-panel{position:relative;flex:1;min-width:0;min-height:0;background:#e8ece5}
 #map,#satellite-map{width:100%;height:100%}
@@ -616,3 +604,25 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 @media(max-width:520px){.pc-bar{grid-template-columns:96px 1fr 42px}.plan-check,.plan-sheet-panel{padding:16px 12px}}
 @media(prefers-reduced-motion:reduce){.plan-check *{transition:none!important}}
 @media print{.budget-result-check{display:none}}
+
+/* The three plans: big, tappable choices, clearly apart from the budget figures below them. */
+.budget-plan-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:24px}
+.budget-plan-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:18px 54px 18px 20px;border:2px solid #9fbcab;border-radius:14px;background:#fff;color:#173029;text-align:left;box-shadow:0 1px 0 #d4e0d7,0 8px 18px -10px rgba(17,50,38,.35);cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+.budget-plan-card::after{content:"";position:absolute;top:16px;right:16px;width:24px;height:24px;border:2px solid #9fbcab;border-radius:50%;background:#fff}
+.budget-plan-card:hover:not(:disabled){transform:translateY(-2px);border-color:#0b715c;box-shadow:0 1px 0 #d4e0d7,0 12px 22px -12px rgba(17,50,38,.5)}
+.budget-plan-card:hover:not(:disabled)::after{border-color:#0b715c}
+.budget-plan-card.is-selected{border-color:#0b715c;background:#0b715c;color:#fff;box-shadow:0 12px 24px -12px rgba(11,113,92,.8)}
+.budget-plan-card.is-selected::after{border-color:#fff;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b715c' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 12.5 4.2 4.2L18.5 8'/%3E%3C/svg%3E") center/16px no-repeat}
+.budget-plan-card:disabled{cursor:not-allowed;border-color:#d3dbd4;background:#f1f3ef;color:#52665b;box-shadow:none}
+.budget-plan-card:disabled::after{border-color:#d3dbd4;background:#f1f3ef}
+.budget-plan-card:focus-visible{outline:3px solid #173029;outline-offset:3px}
+.budget-plan-label{color:#0b715c;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.budget-plan-title{font:800 19px/1.15 "Bricolage Grotesque","Segoe UI",sans-serif}
+.budget-plan-cost{margin-top:6px;font:800 32px/1 "Bricolage Grotesque","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.budget-plan-trees{color:#365849;font-size:13px;font-weight:700}
+.budget-plan-state{padding-top:4px;color:#8b5e15;font-size:12px;font-weight:800}
+.budget-plan-card.is-selected .budget-plan-label,.budget-plan-card.is-selected .budget-plan-trees{color:rgba(255,255,255,.88)}
+.budget-plan-card:disabled .budget-plan-state{color:#52665b}
+@media(max-width:760px){.budget-plan-cost{font-size:27px}.budget-plan-card{padding:16px 54px 16px 16px}}
+@media(max-width:520px){.budget-plan-options{grid-template-columns:1fr;gap:10px}.budget-plan-card{padding-right:60px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}.budget-plan-label,.budget-plan-title,.budget-plan-trees,.budget-plan-state{grid-column:1}.budget-plan-cost{grid-column:2;grid-row:1/4;margin:0;font-size:24px}}
+@media(prefers-reduced-motion:reduce){.budget-plan-card{transition:none}.budget-plan-card:hover:not(:disabled){transform:none}}

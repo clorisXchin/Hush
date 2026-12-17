@@ -7,7 +7,7 @@
 import { planLayout } from './v2-plan-layout.mjs';
 import { localSite } from './v2-site.mjs';
 import { streetContext, money, pct, hourText, f0 } from './v2-street-drawing.mjs';
-import { shadeCases, shadeBars, GROWN_NOTE } from './v2-shade-compare.mjs';
+import { shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
 import { sheetModel, sheetPages, SHEET_W, SHEET_H } from './v2-plan-sheet.mjs';
 import { HOURS } from './v2-shade.mjs';
@@ -114,9 +114,7 @@ export function createPlanCheck(container) {
     const chartKey = node('p', 'plan-check-key');
     chartKey.innerHTML = `<span class="k-before">Dashed grey</span> before. <span class="k-young">Light green</span> ${grow ? 'young trees' : 'after'}.${grow ? ' <span class="k-grown">Dark green</span> grown trees.' : ''}`;
     chartBox.append(chartTitle, node('div', 'plan-check-chart-svg'), chartKey);
-    const note = node('p', 'plan-check-note');
-    note.textContent = `${grow ? `${GROWN_NOTE} ` : ''}Shade is modelled for 21 March from mapped buildings, mapped trees and assumed crowns. It is not a temperature. The hour and tree size change this view only, not the plan.`;
-    side.append(hourBox, growBox, sentence, bars, chartBox, note);
+    side.append(hourBox, growBox, sentence, bars, chartBox);
     grid.append(mapBox, side);
     check.append(grid, legend);
     // the plan sheet
