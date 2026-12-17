@@ -8,7 +8,8 @@ import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } fr
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
 import { planLayout, shortfall } from './v2-plan-layout.mjs';
 import { daylightAt, clockLook } from './v2-daylight.mjs';
-import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees } from './v2-preview-3d.mjs';
+import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees, walkRuns, RIBBON, pixelsPerMetre } from './v2-preview-3d.mjs';
+import { itemInfo, money as rm } from './v2-item-info.mjs';
 
 const $ = id => document.getElementById(id);
 const center = [101.6862, 3.1312];
@@ -90,6 +91,8 @@ function objectFor(item) {
       const angle = Math.atan2(by - ay, bx - ax), nx = -(by - ay) / length, ny = (bx - ax) / length;
       const slab = mesh(new THREE.BoxGeometry(length + .02, item.width_m + .4, .14), '#3f7fc4', (ax + bx) / 2, (ay + by) / 2, item.height_m);
       slab.rotation.z = angle;
+      // See-through, so the ribbon on the ground shows under the roof.
+      Object.assign(slab.material, { transparent: true, opacity: .4, depthWrite: false });
       run += length;
       if (run >= 3 || i === line.length - 1) {
         run = 0;
@@ -161,12 +164,35 @@ function makeObjectsLayer(initial = () => proposals) {
           const point = maplibregl.MercatorCoordinate.fromLngLat(item.coordinates, 0);
           const model = objectFor(item);
           model.userData.fix = true;
+          model.userData.itemId = item.id;
           model.position.set((point.x - origin.x) / scale, (origin.y - point.y) / scale, 0);
           this.scene.add(model);
         }
         currentMap.triggerRepaint();
       };
       this.refresh = () => this.setItems(this.items);
+      // Which drawn item is under a click: each model's box (corners projected to the screen, a few pixels of margin) is tested, and the
+      // smallest box wins, so a tree beside a long roof is still the tree.
+      this.pick = point => {
+        const canvas = currentMap.getCanvas(), width = canvas.clientWidth, height = canvas.clientHeight;
+        this.scene.updateMatrixWorld(true);
+        let best = null;
+        for (const model of this.scene.children) {
+          if (!model.userData.fix) continue;
+          const box = new THREE.Box3().setFromObject(model);
+          if (box.isEmpty()) continue;
+          const xs = [], ys = [];
+          for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+            const corner = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.projectionMatrix);
+            xs.push((corner.x + 1) / 2 * width); ys.push((1 - corner.y) / 2 * height);
+          }
+          const pad = 8, left = Math.min(...xs) - pad, right = Math.max(...xs) + pad, top = Math.min(...ys) - pad, bottom = Math.max(...ys) + pad;
+          if (point.x < left || point.x > right || point.y < top || point.y > bottom) continue;
+          const area = (right - left) * (bottom - top);
+          if (!best || area < best.area) best = { id: model.userData.itemId, area };
+        }
+        return best?.id ?? null;
+      };
       this.setItems(initial());
     },
     render(gl, options) {
@@ -203,7 +229,7 @@ function applyHighlight(on) {
   paint('sim-repairs-edge', 'line-color', HL.built);
   paint('sim-items', 'circle-stroke-color', HL.built);
   paint('sim-new', 'text-halo-color', HL.built);
-  for (const id of ['sim-shade', 'sim-walk', 'sim-issues']) hide(id);
+  for (const id of ['sim-shade', 'sim-walk-casing', 'sim-walk', 'sim-issues']) hide(id);
   const button = $('highlight');
   button.setAttribute('aria-pressed', String(on));
   button.textContent = on ? 'Show all details' : 'Highlight what is built';
@@ -333,6 +359,7 @@ async function init() {
     'circle-radius': 7, 'circle-color': '#b65745', 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
   } });
   map.on('click', 'fix-hit', event => {
+    if (inspecting) return;
     const item = proposals.find(fix => fix.id === event.features?.[0]?.id);
     if (!item) return;
     if (item.detail) { showDetail(item.title || names[item.kind], item.detail); return; }
@@ -360,6 +387,49 @@ async function init() {
   }
 }
 
+// ---- Click a thing in the view: its name, its price and what it is ----
+// Shown in the card at the bottom: a new tree, covered walkway, bus stop shelter or footpath repair with its cost line, or a mapped tree.
+let inspecting = false;
+function showItemCard(info, item = null) {
+  const card = $('item-card');
+  if (!info) { card.hidden = true; map.getSource('item-selected')?.setData(collection([])); return; }
+  $('item-card-kind').textContent = info.kind;
+  $('item-card-title').textContent = info.title;
+  $('item-card-price').hidden = !info.price;
+  if (info.price) { $('item-card-amount').textContent = rm(info.price.rm); $('item-card-basis').textContent = info.price.basis; }
+  $('item-card-facts').replaceChildren(...info.facts.flatMap(fact => [el('dt', '', fact.label), el('dd', '', fact.value)]));
+  $('item-card-note').textContent = info.note;
+  card.hidden = false;
+  map.getSource('item-selected')?.setData(item?.coordinates ? collection([feature('selected', { type: 'Point', coordinates: item.coordinates })]) : collection([]));
+}
+// `planNow()` gives the plan on show, for the prices and positions.
+function setupInspect(planNow) {
+  inspecting = true;
+  map.addSource('item-selected', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'item-selected', type: 'circle', source: 'item-selected', paint: {
+    'circle-radius': 24, 'circle-color': 'rgba(255,255,255,.18)', 'circle-stroke-width': 3, 'circle-stroke-color': '#17332c' } });
+  map.on('click', event => {
+    if (event.defaultPrevented) return;
+    const id = objects?.pick(event.point);
+    const item = id ? proposals.find(entry => entry.id === id) : null;
+    const info = item ? itemInfo(planNow(), item) : null;
+    if (info) showItemCard(info, item); else if (!map.queryRenderedFeatures(event.point, { layers: ['sim-repairs'].filter(layer => map.getLayer(layer)) }).length) showItemCard(null);
+  });
+  $('item-card-close').addEventListener('click', () => showItemCard(null));
+  window.addEventListener('keydown', event => { if (event.key === 'Escape') showItemCard(null); });
+}
+// The walkway in sun or shade as a ribbon on the ground: one continuous strip, 2.6 m wide at every zoom, blue where shaded and orange where in
+// the sun, with a white edge. `id` is the source and the ribbon layer; the white edge is `${id}-casing`. Filled with setRibbon().
+const RIBBON_BLUE = '#1f6feb', RIBBON_ORANGE = '#ff8c1a';
+function addRibbon(target, id) {
+  const lat = center[1];
+  const width = metres => ['interpolate', ['exponential', 2], ['zoom'], 15, metres * pixelsPerMetre(lat, 15), 21, metres * pixelsPerMetre(lat, 21)];
+  target.addSource(id, { type: 'geojson', data: collection([]) });
+  const layout = { 'line-cap': 'butt', 'line-join': 'round' };
+  target.addLayer({ id: `${id}-casing`, type: 'line', source: id, layout, paint: { 'line-color': '#ffffff', 'line-width': width(RIBBON.casing_m) } });
+  target.addLayer({ id, type: 'line', source: id, layout, paint: { 'line-color': ['case', ['get', 'shaded'], RIBBON_BLUE, RIBBON_ORANGE], 'line-width': width(RIBBON.width_m) } });
+}
+const ribbonData = samples => collection(walkRuns(samples).map((run, index) => feature(index, { type: 'LineString', coordinates: run.coordinates }, { shaded: run.shaded })));
 // The shade of buildings and trees on the ground, and the walkway in sun or shade. Shared by the implementation view
 // and the preview, which fill them with setData().
 function addShadeLayers(beforeLayer) {
@@ -367,10 +437,7 @@ function addShadeLayers(beforeLayer) {
   map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
     'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', 'covered-walkway', '#2f6db5', 'shelter-roof', '#2f6db5', '#666'],
     'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
-  map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
-  map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4],
-    'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+  addRibbon(map, 'sim-walk');
 }
 // ---- Preview changes in 3D ---------------------------------------------------------------------
 // The plan chosen in the plan dialog, drawn on the street. The trees stand where the placement rules put them (the same
@@ -405,14 +472,15 @@ function startPreview(data, beforeLayer) {
   const growthInput = $('preview-growth'), timeInput = $('preview-time');
   Object.assign(growthInput, { min: GROWTH.min, max: GROWTH.max, step: GROWTH.step, value: GROWTH.start });
   Object.assign(timeInput, { min: TIME.min, max: TIME.max, step: TIME.step, value: TIME.start });
-  const trees = () => scene.trees.map(tree => ({ id: `preview-${tree.id}`, kind: 'tree', status: 'proposed', maturity: 'young', growth: state.growth,
+  const trees = () => scene.trees.map(tree => ({ id: `preview-${tree.id}`, planId: tree.id, kind: 'tree', status: 'proposed', maturity: 'young', growth: state.growth,
+    height_m: growthText(state.growth).height_m, radius_m: growthText(state.growth).crown_m / 2,
     coordinates: tree.coordinates, title: `${tree.id.toUpperCase()} · ${tree.species}`,
     detail: `${placeText(plan, plan.trees.find(item => item.id === tree.id))}. ${growthText(state.growth).detail}.` }));
   // The covered walkway and the bus stop shelter do not grow: they are drawn as built, whatever the growth slider says.
   const structures = () => [
-    ...scene.walkways.map(walkway => ({ ...walkway, id: `preview-${walkway.id}`, title: `${walkway.id.toUpperCase()} · Covered walkway`,
+    ...scene.walkways.map(walkway => ({ ...walkway, id: `preview-${walkway.id}`, planId: walkway.id, title: `${walkway.id.toUpperCase()} · Covered walkway`,
       detail: `${Math.round(walkway.to_m - walkway.from_m)} m under a roof, from ${Math.round(walkway.from_m)} m to ${Math.round(walkway.to_m)} m along the street. It counts as shade whenever the sun is up; a low sun can slant in under the eaves.` })),
-    ...scene.shelters.map(shelter => ({ ...shelter, id: `preview-${shelter.id}`, title: `${shelter.id.toUpperCase()} · Bus stop shelter${shelter.stop_name ? ` at ${shelter.stop_name}` : ''}`,
+    ...scene.shelters.map(shelter => ({ ...shelter, id: `preview-${shelter.id}`, planId: shelter.id, title: `${shelter.id.toUpperCase()} · Bus stop shelter${shelter.stop_name ? ` at ${shelter.stop_name}` : ''}`,
       detail: `${placeText(plan, plan.shelters.find(item => item.id === shelter.id))}. A roof over the waiting area at a stop where the map shows no shelter. It needs the bus operator's agreement.` })),
   ];
   function update() {
@@ -441,8 +509,7 @@ function startPreview(data, beforeLayer) {
     renderRecords();
     objects?.setSunHour?.(state.hour);
     map.getSource('sim-shade').setData(state.shade ? collection(view.shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))) : collection([]));
-    map.getSource('sim-walk').setData(state.shade ? collection(view.samples.map((sample, index) =>
-      feature(index, { type: 'Point', coordinates: sample.coordinates }, { shaded: sample.shaded }))) : collection([]));
+    map.getSource('sim-walk').setData(state.shade ? ribbonData(view.samples) : collection([]));
     const rows = [['Before', view.before, 'before'], [state.growth > 0 ? 'With these trees' : 'With the trees as planted', view.after, state.growth >= .5 ? 'grown' : 'after']];
     $('preview-bars').replaceChildren(...rows.map(([label, value, kind]) => {
       const row = el('div', 'sim-bar is-active'), track = el('i', 'track'), fill = el('b', kind);
@@ -471,6 +538,7 @@ function startPreview(data, beforeLayer) {
     padding: phone ? { top: 90, bottom: 340, left: 40, right: 40 } : { top: 110, bottom: 90, left: 420, right: 90 },
     minZoom: 17.6, maxZoom: 19.4, pitch: 62, bearing: -24, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
   setupHighlight();
+  setupInspect(() => plan);
   $('status').hidden = true;
 }
 // ---- Implementation view ------------------------------------------------------------------------
@@ -557,9 +625,9 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     const repair = scene.repairs.find(item => item.id === event.features?.[0]?.properties?.id);
     if (!repair) return;
     const length = Math.round(Math.abs(repair.to_m - repair.from_m));
-    showDetail(state.scenario === 'proposed' ? `Repaired footpath ${repair.id}` : 'Damaged footpath (reported)',
-      state.scenario === 'proposed' ? `${length} m replaced with a continuous, level surface, from ${Math.round(repair.from_m)} m to ${Math.round(repair.to_m)} m along the street.`
-        : `${length} m of footpath reported as damaged, from ${Math.round(repair.from_m)} m to ${Math.round(repair.to_m)} m along the street. Switch to After to see the repair.`);
+    if (state.scenario === 'proposed') { showItemCard(itemInfo(current().plan, { kind: 'repair', planId: repair.id }), repair); return; }
+    showDetail('Damaged footpath (reported)',
+      `${length} m of footpath reported as damaged, from ${Math.round(repair.from_m)} m to ${Math.round(repair.to_m)} m along the street. Switch to After to see the repair.`);
   });
 
   $('legend').innerHTML = '<span><i class="dot existing"></i>Existing tree</span><span><i class="dot new-tree"></i>New tree</span>'
@@ -672,7 +740,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     const shade = shadeAnalysis({ ...current().inputs, hour: state.hour, scenario });
     const shapes = state.shade ? shade.shapes.filter(shape => state.trees || shape.type !== 'proposed-tree') : [];
     return { shade, shapes: collection(shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))),
-      walk: collection(state.shade ? (shade.samples || []).map((sample, index) => feature(index, { type: 'Point', coordinates: sample.coordinates }, { shaded: sample.shaded })) : []) };
+      walk: state.shade ? ribbonData(shade.samples || []) : collection([]) };
   }
   // Swipe compare draws Before on a second map; this keeps both in step.
   const view = { scene, sets, state, repairFeatures, shadeFeatures, issues: cases.today.issues };
@@ -725,6 +793,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   for (const key of ['shade', 'trees', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
   view.update = update;
   setupHighlight();
+  setupInspect(() => current().plan);
   renderIssues();
   renderProblems();
   setupCompare(view);
@@ -784,9 +853,7 @@ function setupCompare(view) {
       before.addLayer({ id: 'b-shade', type: 'fill', source: 'b-shade', paint: {
         'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', '#666'],
         'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, label);
-      before.addSource('b-walk', { type: 'geojson', data: collection([]) });
-      before.addLayer({ id: 'b-walk', type: 'circle', source: 'b-walk', paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4], 'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+      addRibbon(before, 'b-walk');
       beforeObjects = makeObjectsLayer(() => viewItems('existing', view.sets));
       before.addLayer(beforeObjects, label);
       map.on('move', follow);

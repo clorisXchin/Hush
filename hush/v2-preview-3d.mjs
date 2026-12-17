@@ -65,3 +65,20 @@ export function focusTrees(trees, total, gap = 45) {
   return groups.reduce((best, group) => group.length > (best?.length ?? 0) ? group : best, null) ?? [];
 }
 export { CROWN };
+
+// The walkway as a ribbon: runs of shade and of sun along the walking line, as one line each. A run shares its last sample with the
+// next run, so the ribbon has no gaps. `samples` are { coordinates, shaded } in walking order (as shadeAnalysis gives them).
+export function walkRuns(samples) {
+  const runs = [];
+  let from = 0;
+  for (let i = 1; i <= samples.length; i++) {
+    if (i < samples.length && samples[i].shaded === samples[from].shaded) continue;
+    runs.push({ shaded: samples[from].shaded, coordinates: samples.slice(from, Math.min(samples.length, i + 1)).map(sample => sample.coordinates) });
+    from = i;
+  }
+  return runs.filter(run => run.coordinates.length > 1);
+}
+// How wide the ribbon is: 2.6 m on the ground at every zoom, with a 0.4 m white edge each side. A MapLibre `line-width` is in pixels, so
+// this gives the pixels one metre takes at zoom 15 and 21 (Web Mercator at `latitude`) for an interpolate expression.
+export const RIBBON = { width_m: 2.6, casing_m: 3.4 };
+export const pixelsPerMetre = (latitude, zoom) => 512 * 2 ** zoom / (40075016.686 * Math.cos(latitude * Math.PI / 180));
