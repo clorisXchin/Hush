@@ -10,6 +10,8 @@ import { planLayout, shortfall } from './v2-plan-layout.mjs';
 import { daylightAt, clockLook } from './v2-daylight.mjs';
 import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees, walkRuns, RIBBON, pixelsPerMetre } from './v2-preview-3d.mjs';
 import { itemInfo, money as rm } from './v2-item-info.mjs';
+import { SPEEDS, DEFAULT_SPEED, buildWalk, stateAt, summarise, advance, formatDuration, sunShadeText, compareText, PACE_MPS } from './v2-walk-sim.mjs';
+import { loadWalkerPoses, makeWalker } from './v2-walker-model.mjs';
 
 const $ = id => document.getElementById(id);
 const center = [101.6862, 3.1312];
@@ -201,6 +203,16 @@ function makeObjectsLayer(initial = () => proposals) {
         return best?.id ?? null;
       };
       this.setItems(initial());
+      // The walker of the "Walk the street" control. `step` is a stateAt() result, or null to hide the walker; `poses` are
+      // the loaded walk poses, or null for the plain figure.
+      this.setWalker = (poses, step) => {
+        if (!step) { this.walker?.hide(); currentMap.triggerRepaint(); return; }
+        if (!this.walker) { this.walker = makeWalker(poses); this.scene.add(this.walker.root); }
+        const point = maplibregl.MercatorCoordinate.fromLngLat(step.lngLat, 0);
+        this.walker.place({ east: (point.x - origin.x) / scale, north: (origin.y - point.y) / scale,
+          headingDeg: step.headingDeg, pose: step.pose, shaded: step.shaded });
+        currentMap.triggerRepaint();
+      };
     },
     render(gl, options) {
       const transform = new THREE.Matrix4().makeTranslation(origin.x, origin.y, origin.z)
@@ -209,7 +221,7 @@ function makeObjectsLayer(initial = () => proposals) {
       this.renderer.resetState();
       this.renderer.render(this.scene, this.camera);
     },
-    onRemove() { this.setItems([]); this.renderer?.dispose(); this.renderer = null; },
+    onRemove() { this.setItems([]); this.walker?.dispose(); this.walker = null; this.renderer?.dispose(); this.renderer = null; },
   };
 }
 
@@ -405,7 +417,7 @@ function applyBuildingHeight() {
 // A click on a new tree, covered walkway, bus stop shelter or footpath repair (or a mapped tree) zooms in on it, lights it up (everything else
 // fades) and opens the card with its cost line. Closing the card (its button, Escape or a click on empty map) zooms back out to where the
 // camera was before the first click.
-let inspecting = false, inspectPlan = null, selected = null, savedView = null;
+let inspecting = false, inspectPlan = null, inspectHooks = {}, selected = null, savedView = null;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fillItemCard(info) {
   $('item-card-kind').textContent = info.kind;
@@ -417,6 +429,8 @@ function fillItemCard(info) {
 }
 // Where the camera goes: the item, in the part of the screen the panel and the card leave free.
 function zoomToItem(item) {
+  // A walk that follows the walker would pull the camera back every frame, so it lets go first.
+  inspectHooks.beforeZoom?.();
   const phone = matchMedia('(max-width: 700px)').matches;
   savedView ??= { center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
   const padding = phone ? { top: 90, bottom: 340, left: 24, right: 24 } : { top: 100, bottom: 360, left: 420, right: 60 };
@@ -426,23 +440,25 @@ function zoomToItem(item) {
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: 20.4, duration });
   } else map.easeTo({ center: item.coordinates, zoom: item.kind === 'tree' ? 20.8 : 20.5, padding, duration });
 }
-function showItemCard(info, item = null) {
-  const card = $('item-card');
-  if (!info) {
-    card.hidden = true;
-    map.getSource('item-selected')?.setData(collection([]));
-    objects?.setSelected?.(null);
-    if (savedView) {
-      const { padding, ...view } = savedView;
-      map.easeTo({ ...view, padding, duration: reducedMotion() ? 0 : 900 });
-      savedView = null;
-    }
-    selected = null;
-    applyBuildingHeight();
-    return;
+// Closes the card and the highlight. By default the camera flies back to where it was before the first click; `restore: false` leaves
+// it where it is (a walk that starts takes the camera itself), with the padding put back.
+function closeItemCard({ restore = true } = {}) {
+  $('item-card').hidden = true;
+  map.getSource('item-selected')?.setData(collection([]));
+  objects?.setSelected?.(null);
+  if (savedView) {
+    const { padding, ...view } = savedView;
+    if (restore) map.easeTo({ ...view, padding, duration: reducedMotion() ? 0 : 900 });
+    else map.setPadding(padding);
+    savedView = null;
   }
+  selected = null;
+  applyBuildingHeight();
+}
+function showItemCard(info, item = null) {
+  if (!info) { closeItemCard(); return; }
   fillItemCard(info);
-  card.hidden = false;
+  $('item-card').hidden = false;
   if (item && selected !== item.id) {
     selected = item.id;
     applyBuildingHeight();
@@ -459,9 +475,10 @@ function refreshInspect() {
   if (info) fillItemCard(info);
 }
 // `planNow()` gives the plan on show, for the prices and positions.
-function setupInspect(planNow) {
+function setupInspect(planNow, hooks = {}) {
   inspecting = true;
   inspectPlan = planNow;
+  inspectHooks = hooks;
   map.addSource('item-selected', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'item-selected', type: 'circle', source: 'item-selected', paint: {
     'circle-radius': 26, 'circle-color': 'rgba(255,209,102,.25)', 'circle-stroke-width': 3, 'circle-stroke-color': '#e8a400' } });
@@ -795,8 +812,15 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     return scene.repairs.map(repair => feature(repair.id, ring(repair.band), { id: repair.id, state: scenario === 'proposed' ? 'repaired' : 'damaged',
       label: scenario === 'proposed' ? `Repaired, ${Math.round(Math.abs(repair.to_m - repair.from_m))} m` : 'Damaged footpath' }));
   }
+  // One shade analysis per tree size, hour and scenario, shared by the shade layer and the walk.
+  const analyses = new Map();
+  function analyse(scenario) {
+    const key = `${current() === cases.grown && canGrow ? 'grown' : 'today'}|${state.hour}|${scenario}`;
+    if (!analyses.has(key)) analyses.set(key, shadeAnalysis({ ...current().inputs, hour: state.hour, scenario }));
+    return analyses.get(key);
+  }
   function shadeFeatures(scenario) {
-    const shade = shadeAnalysis({ ...current().inputs, hour: state.hour, scenario });
+    const shade = analyse(scenario);
     const shapes = state.shade ? shade.shapes.filter(shape => state.trees || shape.type !== 'proposed-tree') : [];
     return { shade, shapes: collection(shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))),
       walk: state.shade ? ribbonData(shade.samples || []) : collection([]) };
@@ -842,6 +866,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     renderRecords();
     renderBars();
     renderBenefits();
+    refreshWalk();
     if (drawn.shade.percent === null) status(drawn.shade.reason); else $('status').hidden = true;
   }
   $('sim-existing').addEventListener('click', () => { compare?.stop(); setScenario('existing'); });
@@ -852,7 +877,196 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   for (const key of ['shade', 'trees', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
   view.update = update;
   setupHighlight();
-  setupInspect(() => current().plan);
+  setupInspect(() => current().plan, { beforeZoom: () => stopFollowing() });
+
+  // ---- Walk the street ------------------------------------------------------------------------------------------------
+  // A walker goes along the walkway, in sun or shade as the shade analysis for this hour says (v2-walk-sim.mjs). Alone it
+  // walks the scenario on show (Before or After); in side-by-side compare, two walkers go together, Before on the left and
+  // After on the right. The poses are only fetched when the first walk starts.
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const walkUi = { distance: 0, playing: false, started: false, loading: false, speed: DEFAULT_SPEED, poses: null, raf: 0, last: 0,
+    following: !reduceMotion, walks: [], rows: [], padKey: '' };
+  const walkEl = { play: $('walk-play'), restart: $('walk-restart'), speed: $('walk-speed'), scrub: $('walk-scrub'), follow: $('walk-follow'),
+    readout: $('walk-readout'), note: $('walk-note'), result: $('walk-result'), live: $('walk-live') };
+  const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
+  // A close, low camera behind the walker: at the map's highest zoom a 1.7 m walker is about 120 px tall, and the steep pitch
+  // looks along the street the way a person following him would.
+  const FOLLOW_ZOOM = 22, FOLLOW_PITCH = 66;
+  walkEl.follow.checked = walkUi.following;
+  for (const speed of SPEEDS) walkEl.speed.append(new Option(speed === 1 ? '1× (real pace)' : `${speed}×`, String(speed), false, speed === DEFAULT_SPEED));
+
+  const walkTargets = () => compare?.active
+    ? [{ name: 'Before', scenario: 'existing', layer: compare.layer() }, { name: 'After', scenario: 'proposed', layer: objects }]
+    : [{ name: state.scenario === 'proposed' ? 'After' : 'Before', scenario: state.scenario, layer: objects }];
+  const clock = () => `${String(state.hour).padStart(2, '0')}:00`;
+  function setWalkNote(reason) {
+    walkEl.note.textContent = reason || `Shade is an estimate for ${clock()}: building heights are partly estimated and tree crowns are assumed sizes. `
+      + `The walk plays ${walkUi.speed === 1 ? 'at real pace' : `${walkUi.speed} times faster`}; times use an easy ${PACE_MPS} m/s pace.`;
+  }
+  // Where the walker sits on screen: below the middle, clear of the panel, and in compare each map keeps its own half.
+  function walkPadding(region) {
+    if (!walkUi.started || !walkUi.following) return NO_PADDING;
+    const width = $('map').clientWidth, height = $('map').clientHeight, panel = $('sim').getBoundingClientRect();
+    const phone = matchMedia('(max-width: 700px)').matches;
+    const pad = phone ? { top: Math.round(height * .12), right: 0, bottom: Math.round(Math.max(0, height - panel.top) + 10), left: 0 }
+      : { top: Math.round(height * .3), right: 0, bottom: 0, left: Math.round(panel.right + 8) };
+    if (compare?.active) {
+      const split = Math.round(compare.position() * width);
+      if (region === 'before') { pad.right = width - split; pad.left = Math.min(pad.left, Math.max(0, split - 120)); }
+      else pad.left = Math.max(split, pad.left);
+    }
+    return pad;
+  }
+  view.padding = walkPadding;
+  function layout() {
+    const pad = walkPadding(compare?.active ? 'after' : 'all');
+    const key = JSON.stringify([pad, compare?.active ? compare.position() : 0]);
+    if (key === walkUi.padKey) return;
+    walkUi.padKey = key;
+    map.setPadding(pad);
+  }
+  view.layout = layout;
+  window.addEventListener('resize', layout);
+  for (const stop of ['dragstart', 'wheel']) map.on(stop, () => stopFollowing());
+  for (const stop of ['zoomstart', 'rotatestart', 'pitchstart']) map.on(stop, event => { if (event.originalEvent) stopFollowing(); });
+  function stopFollowing() {
+    if (!walkUi.following) return;
+    walkUi.following = false; walkEl.follow.checked = false;
+    layout();
+  }
+
+  // The walks for the scenario(s) on show at this hour. Called after every change to the view.
+  function refreshWalk() {
+    const walks = walkTargets().map(target => ({ ...target, walk: buildWalk(plan.corridor, analyse(target.scenario)) }));
+    walkUi.walks = walks;
+    for (const layer of [objects, compare?.layer?.()]) if (layer && !walks.some(item => item.layer === layer)) layer.setWalker?.(null, null);
+    const ready = walks.every(item => item.walk.ok);
+    walkEl.play.disabled = walkEl.restart.disabled = walkEl.scrub.disabled = !ready || walkUi.loading;
+    if (!ready) {
+      pauseWalk();
+      for (const item of walks) item.layer?.setWalker?.(null, null);
+      walkEl.readout.replaceChildren();
+      walkEl.result.hidden = true;
+      setWalkNote(`${walks.find(item => !item.walk.ok).walk.reason} Choose another hour to walk the street.`);
+      return;
+    }
+    setWalkNote();
+    walkUi.rows = walks.map(item => {
+      const row = el('div', 'walk-row'), name = el('span', 'walk-name', item.name), where = el('span', 'walk-where'), totals = el('small');
+      row.append(name, where, totals);
+      return { row, where, totals };
+    });
+    walkEl.readout.replaceChildren(...(walkUi.started ? walkUi.rows.map(item => item.row) : []));
+    walkUi.distance = Math.min(walkUi.distance, walks[0].walk.total);
+    layout();
+    paintWalk(0);
+  }
+  // Puts the walkers, the readout and the camera at the current distance.
+  function paintWalk(dt) {
+    const { walks, rows } = walkUi;
+    if (!walkUi.started || !walks.length || !walks.every(item => item.walk.ok)) return;
+    const total = walks[0].walk.total;
+    walks.forEach((item, index) => {
+      const step = stateAt(item.walk, walkUi.distance), sum = summarise(item.walk, walkUi.distance);
+      item.layer.setWalker(walkUi.poses, step);
+      const text = sunShadeText(sum), where = step.shaded ? 'In shade' : 'In sun';
+      if (rows[index].where.textContent !== where) rows[index].where.textContent = where;
+      rows[index].row.className = `walk-row ${step.shaded ? 'is-shade' : 'is-sun'}`;
+      if (rows[index].totals.textContent !== text) rows[index].totals.textContent = text;
+      item.step = step;
+    });
+    walkEl.scrub.value = String(Math.round(walkUi.distance / total * 1000));
+    walkEl.scrub.setAttribute('aria-valuetext', `${Math.round(walkUi.distance)} m of ${Math.round(total)} m along the street`);
+    if (walkUi.following) followWalker(walks[0].step, dt);
+  }
+  // The camera eases toward the walker, the direction of travel and a street-level view, so corners turn smoothly.
+  function followWalker(step, dt) {
+    if (!dt) { layout(); map.jumpTo({ center: step.lngLat, bearing: step.headingDeg }); return; }
+    const ease = seconds => 1 - Math.exp(-dt / seconds), centre = map.getCenter();
+    const turn = ((step.headingDeg - map.getBearing() + 540) % 360) - 180;
+    map.jumpTo({ center: [centre.lng + (step.lngLat[0] - centre.lng) * ease(.2), centre.lat + (step.lngLat[1] - centre.lat) * ease(.2)],
+      bearing: map.getBearing() + turn * ease(.45), zoom: map.getZoom() + (FOLLOW_ZOOM - map.getZoom()) * ease(.5),
+      pitch: map.getPitch() + (FOLLOW_PITCH - map.getPitch()) * ease(.5) });
+  }
+  function frame(now) {
+    walkUi.raf = requestAnimationFrame(frame);
+    const dt = Math.min(.1, (now - walkUi.last) / 1000);
+    walkUi.last = now;
+    const first = walkUi.walks[0];
+    if (!walkUi.playing || !first?.walk.ok) return;
+    const next = advance(first.walk, walkUi.distance, dt, walkUi.speed);
+    walkUi.distance = next.distance;
+    paintWalk(dt);
+    if (next.done) finishWalk();
+  }
+  function playWalk() {
+    walkUi.playing = true;
+    walkEl.play.textContent = 'Pause';
+    walkEl.result.hidden = true;
+    cancelAnimationFrame(walkUi.raf);
+    walkUi.last = performance.now();
+    walkUi.raf = requestAnimationFrame(frame);
+  }
+  function pauseWalk() {
+    walkUi.playing = false;
+    cancelAnimationFrame(walkUi.raf);
+    walkEl.play.textContent = walkUi.started && walkUi.distance > 0 ? 'Resume' : 'Play';
+  }
+  function finishWalk() {
+    pauseWalk();
+    walkEl.play.textContent = 'Walk again';
+    const { walks } = walkUi, total = walks[0].walk.total;
+    const sums = walks.map(item => summarise(item.walk, item.walk.total));
+    const text = `Walked ${Math.round(total)} m in ${formatDuration(sums[0].seconds)}. ${walks.map((item, index) => `${item.name}: ${sunShadeText(sums[index])}.`).join(' ')}`
+      + (sums.length === 2 ? ` ${compareText(sums[0], sums[1])}` : '');
+    walkEl.result.textContent = text;
+    walkEl.result.hidden = false;
+    walkEl.live.textContent = text;
+  }
+  // Fetches the poses on the first walk. If they cannot load, a plain figure walks instead.
+  async function beginWalk() {
+    if (walkUi.started) return;
+    walkUi.loading = true; walkEl.play.disabled = true; walkEl.play.textContent = 'Loading walker…';
+    try { walkUi.poses = await loadWalkerPoses(); }
+    catch (error) { console.error(error); walkUi.poses = null; walkEl.live.textContent = 'The walker could not be loaded, so a plain figure is shown.'; }
+    walkUi.loading = false; walkEl.play.disabled = false;
+    walkUi.started = true;
+    walkEl.readout.replaceChildren(...walkUi.rows.map(item => item.row));
+    layout();
+  }
+  // Starting a walk puts the camera behind the walker, even after the map was dragged; the checkbox turns it off again.
+  function followNow() {
+    closeItemCard({ restore: false });
+    walkUi.following = true;
+    walkEl.follow.checked = true;
+    layout();
+  }
+  walkEl.play.addEventListener('click', async () => {
+    if (walkUi.playing) { pauseWalk(); return; }
+    await beginWalk();
+    if (!walkUi.walks.every(item => item.walk.ok)) return;
+    if (walkUi.distance >= walkUi.walks[0].walk.total) walkUi.distance = 0;
+    followNow();
+    paintWalk(0);
+    playWalk();
+  });
+  walkEl.restart.addEventListener('click', async () => {
+    await beginWalk();
+    if (!walkUi.walks.every(item => item.walk.ok)) return;
+    walkUi.distance = 0;
+    followNow();
+    paintWalk(0);
+    playWalk();
+  });
+  walkEl.scrub.addEventListener('input', async () => {
+    await beginWalk();
+    if (!walkUi.walks.every(item => item.walk.ok)) return;
+    walkUi.distance = Number(walkEl.scrub.value) / 1000 * walkUi.walks[0].walk.total;
+    paintWalk(0);
+  });
+  walkEl.speed.addEventListener('change', () => { walkUi.speed = Number(walkEl.speed.value); setWalkNote(); });
+  walkEl.follow.addEventListener('change', () => { walkUi.following = walkEl.follow.checked; layout(); paintWalk(0); });
+
   renderIssues();
   renderProblems();
   setupCompare(view);
@@ -879,8 +1093,11 @@ function setupCompare(view) {
     main.style.clipPath = `inset(0 0 0 ${Math.round(position * width)}px)`;
     divider.style.left = `${position * 100}%`;
     divider.setAttribute('aria-valuenow', String(Math.round(position * 100)));
+    if (compare?.active) { view.layout?.(); follow(); }
   };
-  const follow = () => before?.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  // While a walk is followed, each map keeps the walker in the middle of its own half (the Before map is padded on the right).
+  const follow = () => before?.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
+    padding: view.padding?.('before') ?? { top: 0, right: 0, bottom: 0, left: 0 } });
   function drawBefore() {
     if (!before?.getSource('b-shade')) return;
     const drawn = view.shadeFeatures('existing');
@@ -934,6 +1151,8 @@ function setupCompare(view) {
   window.addEventListener('resize', () => { if (compare?.active) clip(); });
   compare = {
     active: false,
+    layer: () => beforeObjects,
+    position: () => position,
     sync: () => { if (compare?.active) drawBefore(); },
     stop() {
       if (!compare.active) return;

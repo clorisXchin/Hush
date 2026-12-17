@@ -71,7 +71,7 @@ test('the 3D page shows the card, wires the click, and draws the ribbon instead 
   const js = readFileSync(new URL('./map-3d.js', import.meta.url), 'utf8'), html = readFileSync(new URL('./map-3d.html', import.meta.url), 'utf8');
   for (const id of ['item-card', 'item-card-title', 'item-card-amount', 'item-card-facts', 'item-card-close']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(js, /setupInspect\(\(\) => plan\)/);
-  assert.match(js, /setupInspect\(\(\) => current\(\)\.plan\)/);
+  assert.match(js, /setupInspect\(\(\) => current\(\)\.plan, \{ beforeZoom: \(\) => stopFollowing\(\) \}\)/);
   assert.ok(js.includes('zoomToItem(item)') && js.includes('savedView') && js.includes('setSelected'), 'a click zooms in and highlights; closing zooms back out');
   assert.ok(js.includes("addRibbon(map, 'sim-walk')") && js.includes("addRibbon(before, 'b-walk')"));
   assert.ok(!/'sim-walk', type: 'circle'|id: 'b-walk', type: 'circle'/.test(js), 'the dots are gone');

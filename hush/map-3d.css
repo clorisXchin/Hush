@@ -138,3 +138,25 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(-
 @media(max-width:700px){.item-card{bottom:8px;width:calc(100vw - 16px)}}
 
 .preview-age{margin-top:2px;font-weight:700}
+
+/* Walk the street: a walker moves along the walkway in sun or shade, Before and After. */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.sim-walk{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sim-walk[hidden]{display:none}
+.sim-walk h2{margin:0;font-size:14px}
+.walk-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
+.walk-play,.walk-restart{min-height:42px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:inherit;font-weight:800;color:var(--ink);cursor:pointer}
+.walk-play{background:var(--ink);color:#fff;border-color:var(--ink)}
+.walk-play:disabled,.walk-restart:disabled{opacity:.5;cursor:default}
+.walk-speed{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--muted)}
+.walk-speed select{flex:1;min-width:0;min-height:42px;padding:0 6px;color:var(--ink)}
+.walk-follow{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600}
+.walk-readout{display:grid;gap:6px}
+.walk-row{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-left-width:5px;border-radius:8px;background:var(--paper)}
+.walk-row.is-sun{border-left-color:#f29b30}.walk-row.is-shade{border-left-color:#2f6db5}
+.walk-row .walk-name{font-weight:800}
+.walk-row .walk-where{justify-self:end;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;color:#fff;background:#d17d12}
+.walk-row.is-shade .walk-where{background:#2f6db5}
+.walk-row small{grid-column:1/-1;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.walk-result{margin:0;font-size:12.5px;font-weight:700}
+@media(prefers-reduced-motion:reduce){.walk-play,.walk-restart{transition:none}}

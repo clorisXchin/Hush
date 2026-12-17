@@ -10,6 +10,17 @@ export const CROWN = {
   mature: { height_m: 9, radius_m: 4 },
 };
 export const MAPPED_TREE = { height_m: 7, radius_m: 3 };
+// How long a planted tree is assumed to take to reach the "grown" size above. One figure for every species: Bunga Tanjung is a slow
+// grower (council guides say it takes about 20 years to mature fully) and Bungor Raya is faster, and the grown size here (9 m) is below
+// what these species can reach, so 15 years is a middle assumption. It is not a forecast: soil, care and species change it.
+export const GROWTH_YEARS = 15;
+// "Planting day", "About 8 years after planting": the age that goes with a point on the growth slider (0 to 1).
+export function ageText(growth) {
+  const g = Math.min(1, Math.max(0, Number(growth) || 0));
+  if (g === 0) return 'Planting day';
+  const years = Math.max(1, Math.round(g * GROWTH_YEARS));
+  return `About ${years} year${years === 1 ? '' : 's'} after planting`;
+}
 // Assumed sizes of the built items. A bus stop shelter is a roof over a waiting area beside the walkway; a covered walkway is a
 // roof directly over the walking line. Planning assumptions, to be replaced by the council's own designs.
 export const SHELTER = { length_m: 4, depth_m: 1.8, height_m: 2.6 };
