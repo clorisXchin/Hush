@@ -539,10 +539,71 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .street-ai-draft .proposal-section h4{margin:0 0 6px;text-transform:none;letter-spacing:0}
 .proposal-card-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 
-.proposal-summary{border:1px solid #e1e8e2;border-radius:10px;padding:2px 12px 6px;background:#fff}
-.proposal-summary-part{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 0;border-top:1px solid #edf1ed}
-.proposal-summary summary+.proposal-summary-part{border-top:0}
-.proposal-summary-part h5{margin:1px 0 0;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#52665b}
-.proposal-summary-lines{display:grid;gap:3px}
-.proposal-summary-lines p{margin:0;font-size:13px;line-height:1.4}
-.proposal-summary-lines p:not(:first-child){color:#52665b;font-size:12.5px}
+/* ---- Proposals panel: list and detail ---- */
+.pv-intro{margin:0 0 14px;color:#52665b;font-size:13px;line-height:1.5}
+.pv-list{display:grid;gap:12px}
+.pv-card{padding:16px;border:1px solid #dde5de;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(23,48,41,.05)}
+.pv-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.workspace-panel-content .pv-card-title{margin:0;font:800 17px/1.25 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-card-meta{margin:4px 0 14px;color:#52665b;font-size:12.5px}
+.pv-row,.pv-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pv-btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 16px;border:1px solid #c5d3c9;border-radius:10px;background:#fff;color:#173029;font:700 13px/1 "Figtree","Segoe UI",sans-serif;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+.pv-btn:hover{background:#eef4ef;border-color:#a9bfb0}
+.pv-btn.is-primary{border-color:#0b715c;background:#0b715c;color:#fff}
+.pv-btn.is-primary:hover{background:#095a49}
+.pv-btn.is-wide{flex:1 0 100%}
+.pv-btn:focus-visible,.pv-back:focus-visible,.pv-text:focus-visible{outline:3px solid #85cdb8;outline-offset:2px}
+.pv-btn:disabled{opacity:.55;cursor:default}
+.pv-back{display:inline-flex;align-items:center;min-height:36px;margin:-4px 0 10px;padding:0;border:0;background:none;color:#0b715c;font:700 13px/1 "Figtree","Segoe UI",sans-serif;cursor:pointer}
+.pv-back:hover{text-decoration:underline}
+.pv{display:grid;gap:16px}
+.pv-head{display:grid;gap:6px}
+.pv-kicker{margin:0;color:#0b715c;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.workspace-panel-content .pv-title{margin:0;font:800 24px/1.15 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pv-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:#e8eee9;color:#2d4a40;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pv-chip.is-published{background:#dcf1e6;color:#0b5e43}
+.pv-chip.is-draft{background:#fdf0d8;color:#8a5200}
+.pv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
+.pv-stat{padding:12px 10px;border:1px solid #dde5de;border-radius:12px;background:#fff;text-align:center}
+.pv-stat dd{margin:0;font:800 26px/1 "Bricolage Grotesque","Segoe UI",sans-serif;color:#0b715c}
+.pv-stat dt{margin-top:5px;color:#52665b;font-size:11.5px;font-weight:600}
+.pv-money{padding:14px 16px;border:1px solid #dde5de;border-radius:14px;background:#fff}
+.pv-money-figures{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.pv-money-figures strong{font:800 24px/1.1 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029;font-variant-numeric:tabular-nums}
+.pv-money-figures span{color:#52665b;font-size:12.5px}
+.pv-bar{height:8px;margin:10px 0 6px;border-radius:999px;background:#e5ece6;overflow:hidden}
+.pv-bar span{display:block;height:100%;border-radius:999px;background:#0b715c}
+.pv-bar span.is-over{background:#c0392b}
+.pv-costs{width:100%;margin-top:6px;border-collapse:collapse;font-size:13px}
+.pv-costs td{padding:8px 0;border-top:1px solid #edf1ed;vertical-align:top}
+.pv-costs tr:first-child td{border-top:1px solid #dde5de}
+.pv-costs td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
+.pv-note{margin:0;padding:10px 12px;border:1px solid #f0cf9c;border-radius:10px;background:#fff6e8;color:#6b4a10;font-size:12.5px;line-height:1.45}
+.pv-summary{border:1px solid #dde5de;border-radius:14px;background:#fff;overflow:hidden}
+.pv-summary>summary{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;font:800 15px/1.2 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029;cursor:pointer;list-style:none}
+.pv-summary>summary::-webkit-details-marker{display:none}
+.pv-summary>summary::after{content:"";width:8px;height:8px;border-right:2px solid #52665b;border-bottom:2px solid #52665b;transform:rotate(45deg);transition:transform .15s}
+.pv-summary[open]>summary::after{transform:rotate(-135deg)}
+.pv-part{display:grid;gap:3px;padding:11px 16px;border-top:1px solid #edf1ed}
+.pv-part h5{margin:0;color:#0b715c;font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.pv-part-lines{display:grid;gap:3px}
+.pv-part-lines p{margin:0;font-size:13.5px;line-height:1.45;color:#173029}
+.pv-part-lines p:not(:first-child){color:#52665b;font-size:12.5px}
+.pv-history{display:grid;gap:10px;padding-top:4px}
+.workspace-panel-content .pv-history h4{margin:0;font:800 15px/1.2 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-timeline{position:relative;margin:0;padding:0;list-style:none}
+.pv-timeline::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:#dde5de}
+.pv-version{position:relative;padding:0 0 16px 26px}
+.pv-version:last-child{padding-bottom:0}
+.pv-version::before{content:"";position:absolute;left:0;top:4px;width:12px;height:12px;border:2px solid #b8cbbf;border-radius:50%;background:#f5f4ee}
+.pv-version.is-current::before{border-color:#0b715c;background:#0b715c}
+.pv-version-head{display:flex;align-items:center;gap:8px;font-size:14px;color:#173029}
+.pv-version p{margin:3px 0 0}
+.pv-version-meta{color:#52665b;font-size:12px}
+.pv-version-ask{color:#2d4a40;font-size:12.5px;font-style:italic}
+.pv-version-changes{color:#52665b;font-size:12.5px;line-height:1.4}
+.pv-version-actions{display:flex;gap:14px;margin-top:6px}
+.pv-text{padding:0;border:0;background:none;color:#0b715c;font:700 12.5px/1.2 "Figtree","Segoe UI",sans-serif;text-decoration:none;cursor:pointer}
+.pv-text:hover{text-decoration:underline}
+@media(max-width:420px){.workspace-panel-content .pv-title{font-size:21px}.pv-btn{flex:1 1 auto}.pv-stat dd{font-size:23px}}
