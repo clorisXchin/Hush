@@ -88,6 +88,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .row-txt small{font-size:13px;color:var(--sub)}
 .row .bm{color:var(--blue);flex:none}
 .note-foot{font-size:12.5px;color:var(--sub);line-height:1.4;margin:14px 0 0}
+.council-link{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;color:var(--ink);text-decoration:none;background:#fff}
+.council-link:hover{background:#f1f3f4}
+.council-link .ico{flex:none;width:40px;height:40px;border-radius:50%;background:#e2f1ed;color:var(--teal);display:grid;place-items:center}
+.council-link b{display:block;font-size:15px;font-weight:500}
+.council-link small{display:block;margin-top:2px;color:var(--sub);font-size:13px}
 .empty{padding:40px 8px;text-align:center;color:var(--sub)}
 .empty b{display:block;color:var(--ink);font-size:17px;font-weight:500;margin-bottom:6px}
 .empty p{margin:0;font-size:14px;line-height:1.4}
@@ -513,7 +518,7 @@ const VIEWS={
  },
  you(){
   const list=PLACES.filter(p=>S.saved.has(p.id));
-  return `<section class="page tabbed"><h1 class="page-title">You</h1><div class="page-scroll"><h3 style="font-size:15px;font-weight:500;margin:0 0 6px">Saved places</h3>${list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No saved places yet</b><p>Open a place and tap Save. It will appear here.</p></div>'}</div></section>${tabsHtml('you')}`;
+  return `<section class="page tabbed"><h1 class="page-title">You</h1><div class="page-scroll"><h3 style="font-size:15px;font-weight:500;margin:0 0 6px">Saved places</h3>${list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No saved places yet</b><p>Open a place and tap Save. It will appear here.</p></div>'}<h3 style="font-size:15px;font-weight:500;margin:22px 0 8px">Hush for councils</h3><a class="council-link" href="./v2-map.html?portal=brickfields"><span class="ico" aria-hidden="true">${I.g}</span><span><b>Open the council planner</b><small>Review street reports, priorities and proposals</small></span></a></div></section>${tabsHtml('you')}`;
  },
  pick(){const t=S.pickFor==='from'?'Choose start':'Choose destination';
   return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="pickBack" aria-label="Back to route">${I.back}</button><input id="pq" class="field" type="search" placeholder="${t}" aria-label="${t}" value="${esc(S.query)}" autocomplete="off"></div>
@@ -918,7 +923,7 @@ const ACT={
  search(){S.query='';S.cat='All';go('search');},
  back(){go('explore');},
  close(){go('explore');},
- account(){toast('Sign-in is not available in this version');},
+ account(){go('you');},
  locate(){map.setView(ll(S.pos),16);},
  bridges(){S.bridgeLayer=!S.bridgeLayer;S.bridgeId=null;render();if(S.bridgeLayer)loadBridges().then(()=>{if(S.screen==='explore'&&S.bridgeLayer)render();});},
  closeBridge(){S.bridgeId=null;render();},
