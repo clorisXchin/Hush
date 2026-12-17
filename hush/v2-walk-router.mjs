@@ -131,7 +131,7 @@ export function createWalkRouter(graph) {
     }
     if (!previous.has(goal)) throw new WalkRouteError('No walking route was found between these places.', 'no-route');
     const steps = [];
-    for (let node = goal; node !== start; node = previous.get(node).node) steps.unshift({ node, ...previous.get(node) });
+    for (let node = goal; node !== start; node = previous.get(node).node) steps.unshift({ ...previous.get(node), node });
     return steps;
   }
 
