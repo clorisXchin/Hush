@@ -2,8 +2,8 @@
 // always shows the saved version: problems and fixes, what changes after, steps and KPIs, and an
 // "Ask for changes" conversation. A change is a preview until it is accepted; only accepted changes
 // become a new version, and only saved versions open in 3D.
-import { StaffCodeNeeded, getOfficerName, setOfficerName, setStaffCode, staffRequest } from './v2-staff.mjs';
-import { explainProblems, benefitsOf } from './v2-site.mjs';
+import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
+import { explainProblems, benefitsOf, shadeTable, stretchShade } from './v2-site.mjs';
 import { STATUS_LABELS } from './v2-proposal.mjs';
 import { proposalCorridor } from './v2-plan-layout.mjs';
 
@@ -124,42 +124,6 @@ function changeTable(rows) {
   return table;
 }
 
-// One numbered section of the six-section council proposal.
-function numbered(number, title, ...children) {
-  const box = node('section', 'proposal-section');
-  const head = node('h4');
-  head.append(node('span', '', String(number)), document.createTextNode(title));
-  box.append(head, ...children.filter(Boolean));
-  return box;
-}
-const field = (label, value) => {
-  if (!value) return null;
-  const p = node('p');
-  p.append(node('b', '', `${label}: `), document.createTextNode(value));
-  return p;
-};
-const bullets = (items, title) => {
-  if (!items?.length) return null;
-  const wrap = node('div');
-  if (title) wrap.append(node('h5', '', title));
-  const list = node('ul');
-  for (const item of items) list.append(node('li', '', item));
-  wrap.append(list);
-  return wrap;
-};
-function inputList(inputs) {
-  if (!inputs?.length) return null;
-  const wrap = node('div');
-  wrap.append(node('h5', '', 'Inputs'));
-  const list = node('ul', 'proposal-inputs');
-  for (const input of inputs) {
-    const item = node('li');
-    item.append(node('span', '', input.name), node('span', `proposal-badge is-${input.status}`, STATUS_LABELS[input.status] || input.status));
-    list.append(item);
-  }
-  wrap.append(list);
-  return wrap;
-}
 function costList(plan) {
   const items = node('ul', 'proposal-costs');
   for (const line of plan.cost_breakdown || []) items.append(node('li', '', `${line.item}: ${money(line.cost_rm)}`));
@@ -177,10 +141,162 @@ function printCard(card, proposal, version) {
   header.append(node('p', '', 'Hush · Brickfields street proposal'), node('h1', '', proposal.street),
     node('p', '', `AI draft for council review · printed ${new Date().toLocaleString('en-MY')}`));
   const copy = card.cloneNode(true);
-  copy.querySelectorAll('.proposal-chat, button, a, .street-ai-draft-head').forEach(element => element.remove());
+  copy.querySelectorAll('.proposal-chat, .hc-chat, .pd-chat, .street-ai-footnote, button, a, .street-ai-draft-head').forEach(element => element.remove());
   doc.append(header, ...copy.childNodes);
   target.replaceChildren(doc);
   window.print();
+}
+
+// ---- The six-section proposal as a page you can read at a glance ------------------------------------------------------
+// A banner with the decision and four figures, then one short card for each section. The figures come from the saved plan
+// and the shade estimate, never from the AI's text.
+export function glanceFigures(plan, site) {
+  const figures = [];
+  const cost = Number(plan.cost_rm), budget = Number(plan.budget_rm);
+  if (Number.isFinite(cost) && cost > 0) {
+    figures.push({ value: money(cost), label: budget > 0 ? `Estimated cost, of ${money(budget)} budget` : 'Estimated cost',
+      meter: budget > 0 ? Math.min(100, Math.round(cost / budget * 100)) : null, over: budget > 0 && cost > budget });
+  }
+  const trees = (plan.trees || []).length;
+  if (trees) figures.push({ value: String(trees), label: trees === 1 ? 'New tree' : 'New trees' });
+  const covered = Math.round((plan.walkways || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0));
+  if (covered) figures.push({ value: `${covered} m`, label: 'Covered walkway' });
+  const shelters = (plan.shelters || []).length;
+  if (shelters) figures.push({ value: String(shelters), label: shelters === 1 ? 'Bus stop shelter' : 'Bus stop shelters' });
+  const repaired = Math.round((plan.repairs || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0));
+  if (repaired) figures.push({ value: `${repaired} m`, label: 'Footpath repaired' });
+  if (site) {
+    const table = shadeTable(plan, site, [9]);
+    const before = stretchShade(table, 'existing', 0, 1, [9]), after = stretchShade(table, 'proposed', 0, 1, [9]);
+    if (before !== null && after !== null) figures.push({ value: `${before}% → ${after}%`, label: 'Walkway in shade at 9:00, before and after' });
+  }
+  return figures;
+}
+// The first sentence of an AI paragraph, to read in bold, and the rest. A short text has no rest.
+export function splitLead(text) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const match = value.match(/^(.{20,}?[.!?])\s+(\S.*)$/);
+  return match ? { lead: match[1], rest: match[2] } : { lead: value, rest: '' };
+}
+export const plainUnit = text => String(text ?? '').replace(/^pending:\s*/i, '').trim() || 'to be confirmed by council';
+
+const pdCard = (number, title, className, ...children) => {
+  const box = node('section', `pd-card${className ? ` ${className}` : ''}`);
+  const head = node('h3');
+  if (number) head.append(node('span', 'pd-num', String(number)));
+  head.append(document.createTextNode(title));
+  box.append(head, ...children.filter(Boolean));
+  return box;
+};
+const pdList = (items, className = '') => {
+  if (!items?.length) return null;
+  const list = node('ul', `pd-list ${className}`.trim());
+  for (const item of items) list.append(node('li', '', item));
+  return list;
+};
+// A tagged line: "Problem", "Recommended" and so on. The recommended text starts in bold.
+function pdRow(tag, label, text) {
+  if (!text) return null;
+  const row = node('div', 'pd-row');
+  const body = node('p');
+  if (tag === 'rec') {
+    const { lead, rest } = splitLead(text);
+    body.append(node('b', '', lead), document.createTextNode(rest ? ` ${rest}` : ''));
+  } else body.textContent = text;
+  row.append(node('span', `pd-tag is-${tag}`, label), body);
+  return row;
+}
+const pdRows = rows => {
+  const group = node('div', 'pd-rows');
+  group.append(...rows.map(([tag, label, text]) => pdRow(tag, label, text)).filter(Boolean));
+  return group;
+};
+const pdLead = text => {
+  const { lead, rest } = splitLead(text);
+  return [node('p', 'pd-lead', lead), rest ? node('p', 'pd-rest', rest) : null];
+};
+const pdSub = text => node('h4', 'pd-sub', text);
+
+function pdGlance(draft, plan, site) {
+  const box = node('section', 'pd-glance');
+  box.setAttribute('aria-label', 'At a glance');
+  box.append(node('p', 'pd-eyebrow', 'Decision requested'), node('p', 'pd-decision', draft.decision.action),
+    node('span', 'pd-unit', `Responsible unit: ${plainUnit(draft.decision.responsible_unit)}`));
+  const tiles = node('div', 'pd-tiles');
+  for (const figure of glanceFigures(plan, site)) {
+    const tile = node('div', 'pd-tile');
+    tile.append(node('b', '', figure.value), node('span', '', figure.label));
+    if (figure.meter !== null && figure.meter !== undefined) {
+      const meter = node('div', `pd-meter${figure.over ? ' is-over' : ''}`);
+      const fill = node('i');
+      fill.style.width = `${figure.meter}%`;
+      meter.append(fill);
+      tile.append(meter);
+    }
+    tiles.append(tile);
+  }
+  box.append(tiles);
+  if (draft.implementation?.next_milestone) {
+    const next = node('div', 'pd-next');
+    next.append(node('b', '', 'Next milestone'), node('span', '', draft.implementation.next_milestone));
+    box.append(next);
+  }
+  return box;
+}
+function pdInputs(inputs) {
+  if (!inputs?.length) return null;
+  const wrap = node('div', 'pd-chips');
+  wrap.setAttribute('aria-label', 'Inputs');
+  for (const input of inputs) {
+    const status = String(input.status).toLowerCase();
+    const chip = node('span', `pd-input is-${status}`);
+    chip.append(node('i'), document.createTextNode(`${input.name}: ${STATUS_LABELS[input.status] || STATUS_LABELS[status] || input.status}`));
+    wrap.append(chip);
+  }
+  return wrap;
+}
+function pdCost(plan) {
+  const table = node('table', 'pd-cost');
+  for (const line of plan.cost_breakdown || []) {
+    const row = node('tr');
+    row.append(node('td', '', line.item), node('td', '', money(line.cost_rm)));
+    table.append(row);
+  }
+  const total = node('tr');
+  total.append(node('td', '', 'Estimated cost'), node('td', '', money(plan.cost_rm)));
+  table.append(total);
+  return table;
+}
+// The cards under the banner, in order. Section 4's costs and the problem tables come from the saved plan.
+function pdCards(draft, plan, version, site) {
+  const column = (title, ...children) => {
+    const col = node('div', 'pd-col');
+    col.append(node('h4', '', title), ...children.filter(Boolean));
+    return col;
+  };
+  const cols = node('div', 'pd-cols');
+  cols.append(column('Cost', pdCost(plan)));
+  const { constraints, exclusions, to_obtain: toObtain } = draft.delivery;
+  if (constraints?.length || exclusions?.length) {
+    const col = column('Delivery constraints', pdList(constraints));
+    if (exclusions?.length) col.append(pdSub('Exclusions'), pdList(exclusions));
+    cols.append(col);
+  }
+  if (toObtain?.length) cols.append(column('To obtain before pricing', pdList(toObtain, 'is-checks')));
+  const impact = draft.impact;
+  return [
+    pdCard(2, 'Location and priority', '', ...pdLead(draft.location.summary), pdList(draft.location.reasons), pdInputs(draft.inputs)),
+    pdCard(3, 'Recommended works', '', pdRows([['problem', 'Problem', draft.works.problem], ['rec', 'Recommended', draft.works.recommended],
+      ['alt', 'Alternative', draft.works.alternative], ['phase', 'Phasing', draft.works.phasing]])),
+    pdCard(4, 'Preliminary cost and delivery', 'is-wide', cols, ...(version.concerns || []).map(concern => node('p', 'proposal-concern', concern)),
+      node('p', 'pd-rest', 'Allowances are Hush planning figures, not contractor quotations. The footpath repair rate is assumed.')),
+    pdCard(5, 'Implementation and handover', '', pdRows([['alt', 'Owner', plainUnit(draft.implementation.owner)], ['phase', 'Next', draft.implementation.next_milestone]]),
+      draft.implementation.checks?.length ? pdSub('Remaining site checks') : null, pdList(draft.implementation.checks, 'is-checks')),
+    pdCard(6, 'Expected impact and verification', '', ...pdLead(impact.beneficiaries),
+      impact.verification?.length ? pdSub('What the council can check') : null, pdList(impact.verification, 'is-checks')),
+    pdCard(null, 'Problems and fixes', 'is-wide', problemTables(plan, site)),
+    pdCard(null, 'What changes after', 'is-wide', benefitList(plan, site)),
+  ];
 }
 
 // state: { proposal, version } from the server. chats keep the conversation per proposal while the page is open.
@@ -217,27 +333,18 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   sheet.target = '_blank';
   sheet.rel = 'noopener';
   actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view, sheet);
-  card.append(actions);
+  if (!draft.works) card.append(actions);
   if (draft.works) {
-    // The six-section council proposal. Section 4's costs and the problem tables come from the saved plan.
-    card.append(numbered(1, 'Decision requested', node('p', '', draft.decision.action), field('Responsible unit', draft.decision.responsible_unit || 'to be confirmed by council')),
-      numbered(2, 'Location and priority', node('p', '', draft.location.summary), bullets(draft.location.reasons), inputList(draft.inputs)),
-      numbered(3, 'Recommended works and alternative', field('Problem', draft.works.problem), field('Recommended', draft.works.recommended),
-        field('Alternative', draft.works.alternative), field('Phasing', draft.works.phasing)),
-      numbered(4, 'Preliminary cost and delivery constraints', costList(plan),
-        ...(version.concerns || []).map(concern => node('p', 'proposal-concern', concern)),
-        node('p', 'proposal-small', 'Allowances are Hush planning figures, not contractor quotations. The footpath repair rate is assumed.'),
-        bullets(draft.delivery.constraints, 'Delivery constraints'), bullets(draft.delivery.exclusions, 'Exclusions'),
-        bullets(draft.delivery.to_obtain, 'To obtain before pricing')));
-    section('Problems and fixes');
-    card.append(problemTables(plan, site));
-    section('What changes after');
-    card.append(benefitList(plan, site));
-    card.append(numbered(5, 'Implementation and handover', bullets(draft.implementation.checks, 'Remaining site checks'),
-        field('Proposed owner', draft.implementation.owner || 'to be confirmed by council'), field('Next milestone', draft.implementation.next_milestone)),
-      numbered(6, 'Expected impact and verification', node('p', '', draft.impact.beneficiaries), bullets(draft.impact.verification, 'What the council can check')));
-    card.append(askForChanges({ proposal, version, chat, rerender, onSaved }));
-    card.append(node('p', 'street-ai-footnote', 'Saved. Changes are proposals until the council publishes them. AI can be wrong: check every section before use.'));
+    // The six-section council proposal, as a banner and one short card per section (see pdCards).
+    card.classList.add('pd-root');
+    head.classList.add('pd-bar');
+    head.append(actions);
+    card.append(pdGlance(draft, plan, site));
+    const grid = node('div', 'pd-grid');
+    grid.append(...pdCards(draft, plan, version, site));
+    const chatBox = node('div', 'pd-chat');
+    chatBox.append(askForChanges({ proposal, version, chat, rerender, onSaved }));
+    card.append(grid, chatBox, node('p', 'street-ai-footnote', 'Saved. Changes are proposals until the council publishes them. AI can be wrong: check every section before use.'));
     container.replaceChildren(card);
     return;
   }
@@ -284,19 +391,20 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   container.replaceChildren(card);
 }
 
+// The chat under the saved proposal: a short conversation with the AI, the preview of a requested change, and the message box.
+// Messages are plain bubbles (the avatar says who is speaking); the speaker's name is in the page for screen readers only.
+const SEND_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function askForChanges({ proposal, version, chat, rerender, onSaved }) {
-  // The chat layout from the six-section proposal: conversation, preview, then the message box.
-  const box = node('section', 'proposal-chat');
+  const box = node('section', 'hc-chat');
   box.setAttribute('aria-label', 'Ask about this proposal or request a change');
-  const brand = node('div', 'proposal-chat-brand');
-  const mascot = node('img', 'proposal-chat-mascot');
-  mascot.src = './assets/hush-ai-mascot.png';
-  mascot.alt = 'HUSH AI mascot';
-  brand.append(mascot);
-  const brandCopy = node('div', 'proposal-chat-brand-copy');
-  brandCopy.append(node('strong', '', 'HUSH AI'), node('h4', '', 'Ask about this proposal or request a change'));
-  brand.append(brandCopy);
-  box.append(brand);
+  const head = node('header', 'hc-head');
+  const logo = node('img', 'hc-logo');
+  logo.src = './assets/hush-ai-mascot.png';
+  logo.alt = '';
+  const title = node('div');
+  title.append(node('strong', '', 'HUSH AI'), node('span', '', 'Ask about this proposal or request a change'));
+  head.append(logo, title);
+  box.append(head);
   const say = (role, text, extra = {}) => chat.messages.push({ role, text, ...extra });
   async function run(work) {
     chat.busy = true; rerender();
@@ -305,83 +413,113 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
       if (error instanceof StaffCodeNeeded) { chat.needsCode = true; say('note', 'Enter the staff access code to change proposals.'); }
       else say('note', error.message || 'Something went wrong. Please try again.');
     }
-    chat.busy = false; rerender();
+    chat.busy = false; chat.focusInput = true; rerender();
   }
 
-  const log = node('ol', 'proposal-turns');
-  log.setAttribute('aria-live', 'polite');
-  const turn = (className, who, text) => {
-    const item = node('li', `proposal-turn ${className}`);
-    const content = node('div', 'proposal-turn-content');
-    if (className.includes('is-assistant')) {
-      const avatar = node('img', 'proposal-turn-mascot');
+  const message = (role, content) => {
+    const item = node('li', `hc-msg is-${role}`);
+    if (role === 'assistant') {
+      const avatar = node('img', 'hc-avatar');
       avatar.src = './assets/hush-ai-mascot.png';
       avatar.alt = '';
       item.append(avatar);
     }
-    if (who) content.append(node('span', 'proposal-who', who));
-    content.append(node('p', '', text));
-    item.append(content);
+    const bubble = node('div', 'hc-bubble');
+    bubble.append(node('span', 'hc-sr', role === 'you' ? 'You: ' : 'HUSH AI: '), content);
+    item.append(bubble);
     return item;
   };
-  for (const message of chat.messages.slice(-8)) log.append(message.role === 'you' ? turn('is-officer', 'You', message.text)
-    : message.role === 'reply' ? turn('is-assistant', 'HUSH AI', message.text) : turn('is-note', '', message.text));
-  if (chat.busy) log.append(turn('is-assistant', 'HUSH AI', 'Reviewing your requested changes…'));
-  if (log.childNodes.length) box.append(log);
+  const log = node('ol', 'hc-log');
+  log.setAttribute('aria-live', 'polite');
+  for (const entry of chat.messages.slice(-12)) {
+    if (entry.role === 'you') log.append(message('you', node('p', '', entry.text)));
+    else if (entry.role === 'reply') log.append(message('assistant', node('p', '', entry.text)));
+    else log.append(node('li', 'hc-note', entry.text));
+  }
+  if (chat.busy) {
+    const wait = node('div');
+    const dots = node('span', 'hc-typing');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(node('i'), node('i'), node('i'));
+    wait.append(dots, node('span', 'hc-sr', 'Reviewing your request…'));
+    log.append(message('assistant', wait));
+  }
+  if (log.childNodes.length) {
+    box.append(log);
+    // Show the newest message once the chat is on the page.
+    requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+  }
 
   if (chat.preview) {
     const preview = chat.preview;
-    const card = node('section', 'proposal-preview');
-    card.append(node('p', 'proposal-preview-title', 'Preview, not saved'));
-    if (preview.explanation) card.append(node('p', '', preview.explanation));
+    const card = node('section', 'hc-preview');
+    card.append(node('p', 'hc-preview-title', 'Preview, not saved'));
+    if (preview.explanation) card.append(node('p', 'hc-preview-text', preview.explanation));
     card.append(changeTable(preview.changed_fields));
     for (const concern of preview.concerns || []) card.append(node('p', 'proposal-concern', concern));
     if (preview.ignored?.length) card.append(node('p', 'workspace-muted', 'Some parts of the request could not be applied and were left out.'));
-    const actions = node('div', 'proposal-actions');
-    actions.append(button('Accept and save', () => run(async () => {
+    const actions = node('div', 'hc-actions');
+    const accept = button('Accept and save', () => run(async () => {
       const saved = await staffRequest(`/api/proposals/${encoded(proposal.id)}/versions`, { method: 'POST', body: {
-        base_version: preview.base_version, patch: preview.patch, instruction: preview.instruction,
-        explanation: preview.explanation, officer_name: getOfficerName() || undefined } });
+        base_version: preview.base_version, patch: preview.patch, instruction: preview.instruction, explanation: preview.explanation } });
       chat.preview = null;
-      say('note', 'Changes saved successfully.');
+      say('note', 'Changes saved.');
       await onSaved(saved.version.version);
-    }), 'workspace-primary'));
-    actions.append(button('Reject', () => { chat.preview = null; say('note', 'Preview discarded. Nothing was saved.'); rerender(); }, 'workspace-secondary'));
-    card.append(actions);
-    card.append(node('p', 'workspace-muted', 'Type another request below to adjust this preview before saving.'));
+    }), 'hc-btn is-primary');
+    const reject = button('Reject', () => { chat.preview = null; say('note', 'Preview discarded. Nothing was saved.'); rerender(); }, 'hc-btn');
+    accept.disabled = reject.disabled = chat.busy;
+    actions.append(accept, reject);
+    card.append(actions, node('p', 'hc-hint', 'Type another request below to adjust this preview before saving.'));
     box.append(card);
   }
 
   if (chat.needsCode) {
+    const gate = node('div', 'hc-code');
     const label = node('label', 'workspace-label', 'Staff access code');
     const input = node('input', 'workspace-field');
     input.type = 'password'; input.autocomplete = 'off';
     label.append(input);
-    box.append(label, button('Continue', () => {
+    gate.append(label, button('Continue', () => {
       if (!input.value.trim()) return;
       setStaffCode(input.value.trim()); chat.needsCode = false; rerender();
-    }, 'workspace-primary'));
+    }, 'hc-btn is-primary'));
+    box.append(gate);
     return box;
   }
 
-  const form = node('form', 'proposal-chat-form');
+  const form = node('form', 'hc-composer');
   form.noValidate = true;
-  const label = node('label', 'proposal-sr', chat.preview ? 'Adjust the preview' : 'Message to the AI');
-  const text = node('textarea');
+  const text = node('textarea', 'hc-input');
   text.id = `proposal-change-${proposal.id}`;
+  text.rows = 1; text.maxLength = 500; text.value = chat.text;
+  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the footpath repair' : 'Ask a question or describe a change';
+  const label = node('label', 'hc-sr', chat.preview ? 'Adjust the preview' : 'Message to the AI');
   label.htmlFor = text.id;
-  text.rows = 2; text.maxLength = 500; text.value = chat.text;
-  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the footpath repair'
-    : 'For example: move the trees to the stretch with least shade, shorten the site checks, or why this street?';
-  text.addEventListener('input', () => { chat.text = text.value; });
-  const chips = node('div', 'proposal-examples');
-  for (const example of CHANGE_EXAMPLES) chips.append(button(example, () => { chat.text = example; text.value = example; text.focus(); }, 'proposal-example'));
-  const go = node('button', 'proposal-button', 'Send');
-  go.type = 'submit';
+  const send = node('button', 'hc-send');
+  send.type = 'submit';
+  send.setAttribute('aria-label', 'Send message');
+  send.innerHTML = SEND_ICON;
+  const fit = () => { text.style.height = 'auto'; text.style.height = `${Math.min(120, text.scrollHeight)}px`; };
+  const ready = () => { send.disabled = chat.busy || text.value.trim().length < 3; };
+  // Example requests: a short list while the chat is empty, then a single row to scroll along above the message box.
+  const chips = node('div', log.childNodes.length ? 'hc-chips is-row' : 'hc-chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Example requests');
+  for (const example of CHANGE_EXAMPLES) chips.append(button(example, () => { chat.text = example; text.value = example; fit(); ready(); text.focus(); }, 'hc-chip'));
+  if (!log.childNodes.length) {
+    const welcome = node('div', 'hc-welcome');
+    welcome.append(node('p', '', 'Ask why a street was chosen, or describe a change in plain words. The AI proposes it first and nothing is saved until you accept.'), chips);
+    box.append(welcome);
+  } else box.append(chips);
+
+  text.addEventListener('input', () => { chat.text = text.value; fit(); ready(); });
+  text.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!send.disabled) form.requestSubmit(); }
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     const instruction = text.value.trim();
-    if (instruction.length < 3) { text.focus(); return; }
+    if (instruction.length < 3 || chat.busy) { text.focus(); return; }
     run(async () => {
       say('you', instruction);
       chat.text = '';
@@ -396,16 +534,18 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
       }
     });
   });
-  go.disabled = chat.busy; text.disabled = chat.busy;
-  if (chat.busy) go.setAttribute('aria-busy', 'true');
-  const nameLabel = node('label', 'workspace-label proposal-name', 'Your name (shown in the history)');
-  const name = node('input', 'workspace-field');
-  name.maxLength = 60; name.value = getOfficerName();
-  name.addEventListener('change', () => setOfficerName(name.value.trim()));
-  nameLabel.append(name);
-  form.append(label, text, go);
-  box.append(chips, form, node('p', 'proposal-small',
-    'Messages go to the AI with the street data. It can change the wording of any section and the trees and repairs. '
-    + 'Costs, positions and shade are recalculated by the system, and nothing is saved until you accept the preview.'), nameLabel);
+  text.disabled = chat.busy;
+  if (chat.busy) send.setAttribute('aria-busy', 'true');
+  ready();
+  const field = node('div', 'hc-field');
+  field.append(text, send);
+  form.append(label, field);
+  box.append(form, node('p', 'hc-foot',
+    'The AI can change wording, trees and repairs. Costs, positions and shade are recalculated by the system, and nothing is saved until you accept the preview.'));
+  requestAnimationFrame(() => {
+    fit();
+    if (chat.focusInput && !chat.busy) { chat.focusInput = false; text.focus(); }
+  });
   return box;
 }
+
