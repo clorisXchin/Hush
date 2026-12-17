@@ -371,6 +371,8 @@ async function init() {
   map.addSource('reports', { type: 'geojson', data: collection([]) });
   objects = makeObjectsLayer();
   map.addLayer(objects, firstLabel);
+  // The green walking lines were added on top of everything, so they cover the walker and the trees. Put them under the objects.
+  map.moveLayer('walks', 'hush-objects');
   map.addLayer({ id: 'fix-hit', type: 'circle', source: 'fixes', paint: {
     'circle-radius': 15, 'circle-color': '#ffffff', 'circle-opacity': .01,
   } });
@@ -495,23 +497,27 @@ function setupInspect(planNow, hooks = {}) {
 // The walkway in sun or shade as a ribbon on the ground: one continuous strip, 2.6 m wide at every zoom, blue where shaded and orange where in
 // the sun, with a white edge. `id` is the source and the ribbon layer; the white edge is `${id}-casing`. Filled with setRibbon().
 const RIBBON_BLUE = '#1f6feb', RIBBON_ORANGE = '#ff8c1a';
-function addRibbon(target, id) {
+// `below` is the layer to sit under. On the main map it is the objects layer, so the ribbon is drawn before the trees, roofs and walker
+// and they stay in front of it; without it, a line layer added after a custom layer is drawn over the walker.
+function addRibbon(target, id, below) {
   const lat = center[1];
   const width = metres => ['interpolate', ['exponential', 2], ['zoom'], 15, metres * pixelsPerMetre(lat, 15), 21, metres * pixelsPerMetre(lat, 21)];
   target.addSource(id, { type: 'geojson', data: collection([]) });
   const layout = { 'line-cap': 'butt', 'line-join': 'round' };
-  target.addLayer({ id: `${id}-casing`, type: 'line', source: id, layout, paint: { 'line-color': '#ffffff', 'line-width': width(RIBBON.casing_m) } });
-  target.addLayer({ id, type: 'line', source: id, layout, paint: { 'line-color': ['case', ['get', 'shaded'], RIBBON_BLUE, RIBBON_ORANGE], 'line-width': width(RIBBON.width_m) } });
+  target.addLayer({ id: `${id}-casing`, type: 'line', source: id, layout, paint: { 'line-color': '#ffffff', 'line-width': width(RIBBON.casing_m) } }, below);
+  target.addLayer({ id, type: 'line', source: id, layout, paint: { 'line-color': ['case', ['get', 'shaded'], RIBBON_BLUE, RIBBON_ORANGE], 'line-width': width(RIBBON.width_m) } }, below);
 }
 const ribbonData = samples => collection(walkRuns(samples).map((run, index) => feature(index, { type: 'LineString', coordinates: run.coordinates }, { shaded: run.shaded })));
 // The shade of buildings and trees on the ground, and the walkway in sun or shade. Shared by the implementation view
 // and the preview, which fill them with setData().
 function addShadeLayers(beforeLayer) {
+  // Both ground layers go under the objects layer, so the walker, trees and roofs are never painted over by shade or the ribbon.
+  const ground = map.getLayer('hush-objects') ? 'hush-objects' : beforeLayer;
   map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
     'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', 'covered-walkway', '#2f6db5', 'shelter-roof', '#2f6db5', '#666'],
-    'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
-  addRibbon(map, 'sim-walk');
+    'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, ground);
+  addRibbon(map, 'sim-walk', ground);
 }
 // ---- Preview changes in 3D ---------------------------------------------------------------------
 // The plan chosen in the plan dialog, drawn on the street. The trees stand where the placement rules put them (the same
@@ -669,15 +675,18 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
 
   // The mapped trees are drawn as muted 3D models instead of dots here.
   map.setLayoutProperty('mapped-trees', 'visibility', 'none');
+  // The corridor line and the repair patches lie on the ground, so they go under the objects layer like the shade and the ribbon:
+  // the walker, trees and roofs are then never drawn under them.
+  const ground = map.getLayer('hush-objects') ? 'hush-objects' : beforeLayer;
   map.addSource('sim-corridor', { type: 'geojson', data: feature('corridor', { type: 'LineString', coordinates: plan.corridor }) });
   map.addLayer({ id: 'sim-corridor', type: 'line', source: 'sim-corridor', paint: {
-    'line-color': '#17332c', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-opacity': .7 } }, beforeLayer);
+    'line-color': '#17332c', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-opacity': .7 } }, ground);
   map.addSource('sim-repairs', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-repairs', type: 'fill', source: 'sim-repairs', paint: {
-    'fill-color': ['match', ['get', 'state'], 'damaged', '#9a4a2c', '#7d8fa3'], 'fill-opacity': ['match', ['get', 'state'], 'damaged', .55, .8] } }, beforeLayer);
+    'fill-color': ['match', ['get', 'state'], 'damaged', '#9a4a2c', '#7d8fa3'], 'fill-opacity': ['match', ['get', 'state'], 'damaged', .55, .8] } }, ground);
   map.addLayer({ id: 'sim-repairs-edge', type: 'line', source: 'sim-repairs', paint: {
     'line-color': ['match', ['get', 'state'], 'damaged', '#6e2a14', '#4c5d70'], 'line-width': 2,
-    'line-dasharray': ['match', ['get', 'state'], 'damaged', ['literal', [1.5, 1]], ['literal', [1, 0]]] } }, beforeLayer);
+    'line-dasharray': ['match', ['get', 'state'], 'damaged', ['literal', [1.5, 1]], ['literal', [1, 0]]] } }, ground);
   addShadeLayers(beforeLayer);
   map.addSource('sim-issues', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-issues', type: 'circle', source: 'sim-issues', paint: {
@@ -1132,6 +1141,7 @@ function setupCompare(view) {
       addRibbon(before, 'b-walk');
       beforeObjects = makeObjectsLayer(() => viewItems('existing', view.sets));
       before.addLayer(beforeObjects, label);
+      before.moveLayer('b-walks', 'hush-objects');
       map.on('move', follow);
     }
     compare.active = true;
