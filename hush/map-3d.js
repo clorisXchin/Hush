@@ -300,11 +300,10 @@ async function init() {
 }
 
 // ---- Implementation view ------------------------------------------------------------------------
-// Everything drawn here comes from the saved proposal version: the new trees, sails and footpath repairs,
+// Everything drawn here comes from the saved proposal: the new trees, sails and footpath repairs,
 // their positions, the estimated shade, the problems they answer and the possible issues. Before shows the
 // street as it is (mapped trees, damaged footpath); After adds the saved proposal. The camera is shared.
 const SEVERITY_COLOURS = { high: '#b3261e', medium: '#d08a1f', low: '#6b8f7b', info: '#9aa7a1' };
-const SOURCES = { ai_generated: 'created with AI draft', plan: 'created from street plan', ai_refined: 'changed with AI', restored: 'restored' };
 const pct = value => value === null || value === undefined ? '–' : `${Math.round(value)}%`;
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
 const ring = points => ({ type: 'Polygon', coordinates: [[...points, points[0]]] });
@@ -320,7 +319,7 @@ function existingTreeItems(data) {
     title: 'Existing tree', detail: 'Mapped from OpenStreetMap. Shown in both Before and After.' }));
 }
 
-function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
+function startSimulation({ proposal, selected }, data, beforeLayer) {
   const plan = selected.plan;
   const scene = sceneFromPlan(plan);
   const site = localSite(siteFromMap(data), plan.corridor);
@@ -391,21 +390,8 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
   $('sim-title').textContent = plan.street;
   $('returnToV2').href = `./v2-map.html?portal=brickfields&street=${encodeURIComponent(proposal.road_id || plan.street)}`;
   $('returnToV2').textContent = 'Open in planner';
-  const published = proposal.published_version === selected.version;
-  $('sim-version').textContent = `Version ${selected.version} of ${proposal.current_version} · ${published ? 'Published' : 'Not published yet'}`;
-  const select = $('sim-version-select');
-  for (const version of [...versions].reverse()) {
-    const option = document.createElement('option');
-    option.value = String(version.version);
-    option.textContent = `Version ${version.version}${version.version === proposal.published_version ? ' (published)' : ''} · ${SOURCES[version.source] || version.source}`;
-    select.append(option);
-  }
-  select.value = String(selected.version);
-  select.addEventListener('change', () => {
-    const url = new URL(location.href);
-    url.searchParams.set('version', select.value);
-    location.assign(url.href);
-  });
+  $('sim-version').textContent = proposal.published_version === selected.version ? 'Published'
+    : proposal.published_version ? 'Changes not yet published' : 'Not published yet';
   $('sim-trees-label').textContent = `New trees (${scene.trees.length})`;
   $('sim-sails-label').textContent = `New shade sails (${scene.sails.length})`;
   const planRows = [
@@ -622,12 +608,12 @@ async function startList() {
     const { proposals: all } = await api('/api/proposals');
     const published = all.filter(item => item.published_version);
     $('status').hidden = true;
-    if (!published.length) { list.append(el('li', 'sim-muted', 'No proposal has been published yet. The council publishes a version when it is ready for implementation.')); return; }
+    if (!published.length) { list.append(el('li', 'sim-muted', 'No proposal has been published yet. The council publishes a proposal when it is ready for implementation.')); return; }
     for (const item of published) {
       const row = el('li');
       const link = el('a', 'list-link');
       link.href = `./map-3d.html?proposal=${encodeURIComponent(item.id)}&version=${item.published_version}`;
-      link.append(el('strong', '', item.street), el('small', '', `Published version ${item.published_version}${item.current_version > item.published_version ? ` · newer draft: version ${item.current_version}` : ''}`));
+      link.append(el('strong', '', item.street), el('small', '', `Published${item.current_version > item.published_version ? ' · has changes not yet published' : ''}`));
       row.append(link);
       list.append(row);
     }

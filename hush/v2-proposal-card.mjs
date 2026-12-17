@@ -179,7 +179,7 @@ function printCard(card, proposal, version) {
   const doc = node('article', 'proposal-print-doc');
   const header = node('header');
   header.append(node('p', '', 'Hush · Brickfields street proposal'), node('h1', '', proposal.street),
-    node('p', '', `AI draft for council review · version ${version.version} · printed ${new Date().toLocaleString('en-MY')}`));
+    node('p', '', `AI draft for council review · printed ${new Date().toLocaleString('en-MY')}`));
   const copy = card.cloneNode(true);
   copy.querySelectorAll('.proposal-chat, button, a, .street-ai-draft-head').forEach(element => element.remove());
   doc.append(header, ...copy.childNodes);
@@ -202,8 +202,8 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   const card = node('article', 'street-ai-draft');
   card.setAttribute('aria-label', 'AI draft for council review');
   const head = node('header', 'street-ai-draft-head');
-  const status = proposal.published_version === version.version ? 'Published' : proposal.published_version ? `Draft · version ${proposal.published_version} is published` : 'Draft, not yet published';
-  head.append(node('strong', '', 'Proposal draft'), node('small', '', `Version ${version.version} · ${status}`));
+  const status = proposal.published_version === version.version ? 'Published' : proposal.published_version ? 'Changes not yet published' : 'Not yet published';
+  head.append(node('strong', '', 'Proposal draft'), node('small', '', status));
   card.append(head);
   if (draft.warnings?.length) {
     const checks = node('details', 'street-ai-warning');
@@ -214,7 +214,7 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   }
   const section = title => card.append(node('h4', '', title));
   const actions = node('div', 'proposal-card-actions');
-  const view = node('a', 'workspace-secondary proposal-link', `Open version ${version.version} in 3D`);
+  const view = node('a', 'workspace-secondary proposal-link', 'Open in 3D');
   view.href = viewerLink(proposal.id, version.version);
   actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view);
   card.append(actions);
@@ -237,7 +237,7 @@ export function renderProposalCard(container, { proposal, version, site, budget,
         field('Proposed owner', draft.implementation.owner || 'to be confirmed by council'), field('Next milestone', draft.implementation.next_milestone)),
       numbered(6, 'Expected impact and verification', node('p', '', draft.impact.beneficiaries), bullets(draft.impact.verification, 'What the council can check')));
     card.append(askForChanges({ proposal, version, chat, rerender, onSaved }));
-    card.append(node('p', 'street-ai-footnote', `Saved as version ${version.version}. Changes are proposals until the council publishes them. AI can be wrong: check every section before use.`));
+    card.append(node('p', 'street-ai-footnote', 'Saved. Changes are proposals until the council publishes them. AI can be wrong: check every section before use.'));
     container.replaceChildren(card);
     return;
   }
@@ -258,7 +258,7 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   }
   if (draft.recommendation) { section('Recommendation'); card.append(node('p', '', draft.recommendation)); }
 
-  section('In this version');
+  section('In this proposal');
   card.append(costList(plan));
   for (const concern of version.concerns || []) card.append(node('p', 'proposal-concern', concern));
 
@@ -280,7 +280,7 @@ export function renderProposalCard(container, { proposal, version, site, budget,
     card.append(kpis);
   }
   card.append(askForChanges({ proposal, version, chat, rerender, onSaved }));
-  card.append(node('p', 'street-ai-footnote', `Saved as version ${version.version}. Changes are proposals until the council publishes them.`));
+  card.append(node('p', 'street-ai-footnote', 'Saved. Changes are proposals until the council publishes them.'));
   container.replaceChildren(card);
 }
 
@@ -290,7 +290,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   box.setAttribute('aria-label', 'Ask about this proposal or request a change');
   const brand = node('div', 'proposal-chat-brand');
   const mascot = node('img', 'proposal-chat-mascot');
-  mascot.src = './assets/hush-ai-mascot.svg';
+  mascot.src = './assets/hush-ai-mascot.png';
   mascot.alt = 'HUSH AI mascot';
   brand.append(mascot);
   const brandCopy = node('div', 'proposal-chat-brand-copy');
@@ -315,7 +315,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
     const content = node('div', 'proposal-turn-content');
     if (className.includes('is-assistant')) {
       const avatar = node('img', 'proposal-turn-mascot');
-      avatar.src = './assets/hush-ai-mascot.svg';
+      avatar.src = './assets/hush-ai-mascot.png';
       avatar.alt = '';
       item.append(avatar);
     }
@@ -338,7 +338,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
     for (const concern of preview.concerns || []) card.append(node('p', 'proposal-concern', concern));
     if (preview.ignored?.length) card.append(node('p', 'workspace-muted', 'Some parts of the request could not be applied and were left out.'));
     const actions = node('div', 'proposal-actions');
-    actions.append(button(`Accept and save as version ${version.version + 1}`, () => run(async () => {
+    actions.append(button('Accept and save', () => run(async () => {
       const saved = await staffRequest(`/api/proposals/${encoded(proposal.id)}/versions`, { method: 'POST', body: {
         base_version: preview.base_version, patch: preview.patch, instruction: preview.instruction,
         explanation: preview.explanation, officer_name: getOfficerName() || undefined } });

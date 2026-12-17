@@ -1,7 +1,7 @@
-// Council list of shared proposals: the current version, version history with restore, publish, and a
+// Council list of shared proposals: the latest saved proposal, publish, and a
 // link to the 3D view of the exact version. Changes are asked for in the street's proposal card
 // ("Ask for changes" opens it), so there is one place to change a proposal.
-import { StaffCodeNeeded, getOfficerName, setStaffCode, staffRequest } from './v2-staff.mjs';
+import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
 import { changeLabel, changeValue, viewerLink } from './v2-proposal-card.mjs';
 
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
@@ -19,14 +19,12 @@ const button = (label, action, className = '') => {
 };
 
 const link = (label, href, className = '') => Object.assign(node('a', className, label), { href });
-// Draft or published, as a small status chip. A newer draft says which version is the published one.
+// Draft or published, as a small status chip.
 function statusChip(current, published, long = false) {
   if (!published) return node('span', 'pv-chip is-draft', 'Draft, not yet published');
   if (published === current) return node('span', 'pv-chip is-published', 'Published');
-  return node('span', 'pv-chip is-draft', long ? `Draft · version ${published} published` : 'Newer draft');
+  return node('span', 'pv-chip is-draft', long ? 'Changes not yet published' : 'Unpublished changes');
 }
-
-const SOURCES = { ai_generated: 'Created with AI draft', plan: 'Created from street plan', ai_refined: 'Changed with AI', restored: 'Restored' };
 
 const when = iso => new Date(iso).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -95,7 +93,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
     state.openId = id; state.detail = null; state.error = '';
     rerender();
     try {
-      // The newest version is what the council edits; the 3D view defaults to the published one.
+      // The council always reviews and edits the latest saved proposal; the 3D view defaults to the published one.
       const first = await staffRequest(`/api/proposals/${encodeURIComponent(id)}`);
       const latest = first.selected.version === first.proposal.current_version ? first
         : await staffRequest(`/api/proposals/${encodeURIComponent(id)}?version=${first.proposal.current_version}`);
@@ -144,7 +142,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
       const top = node('div', 'pv-card-top');
       top.append(node('h3', 'pv-card-title', item.street), statusChip(item.current_version, item.published_version));
       card.append(top);
-      card.append(node('p', 'pv-card-meta', [`Version ${item.current_version}`, item.updated_at && `updated ${when(item.updated_at)}`].filter(Boolean).join(' · ')));
+      card.append(node('p', 'pv-card-meta', item.updated_at ? `Updated ${when(item.updated_at)}` : ''));
       const row = node('div', 'pv-row');
       row.append(button('Review proposal', () => open(item.id), 'pv-btn is-primary'));
       row.append(link('Open in 3D', viewerLink(item.id, item.published_version ?? item.current_version), 'pv-btn'));
@@ -158,14 +156,14 @@ export function createProposalReview({ rerender, message, openStreet }) {
     content.append(button('← All proposals', () => { state.openId = null; state.detail = null; load(); }, 'pv-back'));
     if (state.error) { content.append(node('p', 'workspace-error', 'Something went wrong. Please try again.'), button('Try again', () => open(state.openId), 'pv-btn')); return; }
     if (!state.detail) { content.append(node('p', 'workspace-empty', 'Loading proposal…')); return; }
-    const { proposal, versions, selected } = state.detail;
+    const { proposal, selected } = state.detail;
     const plan = selected.plan;
     const view = node('div', 'pv');
 
     const head = node('header', 'pv-head');
     head.append(node('p', 'pv-kicker', 'Street proposal'), node('h3', 'pv-title', proposal.street));
     const chips = node('div', 'pv-chips');
-    chips.append(node('span', 'pv-chip', `Version ${proposal.current_version}`), statusChip(proposal.current_version, proposal.published_version, true));
+    chips.append(statusChip(proposal.current_version, proposal.published_version, true));
     head.append(chips);
     view.append(head);
 
@@ -219,40 +217,16 @@ export function createProposalReview({ rerender, message, openStreet }) {
     }
 
     const actions = node('div', 'pv-actions');
-    if (proposal.published_version !== proposal.current_version) actions.append(button(`Publish version ${proposal.current_version}`, () => act(async () => {
+    if (proposal.published_version !== proposal.current_version) actions.append(button('Publish proposal', () => act(async () => {
       await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/publish`, { method: 'POST', body: { version: proposal.current_version } });
       await open(proposal.id);
-    }, 'Published. The implementation team now sees this version.'), 'pv-btn is-primary is-wide'));
+    }, 'Published. The implementation team now sees this proposal.'), 'pv-btn is-primary is-wide'));
     if (openStreet && proposal.road_id) actions.append(button('Ask for changes', () => openStreet(proposal.road_id), 'pv-btn'));
     actions.append(link('Open in 3D', viewerLink(proposal.id, proposal.current_version), 'pv-btn'));
     view.append(actions);
 
     if (state.needsCode) { const ask = node('section', 'proposal-ask'); codeForm(ask); view.append(ask); }
 
-    const history = node('section', 'pv-history');
-    history.append(node('h4', '', 'Version history'));
-    const timeline = node('ol', 'pv-timeline');
-    for (const version of [...versions].reverse()) {
-      const item = node('li', version.version === proposal.current_version ? 'pv-version is-current' : 'pv-version');
-      const title = node('div', 'pv-version-head');
-      title.append(node('strong', '', `Version ${version.version}`));
-      if (version.version === proposal.published_version) title.append(node('span', 'pv-chip is-published', 'Published'));
-      item.append(title);
-      item.append(node('p', 'pv-version-meta', [SOURCES[version.source] || version.source, version.officer_name, when(version.created_at)].filter(Boolean).join(' · ')));
-      if (version.instruction) item.append(node('p', 'pv-version-ask', `“${version.instruction}”`));
-      if (version.changed_fields.length) item.append(node('p', 'pv-version-changes', `Changed: ${changeSummary(version.changed_fields)}`));
-      const row = node('div', 'pv-version-actions');
-      row.append(link('View in 3D', viewerLink(proposal.id, version.version), 'pv-text'));
-      if (version.version !== proposal.current_version) row.append(button('Restore', () => act(async () => {
-        await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/restore`, { method: 'POST',
-          body: { version: version.version, officer_name: getOfficerName() || undefined } });
-        await open(proposal.id);
-      }, `Version ${version.version} restored as a new version.`), 'pv-text'));
-      item.append(row);
-      timeline.append(item);
-    }
-    history.append(timeline);
-    view.append(history);
     content.append(view);
   }
 
