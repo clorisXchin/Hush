@@ -396,7 +396,7 @@ const VIEWS={
   <div class="ph"><div><h2>${esc(p.name)}</h2><p>${esc(p.cat)} · ${fmtDist(metres(S.pos,p.c))} away</p></div>
    <div class="ph-btns">${p.custom?'':`<button type="button" class="iconbtn" data-act="save" aria-pressed="${saved}" aria-label="${saved?'Remove from saved':'Save place'}">${saved?I.bookFill:I.book}</button>`}<button type="button" class="iconbtn" data-act="share" aria-label="Share">${I.share}</button><button type="button" class="iconbtn" data-act="close" aria-label="Close">${I.close}</button></div></div>
   <div class="actions"><button type="button" class="pill primary" data-act="directions"${inBounds(p.c)?'':' disabled'}>${I.turn}<span>Directions</span></button>${p.custom?'':`<button type="button" class="pill" data-act="save" aria-pressed="${saved}">${saved?I.bookFill:I.book}<span>${saved?'Saved':'Save'}</span></button>`}<button type="button" class="pill" data-act="share">${I.share}<span>Share</span></button></div>
-  ${inBounds(p.c)?'':'<p class="route-error">Outside the walking-route area. Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>'}
+  ${inBounds(p.c)?'':'<p class="route-error">Outside the walking-route area. Walking routes cover Brickfields and KL Sentral only.</p>'}
   <h3>Details</h3><dl class="kv"><dt>Category</dt><dd>${esc(p.cat)}</dd>${p.lines?`<dt>Lines</dt><dd class="lbadges">${lineBadges(p)}</dd>`:''}<dt>Coordinates</dt><dd>${p.c[1].toFixed(5)}, ${p.c[0].toFixed(5)}</dd></dl>
   <a class="link" href="${osmUrl(p)}" target="_blank" rel="noopener">View on OpenStreetMap</a>
   </div></section>`;
@@ -495,7 +495,7 @@ function syncPick(){const pin=$('#pin');if(S.screen!=='pick-map'||!pin)return;
  const near=nearestRoad(S.pickPoint);
  setText('#pm-name',near&&near.distance<=75?`Pin near ${near.name}`:'Dropped pin');
  const out=!inBounds(S.pickPoint),ok=$('[data-act="pickMapOk"]');
- setText('#pm-help',out?'Outside the walking-route area. Move the pin inside the dashed outline.':`${S.pickPoint[1].toFixed(5)}, ${S.pickPoint[0].toFixed(5)}`);
+ setText('#pm-help',out?'Outside the walking-route area. Move the pin back into Brickfields or KL Sentral.':`${S.pickPoint[1].toFixed(5)}, ${S.pickPoint[0].toFixed(5)}`);
  if(ok)ok.disabled=out;}
 function applyEnd(id){if(S.pickFor==='from')S.fromId=id;else S.destId=id;S.screen='route';loadRoutes(byId(S.destId));}
 function renderResults(){
@@ -506,12 +506,12 @@ function renderResults(){
  const list=PLACES.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!q||(p.name+' '+p.cat).toLowerCase().includes(q)))
    .sort(nearFirst);
  results.innerHTML=(list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No places match</b><p>Try another name or category.</p></div>')+
-   `<p class="note-foot">Results come from the ${PLACES.length} places in this version. Tap the map inside the dashed outline to drop a pin anywhere else.</p>`;
+   `<p class="note-foot">Results come from the ${PLACES.length} places in this version. Tap the map in Brickfields or KL Sentral to drop a pin anywhere else.</p>`;
 }
 
 // Walking routes between any two points inside the Brickfields routing area (v2-route-plan.mjs). Routing runs here, in the
-// browser, on the Brickfields street graph (v2-walk-router.mjs): no key and no server call. Outside the dashed outline
-// on the map there are no routes, and the app says so.
+// browser, on the Brickfields street graph (v2-walk-router.mjs): no key and no server call. Outside the Brickfields and KL Sentral area
+// there are no routes, and the app says so.
 const routeState={key:'',status:'idle',routes:[],source:'',error:'',retry:false,token:0};
 let planModule=null,routerLoad=null;
 const planLoad=()=>planModule||(planModule=import('./v2-route-plan.mjs'));
@@ -545,8 +545,8 @@ function routeOptionsHtml(p){
 }
 function routeFootHtml(p){
  const st=routeState.key===routeKey(p)?routeState:{status:'idle'};
- if(st.status!=='ready')return '<p class="note-foot">Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>';
- return '<p class="note-foot">Routes follow streets and paths mapped on OpenStreetMap, © OpenStreetMap contributors, inside the dashed outline. Shade is estimated from mapped trees, covered walkways and buildings, not measured. Drive and Transit times are straight-line estimates.</p>';}
+ if(st.status!=='ready')return '<p class="note-foot">Walking routes cover Brickfields and KL Sentral only.</p>';
+ return '<p class="note-foot">Routes follow streets and paths mapped on OpenStreetMap, © OpenStreetMap contributors. Shade is estimated from mapped trees, covered walkways and buildings, not measured. Drive and Transit times are straight-line estimates.</p>';}
 
 // Step 3: street problem reports, saved in this browser. Nothing is sent to the council yet.
 const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planRoutes, insideArea, AREA, MIN_WALK_M } from './v2-route-plan.mjs';
+import { planRoutes, insideArea, AREA, DIRECT_WALK_M } from './v2-route-plan.mjs';
 import { createWalkRouter, WalkRouteError, MAX_DETOUR } from './v2-walk-router.mjs';
 
 const KL_SENTRAL = [101.68652, 3.13411], LITTLE_INDIA = [101.68404, 3.12905], VIHARA = [101.68695, 3.12828];
@@ -64,9 +64,27 @@ test('the edge of the area: just inside routes, just outside is refused', async 
   assert.ok(inside.routes, inside.error); // 50 m inside the east edge routes
 });
 
-test('two points less than 15 m apart are refused', async () => {
-  const plan = await planRoutes({ origin: KL_SENTRAL, destination: [101.68653, 3.13412], loadRouter: realRouter });
-  assert.match(plan.error, /less than 15 m apart/);
+test('two points less than 15 m apart get one straight walking route, without loading the street map', async () => {
+  let loaded = 0;
+  const destination = [101.68661, 3.13411]; // about 10 m east
+  const plan = await planRoutes({ origin: KL_SENTRAL, destination, loadRouter: async () => { loaded++; return null; } });
+  assert.equal(loaded, 0);
+  assert.equal(plan.routes.length, 1);
+  const [route] = plan.routes;
+  assert.deepEqual([route.id, route.label, route.minutes, route.shadePercent], ['walk-1', 'Walking route', 1, null]);
+  assert.ok(route.metres >= 8 && route.metres <= 12, `metres ${route.metres}`);
+  assert.deepEqual(route.coordinates, [KL_SENTRAL, destination]);
+  assert.ok(route.steps.length >= 2 && route.steps.at(-1).text === 'You have arrived');
+});
+test('the same point twice is refused', async () => {
+  const plan = await planRoutes({ origin: KL_SENTRAL, destination: [...KL_SENTRAL], loadRouter: realRouter });
+  assert.match(plan.error, /same place/);
+});
+test('two points on the same stretch of street get a straight walking route', async () => {
+  const sameSpot = { route() { throw new WalkRouteError('The start and the destination are on the same stretch of street.', 'same-place'); } };
+  const plan = await planRoutes({ origin: KL_SENTRAL, destination: [101.68676, 3.13411], loadRouter: async () => sameSpot }); // about 25 m
+  assert.deepEqual(plan.routes.map(r => r.id), ['walk-1']);
+  assert.ok(plan.routes[0].metres >= 20 && plan.routes[0].metres <= 30);
 });
 
 test('a street map that fails to load can be retried', async () => {
@@ -86,14 +104,14 @@ test('a router refusal is passed on in plain words', async () => {
 test('every ordered pair of the app\'s places connects, in both directions', async () => {
   let pairs = 0;
   for (const a of places) for (const b of places) {
-    if (a === b || metres(a.c, b.c) < MIN_WALK_M) continue;
+    if (a === b) continue;
     const plan = await planRoutes({ origin: a.c, destination: b.c, loadRouter: realRouter });
     assert.ok(plan.routes, `${a.id} to ${b.id}: ${plan.error}`);
     const [first, last] = [plan.routes[0].coordinates[0], plan.routes[0].coordinates.at(-1)];
     assert.ok(metres(first, a.c) <= 200 && metres(last, b.c) <= 200, `${a.id} to ${b.id} ends`);
     pairs++;
   }
-  assert.ok(pairs >= 170, `pairs ${pairs}`);
+  assert.equal(pairs, places.length * (places.length - 1));
 });
 
 test('3,000 random point pairs inside the area connect, apart from points far from any street', async () => {
@@ -104,7 +122,6 @@ test('3,000 random point pairs inside the area connect, apart from points far fr
   let routed = 0, refused = 0;
   for (let i = 0; i < 3000; i++) {
     const a = point(), b = point();
-    if (metres(a, b) < MIN_WALK_M) continue;
     const plan = await planRoutes({ origin: a, destination: b, loadRouter: async () => router });
     if (plan.routes) {
       routed++;
