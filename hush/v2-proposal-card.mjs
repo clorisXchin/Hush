@@ -25,6 +25,7 @@ export const CHANGE_EXAMPLES = [
   'Replace the shade sail with trees',
   'Add two trees near the crossing',
   'Keep within RM5,000 without removing the path repair',
+  'Add a delivery constraint: work only outside school hours',
   'Why was this location chosen?',
 ];
 export const viewerLink = (id, version) => `./map-3d.html?proposal=${encodeURIComponent(id)}&version=${version}`;
@@ -284,9 +285,10 @@ export function renderProposalCard(container, { proposal, version, site, budget,
 }
 
 function askForChanges({ proposal, version, chat, rerender, onSaved }) {
+  // The chat layout from the six-section proposal: conversation, preview, then the message box.
   const box = node('section', 'proposal-chat');
-  box.setAttribute('aria-label', 'Ask for changes');
-  box.append(node('h4', '', 'Ask for changes'));
+  box.setAttribute('aria-label', 'Ask about this proposal or request a change');
+  box.append(node('h4', '', 'Ask about this proposal or request a change'));
   const say = (role, text, extra = {}) => chat.messages.push({ role, text, ...extra });
   async function run(work) {
     chat.busy = true; rerender();
@@ -298,10 +300,17 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
     chat.busy = false; rerender();
   }
 
-  const log = node('div', 'proposal-chat-log');
+  const log = node('ol', 'proposal-turns');
   log.setAttribute('aria-live', 'polite');
-  for (const message of chat.messages.slice(-8)) log.append(node('p', `proposal-chat-${message.role}`, message.text));
-  if (chat.busy) log.append(node('p', 'proposal-chat-note', 'Reviewing your requested changes…'));
+  const turn = (className, who, text) => {
+    const item = node('li', `proposal-turn ${className}`);
+    if (who) item.append(node('span', 'proposal-who', who));
+    item.append(node('p', '', text));
+    return item;
+  };
+  for (const message of chat.messages.slice(-8)) log.append(message.role === 'you' ? turn('is-officer', 'You', message.text)
+    : message.role === 'reply' ? turn('is-assistant', 'AI', message.text) : turn('is-note', '', message.text));
+  if (chat.busy) log.append(turn('is-assistant', '', 'Reviewing your requested changes…'));
   if (log.childNodes.length) box.append(log);
 
   if (chat.preview) {
@@ -339,15 +348,22 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
     return box;
   }
 
-  const label = node('label', 'workspace-label', chat.preview ? 'Adjust the preview' : 'What should change?');
-  const text = node('textarea', 'workspace-field');
+  const form = node('form', 'proposal-chat-form');
+  form.noValidate = true;
+  const label = node('label', 'proposal-sr', chat.preview ? 'Adjust the preview' : 'Message to the AI');
+  const text = node('textarea');
+  text.id = `proposal-change-${proposal.id}`;
+  label.htmlFor = text.id;
   text.rows = 2; text.maxLength = 500; text.value = chat.text;
-  text.placeholder = 'For example: move the trees to the stretch with least shade';
+  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the shade sail'
+    : 'For example: move the trees to the stretch with least shade, shorten the site checks, or why this street?';
   text.addEventListener('input', () => { chat.text = text.value; });
-  label.append(text);
   const chips = node('div', 'proposal-examples');
   for (const example of CHANGE_EXAMPLES) chips.append(button(example, () => { chat.text = example; text.value = example; text.focus(); }, 'proposal-example'));
-  const go = button(chat.busy ? 'Reviewing your requested changes…' : 'Suggest changes', () => {
+  const go = node('button', 'proposal-button', 'Send');
+  go.type = 'submit';
+  form.addEventListener('submit', event => {
+    event.preventDefault();
     const instruction = text.value.trim();
     if (instruction.length < 3) { text.focus(); return; }
     run(async () => {
@@ -363,14 +379,17 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
         if (!result.preview.changed_fields.length) { chat.preview = null; say('reply', 'This request does not change the proposal.'); }
       }
     });
-  }, 'workspace-primary');
-  go.disabled = chat.busy;
+  });
+  go.disabled = chat.busy; text.disabled = chat.busy;
   if (chat.busy) go.setAttribute('aria-busy', 'true');
   const nameLabel = node('label', 'workspace-label proposal-name', 'Your name (shown in the history)');
   const name = node('input', 'workspace-field');
   name.maxLength = 60; name.value = getOfficerName();
   name.addEventListener('change', () => setOfficerName(name.value.trim()));
   nameLabel.append(name);
-  box.append(label, chips, go, nameLabel);
+  form.append(label, text, go);
+  box.append(chips, form, node('p', 'proposal-small',
+    'Messages go to the AI with the street data. It can change the wording of any section and the trees, shade sails and repairs. '
+    + 'Costs, positions and shade are recalculated by the system, and nothing is saved until you accept the preview.'), nameLabel);
   return box;
 }

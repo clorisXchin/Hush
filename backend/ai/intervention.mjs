@@ -248,7 +248,24 @@ export function buildPlan(request, proposalId, { site, reports = [] } = {}) {
 
 export const OPS = ['add_trees', 'remove_trees', 'move_trees', 'set_trees', 'add_sail', 'remove_sail', 'move_sail', 'resize_sail',
   'add_repair', 'remove_repair', 'set_budget', 'set_timeline_months', 'set_priority_area', 'add_accessibility_note',
-  'set_recommendation', 'set_steps', 'set_kpis'];
+  'set_recommendation', 'set_steps', 'set_kpis', 'edit_section'];
+// The six-section draft's fields the AI may rewrite with edit_section: [kind, max items, max characters].
+export const DRAFT_FIELDS = {
+  'decision.action': ['text', 1, 400], 'decision.responsible_unit': ['text', 1, 160],
+  'location.summary': ['text', 1, 600], 'location.reasons': ['list', 5, 400],
+  'works.problem': ['text', 1, 600], 'works.recommended': ['text', 1, 1000], 'works.alternative': ['text', 1, 600], 'works.phasing': ['text', 1, 600],
+  'delivery.constraints': ['list', 8, 400], 'delivery.exclusions': ['list', 8, 400], 'delivery.to_obtain': ['list', 8, 400],
+  'implementation.checks': ['list', 10, 400], 'implementation.owner': ['text', 1, 160], 'implementation.next_milestone': ['text', 1, 300],
+  'impact.beneficiaries': ['text', 1, 400], 'impact.verification': ['list', 4, 400],
+};
+const DRAFT_LABELS = {
+  'decision.action': 'Decision requested', 'decision.responsible_unit': 'Responsible unit', 'location.summary': 'Location',
+  'location.reasons': 'Reasons for priority', 'works.problem': 'Problem', 'works.recommended': 'Recommended works', 'works.alternative': 'Alternative',
+  'works.phasing': 'Phasing', 'delivery.constraints': 'Delivery constraints', 'delivery.exclusions': 'Exclusions', 'delivery.to_obtain': 'To obtain before pricing',
+  'implementation.checks': 'Site checks', 'implementation.owner': 'Proposed owner', 'implementation.next_milestone': 'Next milestone',
+  'impact.beneficiaries': 'Who benefits', 'impact.verification': 'What the council can check',
+};
+const draftField = (draft, path) => { const [section, key] = path.split('.'); return draft?.[section]?.[key] ?? null; };
 const isNumber = value => typeof value === 'number' && Number.isFinite(value);
 const text = (value, max) => typeof value === 'string' && value.trim() && value.trim().length <= max ? value.trim() : null;
 
@@ -336,6 +353,19 @@ export function validatePatch(raw, plan) {
         if (isNumber(item.width_m)) out.width_m = limit('sail_width_m', item.width_m, LIMITS.sail_width_m);
         if (isNumber(item.length_m)) out.length_m = limit('sail_length_m', item.length_m, LIMITS.sail_length_m);
         break;
+      case 'edit_section': {
+        // Only a six-section draft has sections; the value is checked like the draft itself.
+        const spec = DRAFT_FIELDS[item.field];
+        if (!plan.draft?.works || !spec) { ignored.push(`edit_section:${String(item.field ?? '').slice(0, 40)}`); continue; }
+        const [kind, count, max] = spec;
+        const value = kind === 'list'
+          ? (Array.isArray(item.value) ? item.value.map(entry => text(entry, max)).filter(Boolean).slice(0, count) : [])
+          : text(item.value, max);
+        if (!value || (Array.isArray(value) && !value.length)) { ignored.push('edit_section'); continue; }
+        out.field = item.field;
+        out.value = value;
+        break;
+      }
       case 'remove_sail': case 'move_sail': case 'resize_sail': {
         const id = sailIds.has(item.id) ? item.id : plan.sails.length === 1 ? plan.sails[0].id : null;
         if (!id) { ignored.push(item.op); continue; }
@@ -502,6 +532,11 @@ export function applyPatch(plan, patch, site) {
       case 'set_recommendation': next.draft = withDraftText(next.draft, 'recommendation', op.value); break;
       case 'set_steps': next.draft = withDraftText(next.draft, 'steps', op.value); break;
       case 'set_kpis': next.draft = withDraftText(next.draft, 'kpis', op.value); break;
+      case 'edit_section': {
+        const [section, key] = op.field.split('.');
+        if (next.draft?.[section]) next.draft = { ...next.draft, [section]: { ...next.draft[section], [key]: op.value } };
+        break;
+      }
     }
   }
   return { plan: finish(next), skipped };
@@ -535,6 +570,10 @@ export function diffPlans(before, after) {
     ['recommendation', 'Recommended works', plan => draftTexts(plan.draft).recommendation], ['steps', 'Site checks', plan => draftTexts(plan.draft).steps],
     ['kpis', 'What the council can check', plan => draftTexts(plan.draft).kpis],
   ];
+  // Six-section drafts: every other section field (the three above are already compared).
+  if (before.draft?.works || after.draft?.works) for (const path of Object.keys(DRAFT_FIELDS))
+    if (!['works.recommended', 'implementation.checks', 'impact.verification'].includes(path))
+      fields.push([`draft:${path}`, DRAFT_LABELS[path], plan => draftField(plan.draft, path)]);
   for (const [field, label, get] of fields) {
     const a = get(before), b = get(after);
     if (JSON.stringify(a) !== JSON.stringify(b)) rows.push({ field, change: 'changed', label, before: a, after: b });
@@ -592,7 +631,9 @@ export function promptView(plan, segments) {
     segments: segments.map(segment => ({ id: segment.id, from_m: segment.from_m, to_m: segment.to_m, shade_now_pct: segment.shade_now, shade_now_avg_pct: segment.shade_now_avg,
       shade_with_proposal_avg_pct: segment.shade_after_avg, existing_trees: segment.mapped_trees, crossing_nearby: segment.crossing_near, problems: segment.problems, new_items: segment.items })),
     timeline_months: plan.timeline_months, priority_area: plan.priority_area, accessibility_notes: plan.accessibility_notes,
-    recommendation: plan.draft?.recommendation ?? null, steps: plan.draft?.steps ?? [], kpis: plan.draft?.kpis ?? [],
+    ...(plan.draft?.works
+      ? { draft_sections: Object.fromEntries(Object.keys(DRAFT_FIELDS).map(path => [path, draftField(plan.draft, path)])) }
+      : { recommendation: plan.draft?.recommendation ?? null, steps: plan.draft?.steps ?? [], kpis: plan.draft?.kpis ?? [] }),
   };
 }
 

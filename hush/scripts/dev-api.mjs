@@ -66,6 +66,16 @@ function scriptedRefine(userText) {
     const seg = view.segments.filter(segment => where.includes(segment.id));
     return reply({ answer: `The trees are in ${where.join(', ') || 'no segment'}, where shade now averages ${seg.map(item => `${item.id} ${item.shade_now_avg_pct}%`).join(', ')}. Spots are chosen by code: clear of buildings, crossings, roads and the walking line.` });
   }
+  // Wording edits to the six-section draft (the real model writes these from the proposal data).
+  const sections = view.draft_sections;
+  if (sections && (m = instruction.match(/add (?:a |an )?(?:delivery )?constraint[:,]? (.+)/))) {
+    ops.push({ op: 'edit_section', field: 'delivery.constraints', value: [...(sections['delivery.constraints'] || []), m[1].replace(/^./, c => c.toUpperCase())] });
+    return reply({ explanation: 'Adds the delivery constraint you asked for; nothing else changes.' });
+  }
+  if (sections && /shorter|shorten|simpler/.test(instruction) && /decision/.test(instruction)) {
+    ops.push({ op: 'edit_section', field: 'decision.action', value: String(sections['decision.action'] || '').split('.')[0] + '.' });
+    return reply({ explanation: 'Shortens the decision requested to its first sentence.' });
+  }
   if (/least shade|unshaded|most sun/.test(instruction)) ops.push({ op: 'move_trees', ids: 'all', segments: leastShade.slice(0, 3).map(item => item.id) });
   if (/replace the (shade )?sail with trees/.test(instruction) && view.shade_sails[0]) {
     ops.push({ op: 'remove_sail', id: view.shade_sails[0].id }, { op: 'add_trees', count: 2, ...(view.problems.find(item => item.type === 'heat') ? { problem: view.problems.find(item => item.type === 'heat').id } : {}) });

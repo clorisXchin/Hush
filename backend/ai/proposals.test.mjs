@@ -206,6 +206,28 @@ test('creating a proposal saves version 1; drafting the same street again adds a
   assert.equal(json(await call(setup.handler, 'GET /api/proposals', null, undefined, {}, { street: 'Jalan Robson' })).proposals.length, 0);
 });
 
+test('demo proposal editing can be open while report moderation stays separately gated', async () => {
+  const setup = build({ config: { staffOpen: false, proposalOpen: true } });
+  const createdResponse = await call(setup.handler, 'POST /api/proposals', null, createBody());
+  assert.equal(createdResponse.statusCode, 201, createdResponse.body);
+  const id = json(createdResponse).proposal.id;
+  const preview = await call(setup.handler, 'POST /api/proposals/{id}/refine', id, { instruction: 'Move the trees near the crossing' });
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.equal((await setup.store.getProposal(id)).current_version, 1, 'the preview does not save by itself');
+});
+
+test('proposal editing remains staff-gated when disabled', async () => {
+  const setup = build({ config: { staffOpen: false, proposalOpen: false, staffCode: '' } });
+  const response = await call(setup.handler, 'POST /api/proposals', null, createBody());
+  assert.equal(response.statusCode, 403);
+});
+
+test('production ignores the open proposal editing switch', async () => {
+  const setup = build({ config: { staffOpen: false, proposalOpen: true, staffCode: '', deployStage: 'production' } });
+  const response = await call(setup.handler, 'POST /api/proposals', null, createBody());
+  assert.equal(response.statusCode, 403);
+});
+
 test('a broken-path report on the street becomes a repair in the plan', async () => {
   const setup = build();
   const id = await created(setup, createBody({}, BERHALA));
@@ -384,4 +406,64 @@ test('no text sent to the browser names the model or the provider', async () => 
   assert.ok(failed.statusCode >= 500);
   await keep(await call(failing, 'POST /api/ai/proposal', null, { street: 'Jalan Scott' }));
   for (const body of bodies) assert.equal(NAMES.test(shownText(JSON.parse(body))), false, body.slice(0, 300));
+});
+
+// The six-section council draft (teammate's format) is what Draft proposal saves now.
+const SIX = {
+  decision: { action: 'Approve Plan C for site survey.', responsible_unit: null },
+  location: { summary: 'Jalan Scott, a short walk from KL Sentral.', reasons: ['Ranked high at noon'] },
+  works: { problem: 'Little shade on the footpath.', recommended: 'Plant trees and add one shade sail.', alternative: null, phasing: null },
+  delivery: { constraints: ['Avoid school hours'], exclusions: [], to_obtain: ['Utility records'] },
+  implementation: { checks: ['Check utilities'], owner: null, next_milestone: 'Site survey' },
+  impact: { beneficiaries: 'People walking to the temples.', verification: ['Trees planted'] },
+  recommended_option: 'c',
+  inputs: [{ name: 'Walkers per hour', status: 'estimated' }, { name: 'Pedestrian counts', status: 'missing' }],
+};
+test('a six-section draft is saved with its input labels, and text changes edit the matching sections', async () => {
+  const setup = build({ answer: refineAnswer([{ op: 'set_recommendation', value: 'Plant trees first, then the sail.' },
+    { op: 'set_steps', value: ['Check utilities', 'Check drainage'] }]) });
+  const response = await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: SIX }));
+  assert.equal(response.statusCode, 201, response.body);
+  const id = json(response).proposal.id;
+  const saved = json(await call(setup.handler, 'GET /api/proposals/{id}', id)).selected.plan.draft;
+  assert.equal(saved.works.recommended, 'Plant trees and add one shade sail.');
+  assert.deepEqual(saved.inputs.map(input => input.status), ['estimated', 'missing']);
+  const preview = json(await call(setup.handler, 'POST /api/proposals/{id}/refine', id, { instruction: 'Trees first, and add a drainage check' })).preview;
+  const fields = preview.changed_fields.map(row => row.label);
+  assert.ok(fields.includes('Recommended works') && fields.includes('Site checks'), fields.join(', '));
+  const accepted = await call(setup.handler, 'POST /api/proposals/{id}/versions', id, { base_version: 1, patch: preview.patch, instruction: 'Trees first' });
+  assert.equal(accepted.statusCode, 201, accepted.body);
+  const v2 = json(await call(setup.handler, 'GET /api/proposals/{id}', id)).selected.plan.draft;
+  assert.equal(v2.works.recommended, 'Plant trees first, then the sail.');
+  assert.deepEqual(v2.implementation.checks, ['Check utilities', 'Check drainage']);
+  assert.equal(v2.decision.action, 'Approve Plan C for site survey.');
+});
+test('a six-section draft with a bad input status or a missing section is refused', async () => {
+  const setup = build();
+  const bad = await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: { ...SIX, inputs: [{ name: 'x', status: 'guessed' }] } }));
+  assert.equal(bad.statusCode, 400);
+  const { impact, ...missing } = SIX;
+  assert.equal((await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: missing }))).statusCode, 400);
+});
+test('after drafting, the AI can rewrite any section of the six-section proposal, and nothing else changes', async () => {
+  const setup = build({ answer: refineAnswer([{ op: 'edit_section', field: 'delivery.constraints', value: ['Avoid school hours', 'Keep one lane open for deliveries'] },
+    { op: 'edit_section', field: 'decision.action', value: 'Approve Plan C.' }]) });
+  const id = json(await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: SIX }))).proposal.id;
+  const response = await call(setup.handler, 'POST /api/proposals/{id}/refine', id, { instruction: 'Shorten the decision and add a constraint about deliveries' });
+  assert.equal(response.statusCode, 200, response.body);
+  const preview = json(response).preview;
+  assert.deepEqual(preview.changed_fields.map(row => row.label).filter(label => ['Delivery constraints', 'Decision requested'].includes(label)).sort(), ['Decision requested', 'Delivery constraints']);
+  assert.ok(setup.calls.prompts.some(text => text.includes('draft_sections')), 'the AI sees the six sections');
+  await call(setup.handler, 'POST /api/proposals/{id}/versions', id, { base_version: 1, patch: preview.patch, instruction: 'x' });
+  const v2 = json(await call(setup.handler, 'GET /api/proposals/{id}', id)).selected.plan.draft;
+  assert.equal(v2.decision.action, 'Approve Plan C.');
+  assert.deepEqual(v2.delivery.constraints, ['Avoid school hours', 'Keep one lane open for deliveries']);
+  assert.deepEqual(v2.location, SIX.location);
+  assert.equal(v2.works.recommended, SIX.works.recommended);
+});
+test('section edits to an unknown field, or to an old-style draft, are ignored', async () => {
+  const setup = build({ answer: refineAnswer([{ op: 'edit_section', field: 'decision.budget_override', value: 'RM1' }]) });
+  const id = json(await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: SIX }))).proposal.id;
+  const body = json(await call(setup.handler, 'POST /api/proposals/{id}/refine', id, { instruction: 'Change the budget field' }));
+  assert.equal(body.preview?.patch.ops.length ?? 0, 0);
 });

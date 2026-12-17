@@ -71,6 +71,7 @@ jobs:
           # Repository variable STAFF_OPEN=on switches on the no-code demo mode; DEPLOY_STAGE=production makes it ineffective.
           STAFF_CODE: ${{ secrets.STAFF_CODE }}
           STAFF_OPEN: ${{ vars.STAFF_OPEN || 'off' }}
+          PROPOSAL_OPEN: ${{ vars.PROPOSAL_OPEN || 'on' }}
           DEPLOY_STAGE: ${{ vars.DEPLOY_STAGE || 'demo' }}
         run: |
           overrides=("GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID")
@@ -79,7 +80,7 @@ jobs:
           if [ -n "$ORS_API_KEY" ]; then overrides+=("OrsApiKey=$ORS_API_KEY"); fi
           if [ -n "$ORS_DAILY_LIMIT" ]; then overrides+=("OrsDailyLimit=$ORS_DAILY_LIMIT"); fi
           if [ -n "$STAFF_CODE" ]; then overrides+=("StaffCode=$STAFF_CODE"); fi
-          overrides+=("StaffOpen=$STAFF_OPEN" "DeployStage=$DEPLOY_STAGE")
+          overrides+=("StaffOpen=$STAFF_OPEN" "DeployStage=$DEPLOY_STAGE" "ProposalOpen=$PROPOSAL_OPEN")
           sam deploy \
             --template-file infra/template.yaml \
             --stack-name "$STACK_NAME" \

@@ -9,7 +9,7 @@ import { aiAvailable, callAi } from './ai-client.mjs';
 import { createWorkspace } from './v2-workspace.mjs';
 import { siteFromMap } from './v2-site.mjs';
 import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
-import { renderProposalCard, saveDraft, loadStreetProposal, walkersDay } from './v2-proposal-card.mjs';
+import { renderProposalCard, saveDraft, walkersDay } from './v2-proposal-card.mjs';
 import { mapConcerns } from './v2-report-references.mjs';
 import { activityIssues, nextActivity } from './v2-activity.mjs';
 import { walkingDestinations } from './v2-destinations.mjs';
@@ -670,21 +670,6 @@ function showSavedProposal(container, road, proposal, version) {
     } });
 }
 
-// The street panel's proposal section: the street's saved proposal, with Ask for changes and Save as PDF.
-// A new proposal is drafted from the budget plans (Draft proposal or Set budget for changes).
-function createProposalSection(road) {
-  const section = aiElement('section', 'street-ai');
-  section.setAttribute('aria-label', 'Street proposal');
-  const result = aiElement('div', 'street-ai-result');
-  result.setAttribute('aria-live', 'polite');
-  section.append(result);
-  if (!aiAvailable() || !planningSite) return section;
-  loadStreetProposal(road.name).then(found => {
-    if (found && selectedRoad === road) showSavedProposal(result, road, found.proposal, found.version);
-  }).catch(() => { /* the budget plans still work */ });
-  return section;
-}
-
 function showStreet(road, position = streetMidpoint([road]) || road.coordinates[Math.floor(road.coordinates.length / 2)]) {
   workspace?.close();
   loadStreetBudget(road);
@@ -759,7 +744,7 @@ function showStreet(road, position = streetMidpoint([road]) || road.coordinates[
     budgetButton.addEventListener('click', () => openBudgetDialog());
     streetDetail.append(formulaHour, formula);
     if (report) streetDetail.append(reportCard);
-    streetDetail.append(createProposalSection(road), budgetButton);
+    streetDetail.append(budgetButton);
     updateStreetPriority();
   } else {
     const details = document.createElement('small');

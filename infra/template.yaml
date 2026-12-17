@@ -61,6 +61,11 @@ Parameters:
     Default: 'off'
     AllowedValues: ['off', 'on']
     Description: Demo switch. on lets anyone make staff changes with no code. Ignored when DeployStage is production.
+  ProposalOpen:
+    Type: String
+    Default: 'on'
+    AllowedValues: ['off', 'on']
+    Description: Demo switch. on lets anyone draft and change proposals without a code. Ignored when DeployStage is production.
   DeployStage:
     Type: String
     Default: demo
@@ -441,6 +446,7 @@ Resources:
           PHOTO_MODERATION: 'on'
           STAFF_CODE: !Ref StaffCode
           STAFF_OPEN: !Ref StaffOpen
+          PROPOSAL_OPEN: !Ref ProposalOpen
           DEPLOY_STAGE: !Ref DeployStage
       Policies:
         - Version: '2012-10-17'

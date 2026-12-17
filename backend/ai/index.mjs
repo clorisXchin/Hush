@@ -57,6 +57,7 @@ const DEFAULTS = {
   // DeployStage=demo, so a production stack can never be opened by this setting.
   deployStage: process.env.DEPLOY_STAGE === 'production' ? 'production' : 'demo',
   staffOpen: process.env.STAFF_OPEN === 'on' && process.env.DEPLOY_STAGE !== 'production',
+  proposalOpen: process.env.PROPOSAL_OPEN === 'on' && process.env.DEPLOY_STAGE !== 'production',
   // Wrong staff codes allowed per hour across the site, so the code cannot be guessed by trying.
   staffMissesPerHour: 20,
 };
@@ -235,6 +236,14 @@ export function createHandler(deps = {}) {
     return respond(401, { error: 'Staff access code needed.' });
   }
 
+  // Proposal drafting and changes can be open on a demo site without opening report moderation.
+  // Production always requires the staff code, even if a deployment variable is misconfigured.
+  async function requireProposalStaff(event) {
+    const demoOpen = config.deployStage !== 'production' && (config.proposalOpen || config.staffOpen);
+    if (demoOpen) return null;
+    return requireStaff(event);
+  }
+
   async function loadProposal(event) {
     const id = String(event.pathParameters?.id || '');
     const proposal = isProposalId(id) ? await store.getProposal(id) : null;
@@ -254,6 +263,8 @@ export function createHandler(deps = {}) {
         fallback_model: config.fallbackModelId ? 'configured' : 'not_configured',
         guardrail: process.env.GUARDRAIL_ID ? 'on' : 'off',
         staff_editing: config.staffOpen ? 'open_demo' : config.staffCode ? 'code' : 'off',
+        proposal_editing: config.deployStage !== 'production' && (config.proposalOpen || config.staffOpen)
+          ? 'open_demo' : config.staffCode ? 'code' : 'off',
         deploy_stage: config.deployStage,
         photo_moderation: process.env.PHOTO_MODERATION === 'on' ? 'on' : 'off',
       };
@@ -419,7 +430,7 @@ export function createHandler(deps = {}) {
     // only suggests a patch; the server validates it, recalculates cost and positions, and computes the
     // before/after itself. A refine call saves nothing: only an explicit save creates a version.
     'POST /api/proposals': async event => {
-      const refused = await requireStaff(event);
+      const refused = await requireProposalStaff(event);
       if (refused) return refused;
       if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
       const request = validateCreate(parseBody(event, 120_000));
@@ -471,7 +482,7 @@ export function createHandler(deps = {}) {
         selected: publicVersion(selected) });
     },
     'POST /api/proposals/{id}/refine': async event => {
-      const refused = await requireStaff(event);
+      const refused = await requireProposalStaff(event);
       if (refused) return refused;
       if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
       const request = validateRefine(parseBody(event));
@@ -499,7 +510,7 @@ export function createHandler(deps = {}) {
         explanation: result.explanation, answer: result.answer, ignored: result.ignored, skipped, after_cost_rm: after.cost_rm,
         concerns: [...new Set([...planConcerns(after, result.limited, { before: current.plan, skipped }), ...shadeDrop(impact), ...result.concerns])] };
       // New text from the model (recommendation, steps, KPIs) is checked against the proposal data.
-      const texts = patch.ops.filter(op => ['set_recommendation', 'set_steps', 'set_kpis'].includes(op.op)).flatMap(op => [op.value].flat());
+      const texts = patch.ops.filter(op => ['set_recommendation', 'set_steps', 'set_kpis', 'edit_section'].includes(op.op)).flatMap(op => [op.value].flat());
       if (texts.length) {
         const blocked = await groundingGate('refine', JSON.stringify(start), note.text, preview, texts);
         if (blocked) return blocked;
@@ -507,7 +518,7 @@ export function createHandler(deps = {}) {
       return respond(200, { saved: false, preview });
     },
     'POST /api/proposals/{id}/versions': async event => {
-      const refused = await requireStaff(event);
+      const refused = await requireProposalStaff(event);
       if (refused) return refused;
       if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
       const body = parseBody(event);
@@ -534,7 +545,7 @@ export function createHandler(deps = {}) {
       return respond(201, { version: publicVersion({ ...version, version: number }) });
     },
     'POST /api/proposals/{id}/restore': async event => {
-      const refused = await requireStaff(event);
+      const refused = await requireProposalStaff(event);
       if (refused) return refused;
       if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
       const body = parseBody(event);
@@ -554,7 +565,7 @@ export function createHandler(deps = {}) {
       return respond(201, { version: publicVersion({ ...version, version: number }) });
     },
     'POST /api/proposals/{id}/publish': async event => {
-      const refused = await requireStaff(event);
+      const refused = await requireProposalStaff(event);
       if (refused) return refused;
       if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
       const body = parseBody(event);

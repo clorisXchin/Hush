@@ -153,9 +153,9 @@ export function createProposalReview({ rerender, message, openStreet }) {
       // Open editing is only possible on a stack deployed as a demo; say so plainly whenever it is on.
       if (state.editing === undefined) {
         state.editing = null;
-        staffRequest('/api/ai/health').then(health => { state.editing = health.checks?.staff_editing ?? null; if (state.editing === 'open_demo') rerender(); }).catch(() => {});
+        staffRequest('/api/ai/health').then(health => { state.editing = health.checks?.proposal_editing ?? null; if (state.editing === 'open_demo') rerender(); }).catch(() => {});
       }
-      if (state.editing === 'open_demo') content.append(node('p', 'proposal-open-banner', 'Open editing is on for this site: anyone with the link can change, restore and publish proposals and reply to reports.'));
+      if (state.editing === 'open_demo') content.append(node('p', 'proposal-open-banner', 'Proposal editing is open on this demo site. Anyone with the link can draft, change, restore and publish proposals.'));
       state.openId ? renderDetail(content) : renderList(content);
     },
     refresh: load,
