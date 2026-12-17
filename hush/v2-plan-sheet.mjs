@@ -4,34 +4,18 @@
 // sheet can be tested without a browser and printed by the browser's own print dialog.
 // Positions come from the saved plan (distance along the street and sideways), so the sheet always shows
 // what the proposal says. The map around the street is drawn from the mapped buildings, roads and trees.
-import { corridorGeometry, pointAlong, projector, sceneFromPlan, CROWN } from './v2-intervention.mjs';
+import { pointAlong, sceneFromPlan, CROWN } from './v2-intervention.mjs';
 import { placeText, startText, SUMMARY_HOURS } from './v2-site.mjs';
 import { SIMULATION_DATE } from './v2-shade.mjs';
+import { esc, f0, f1, money, pct, hourText as hour, pt, bboxOf, makeView, poly, scaleBar, northArrow, streetContext, isFootway, uniqueId } from './v2-street-drawing.mjs';
 export const SHEET_W = 1120, SHEET_H = 760;
-const CONTEXT_M = 110;          // mapped buildings, roads and trees this close to the street are drawn
 const CLUSTER_GAP_M = 45;       // trees farther apart than this do not share an enlarged detail
 const MIN_DETAIL_M = 30;        // an enlarged detail never shows less than this much street
 const FIRST_PAGE_ROWS = 10, NEXT_PAGE_ROWS = 28;
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const f0 = n => Math.round(n).toLocaleString('en-MY');
-const f1 = n => (Math.round(n * 10) / 10).toFixed(1);
-const money = n => `RM${f0(n)}`;
-const pct = n => n === null || n === undefined ? '–' : `${(Math.round(n * 10) / 10).toString().replace(/\.0$/, '')}%`;
-const hour = h => `${String(h).padStart(2, '0')}:00`;
-const pt = ([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`;
-function distanceToSegment([px, py], [ax, ay], [bx, by]) {
-  const dx = bx - ax, dy = by - ay;
-  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-const distanceToLine = (p, line) => line.slice(1).reduce((best, q, i) => Math.min(best, distanceToSegment(p, line[i], q)), line.length === 1 ? Math.hypot(p[0] - line[0][0], p[1] - line[0][1]) : Infinity);
-const bboxOf = points => points.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
 // ---- the model: everything the drawing needs, in metres around the start of the street -------------------
 export function sheetModel(plan, data = {}, { version = null, published = false, shade = null, printedAt = '' } = {}) {
-  const { toXY } = projector(plan.corridor[0]);
-  const geometry = corridorGeometry(plan.corridor);
-  const walk = geometry.points, total = geometry.total;
-  const near = points => points.some(p => distanceToLine(p, walk) < CONTEXT_M);
+  const around = streetContext(plan, data);
+  const { toXY, walk, total_m: total } = around;
   const scene = sceneFromPlan(plan);
   const treeLine = (plan.cost_breakdown || []).find(line => /street tree/.test(line.item));
   const treeCost = plan.trees.length && treeLine ? treeLine.cost_rm / plan.trees.length : 0;
@@ -57,12 +41,7 @@ export function sheetModel(plan, data = {}, { version = null, published = false,
     street: plan.street, total_m: total, walk, version, published, printedAt,
     plan_label: `Plan ${String(plan.option_id || '').toUpperCase()}`.trim(), cost_rm: plan.cost_rm, budget_rm: plan.budget_rm,
     start_text: startText(plan), trees, repairs, rows, windows, tagged: trees.filter(tree => !shown.has(tree.id)),
-    context: {
-      buildings: (data.buildings || []).map(item => ({ ring: item.coordinates.map(toXY), name: item.name || '' })).filter(item => near(item.ring)),
-      mappedTrees: (data.trees || []).map(toXY).filter(p => near([p])),
-      crossings: (data.crossings || []).map(item => toXY(item.coordinates ?? item)).filter(p => near([p])),
-      roads: (data.roads || []).filter(road => String(road.id) !== String(plan.road_id)).map(road => ({ kind: road.kind, pts: road.coordinates.map(toXY) })).filter(road => near(road.pts)),
-    },
+    context: { buildings: around.buildings, mappedTrees: around.mappedTrees, crossings: around.crossings, roads: around.roads },
     shade: shade ? shadeRows(shade) : null,
     problems: (plan.problems || []).map(problem => ({ id: problem.id, type: problem.type })),
   };
@@ -91,17 +70,9 @@ export function detailWindows(trees, total, walk) {
   });
 }
 // ---- drawing ---------------------------------------------------------------------------------------------
-function makeView(w, h, bbox, margin) {
-  const bw = bbox[2] - bbox[0] + 2 * margin, bh = bbox[3] - bbox[1] + 2 * margin;
-  const s = Math.min(w / bw, h / bh), cx = (bbox[0] + bbox[2]) / 2, cy = (bbox[1] + bbox[3]) / 2;
-  return { w, h, s, p: ([x, y]) => [(x - cx) * s + w / 2, (cy - y) * s + h / 2], m: metres => metres * s };
-}
-const poly = (v, points) => points.map(q => pt(v.p(q))).join(' ');
-let ids = 0;
 function mapSVG(model, v, { street = true, north = false, tags = false, windows = [] } = {}) {
-  const id = ++ids, out = [];
-  const foot = road => ['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'corridor', 'track'].includes(road.kind);
-  for (const road of model.context.roads) out.push(`<polyline class="${foot(road) ? 'm-foot' : 'm-line'}" points="${poly(v, road.pts)}"/>`);
+  const id = uniqueId(), out = [];
+  for (const road of model.context.roads) out.push(`<polyline class="${isFootway(road) ? 'm-foot' : 'm-line'}" points="${poly(v, road.pts)}"/>`);
   for (const building of model.context.buildings) out.push(`<polygon class="m-bldg" points="${poly(v, building.ring)}"/>`);
   out.push(`<defs><pattern id="hatch${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" class="m-hatch"/></pattern></defs>`);
   for (const repair of model.repairs) out.push(`<polygon class="m-repair" points="${poly(v, repair.ring)}" style="fill:url(#hatch${id})"/>`);
@@ -131,8 +102,8 @@ function mapSVG(model, v, { street = true, north = false, tags = false, windows 
       out.push(`<g><rect class="win-box" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${(y1 - y0).toFixed(1)}"/><text class="tag acc" x="${(x1 + 5).toFixed(1)}" y="${(y0 + 2).toFixed(1)}">${win.tag}</text></g>`);
     }
   }
-  out.push(scale(v));
-  if (north) out.push(`<g class="m-north" transform="translate(${v.w - 26} 28)"><path d="M0 -14L6 6L0 2L-6 6Z"/><text x="0" y="20" text-anchor="middle">N</text></g>`);
+  out.push(scaleBar(v));
+  if (north) out.push(northArrow(v));
   return `<svg class="map" width="${v.w}" height="${v.h}" viewBox="0 0 ${v.w} ${v.h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(`${model.street} ${tags ? 'key plan' : 'detail'}`)}">${out.join('')}</svg>`;
 }
 // A tree: dashed circle for the assumed full-size crown to scale, solid circle for the tree as planted, and a cross at the trunk.
@@ -152,11 +123,6 @@ function tag(v, tree, text, gap) {
   const [x, y] = v.p(tree.xy), [sx, sy] = sideOf(v, tree);
   const anchor = sx > .3 ? 'start' : sx < -.3 ? 'end' : 'middle';
   return `<text class="tag" text-anchor="${anchor}" x="${(x + sx * gap).toFixed(1)}" y="${(y + sy * gap + 4).toFixed(1)}">${esc(text)}</text>`;
-}
-function scale(v) {
-  const nice = [5, 10, 20, 25, 50, 100, 200, 500];
-  const length = [...nice].reverse().find(n => v.m(n) <= v.w * .22) || 5, w = v.m(length), x = 14, y = v.h - 16;
-  return `<g class="m-scale"><path d="M${x} ${y - 5}V${y}H${x + w.toFixed(1)}V${y - 5}"/><text x="${x}" y="${y - 9}">0</text><text x="${(x + w).toFixed(1)}" y="${y - 9}" text-anchor="middle">${length} m</text></g>`;
 }
 // A dimension: a line between two points of the drawing, pushed sideways by `push` (page pixels), with ticks and the text.
 function dimension(v, a, b, text, push) {
@@ -211,7 +177,7 @@ function shadeBox(model, top) {
 }
 function titleBlock(model, page, pages) {
   const measured = model.start_text.replace(/^Distances are measured from the /, '').replace(/ \(.*$/, '');
-  const version = model.version ? `Version ${model.version}${model.published ? ' · Published' : ' · Not published'}` : '';
+  const version = model.version ? `Version ${model.version}${model.published ? ' · Published' : ' · Not published'}` : 'Not saved as a proposal yet';
   const trees = model.trees.length, repairs = model.repairs.length;
   const works = [trees ? `${trees} tree${trees === 1 ? '' : 's'}` : '', repairs ? `${repairs} footpath repair${repairs === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'No works';
   return `<div class="sh-title">

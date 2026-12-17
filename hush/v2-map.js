@@ -2,6 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
+import { createPlanCheck } from './v2-plan-check.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres } from './v2-street-priority.mjs';
@@ -610,6 +611,8 @@ function roadLengthMetres(road) {
 const latestDrafts = new Map();
 // Buildings, mapped trees, crossings and roads, for the problem and shade figures in the proposal card.
 let planningSite = null;
+// The same map data as raw JSON, for the street drawings in the plan dialog (roads, buildings, crossings, trees).
+let planningMap = null;
 
 // Street data sent to the AI for the proposal draft. Only values the app already
 // shows are included: no photos, reporter names or report coordinates.
@@ -994,6 +997,7 @@ async function loadMap() {
     const [data, areaData, walkRoutes] = await Promise.all([response.json(), priorityResponse.json(), routesResponse.json()]);
     const [[west, south], [east, north]] = pilotAreaBounds;
     planningSite = siteFromMap(data);
+    planningMap = data;
     shadowBuildings = data.buildings.filter(building => building.coordinates.some(([lng, lat]) =>
       lng >= west && lng <= east && lat >= south && lat <= north));
     const routeWayIds = new Set(walkRoutes.routes.flatMap(route => route.wayIds));
@@ -1612,6 +1616,7 @@ function renderPlanOptions() {
     options.append(choice);
   }
 }
+const planCheck = createPlanCheck(document.getElementById('budget-result-check'));
 function renderBudgetResult() {
   document.getElementById('budget-result-title').textContent = `${fixedPlanOptions.length} proposed plans`;
   const affordable = fixedPlanOptions.filter(option => option.cost <= selectedBudget);
@@ -1628,6 +1633,7 @@ function renderBudgetResult() {
   document.getElementById('budget-result-cost').textContent = money(plan?.cost || 0);
   document.getElementById('budget-result-remaining').textContent = money(plan?.remaining ?? selectedBudget);
   renderPlanOptions();
+  planCheck.show({ road: selectedRoad, plan, site: planningSite, data: planningMap, budget: selectedBudget });
   renderProposalArea();
   const message = document.getElementById('budget-result-message');
   message.textContent = plan

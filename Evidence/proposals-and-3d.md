@@ -101,6 +101,13 @@ What it shows:
 - **Plan sheet.** The header links to the sheet of the version on show (see below).
 - **Panels.** "What changes after", "Problems and fixes" (with **Show on map**), and possible issues found by geometry.
 
+**In the plan dialog** (Set budget for changes, then the three plans). Under the plan cards, for the plan that is selected, two panels show where its trees would stand before anything is saved (`hush/v2-plan-check.mjs`):
+- **Check the shade, today and grown.** The street map with the plan's trees numbered T1, T2 and so on, the shade of buildings and trees at the chosen hour, and the walkway coloured green where it is shaded and amber where it is in sun. A time-of-day slider (8:00 to 17:00), a Trees today / Trees grown switch, three bars (Before, After with young trees, After with grown trees) and a chart for the whole day. The note says that grown is an assumed size and that shade is modelled, not measured.
+- **Plan sheet.** Page 1 of the sheet below, for that plan, as a blueprint or on paper. **Open full sheet to print** opens `plan-sheet.html?road=<way id>&plan=<a|b|c>&budget=<RM>`, which lays the plan out again with the same code and prints all pages. Its title block says "Not saved as a proposal yet".
+- **Same trees as a saved proposal.** The positions come from `hush/v2-plan-build.mjs`, the placement code the server runs when a plan is saved. A copy lives in `backend/ai/geo/` and a test fails if the copy is out of date. `hush/v2-plan-layout.mjs` uses the same street line as the proposal card, and a test checks that the dialog's trees equal the trees a saved proposal gets on three real streets.
+- **Short streets.** If a street has room for fewer trees than the plan calls for (73 of 346 named walkable streets cannot fit all eight), the panel says how many fit and what that costs, and the drawings show those trees only. The card above is still priced for the full plan. A street with no room, or outside the pilot area, gets a plain message instead of a drawing.
+- **Plans nest.** Plan A's two trees are the first two of Plan C, so choosing a bigger plan only adds trees.
+
 **Plan sheet** (`hush/plan-sheet.html?proposal=<id>&version=<n>`, linked from the proposal card, the proposal detail, each version in the history and the implementation view). One saved version drawn as a page for the work crew, from `hush/v2-plan-sheet.mjs`:
 - A key plan of the street with the mapped buildings, roads, crossings and trees, the new trees to scale (solid circle as planted, dashed circle the assumed full-size crown), footpath repairs hatched, and a scale bar and north arrow.
 - Up to two enlarged details, one for each of the two busiest groups of trees that stand within 45 m of each other. Each shows every tree's mark, the distance between neighbours along the street and the first tree's distance from the walking line. Trees outside a detail are tagged on the key plan with their chainage (metres from the start of the street).
@@ -138,7 +145,7 @@ The live site still shows the old wording until this change is deployed.
 | Check | Kind | Result (17 Dec 2026) |
 |---|---|---|
 | `node --test backend/ai/*.test.mjs`: operations, placement clear of buildings, crossings, roads and the walking line on real Jalan Scott and Jalan Berhala data, problems from reports, repair cost, one proposal per street, preview never saved, accept, stale 409, restore, publish, staff gate, geometry copies match, browser text has no model names | Local, fake store and fake model | 132 of 132 pass |
-| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 96 of 96 pass |
+| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 110 of 110 pass |
 | `node hush/scripts/check-resident-app.mjs` | Local | pass |
 | Browser, `hush/scripts/dev-api.mjs` (real handler, in-memory table, **scripted** model), steps below | Local, fake-backed | pass |
 | Real Bedrock answers to change requests, DynamoDB transactions, the deployed site | Live | **not run**: needs a push and deploy |
@@ -152,6 +159,7 @@ Browser steps:
 6. Jalan Scott: "Plant four more trees on the sunniest stretch" → accept → version 2; "Add two trees near the crossing" → **Reject** → nothing saved.
 7. 3D, Berhala version 1: NEW rings, "Repaired, 20 m"; Before shows "Damaged footpath" and no new items. **Compare side by side** at 1280 px: drag works. This step found and fixed the Before side drawing before its layers existed.
 8. List mode after publishing Jalan Scott version 2.
+9a. Plan dialog on Jalan Tun Sambanthan, RM15,000: both panels appear under the cards. Choosing Plan A, B and C gives 2, 4 and 8 trees on the map and in the sheet (RM1,000, RM2,000 and RM4,000); the grown switch draws full-size crowns; the slider changes the bars and the sentence under it; on a 390 px phone the panels stack to one column with no sideways overflow. **Open full sheet to print** opens the sheet for the same plan.
 9. 3D, Jalan Scott version 1: **Trees grown** marks the grown bar active, the three bars and the three-series chart show, and moving the slider to 9:00 updates the figures.
 10. Plan sheet, Jalan Scott and Jalan Berhala version 1: key plan, details, schedule (RM4,000 and RM10,000 with the repair), shade table and title block all fit one A4 landscape sheet; Paper looks right; print emulation hides the toolbar and shows the sheet at full size; on a 390 px phone the sheet scrolls sideways and the page does not overflow. This step found the title block clipping and a detail view hiding a tree mark and a distance, and both were fixed.
 

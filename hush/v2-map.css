@@ -545,3 +545,86 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .proposal-summary-lines{display:grid;gap:3px}
 .proposal-summary-lines p{margin:0;font-size:13px;line-height:1.4}
 .proposal-summary-lines p:not(:first-child){color:#52665b;font-size:12.5px}
+/* Plan dialog: check the shade (today and grown) and the plan sheet, under the plan cards. */
+.budget-result-check{display:grid;gap:30px;margin:0 0 30px}
+.budget-result-check[hidden]{display:none}
+.plan-check,.plan-sheet-panel,.plan-check-empty{min-width:0;padding:20px clamp(14px,2.4vw,24px);border:1px solid #d8ded7;border-radius:14px;background:#fff}
+.plan-check h3,.plan-sheet-panel h3,.plan-check-empty h3{margin:0 0 6px}
+.plan-check-empty p{margin:0;color:#52665b;font-size:13px;line-height:1.45}
+.plan-check-lead{max-width:78ch;margin:0 0 14px;color:#365849;font-size:13px;line-height:1.5}
+.plan-check-notice{margin:0 0 14px;padding:9px 12px;border-left:3px solid #b8741a;background:#fbf3e3;color:#5c3b0a;font-size:12.5px;line-height:1.45}
+.plan-check-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(250px,1fr);gap:18px;align-items:start}
+.plan-check-map{min-width:0;overflow:hidden;border:1px solid #d8ded7;border-radius:10px;background:#efece4}
+.plan-check-map .sv-map{display:block;width:100%;height:auto}
+.plan-check-side{display:grid;gap:14px;min-width:0}
+.plan-check-hour label{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:800}
+.plan-check-hour output{font-variant-numeric:tabular-nums;color:#0b715c}
+.plan-check-growth,.plan-sheet-style{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid #b7c9bc;border-radius:9px;overflow:hidden;background:#fff}
+.plan-check-growth[hidden]{display:none}
+.plan-check-growth button,.plan-sheet-style button{min-height:38px;padding:7px 10px;border:0;background:#fff;color:#173029;font:800 12.5px "Figtree","Segoe UI",sans-serif;cursor:pointer}
+.plan-check-growth button+button,.plan-sheet-style button+button{border-left:1px solid #d3ddd5}
+.plan-check-growth button[aria-pressed=true],.plan-sheet-style button[aria-pressed=true]{background:#0b715c;color:#fff}
+.plan-check-growth button:focus-visible,.plan-sheet-style button:focus-visible,.plan-sheet-open:focus-visible,.plan-check-hour input:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
+.plan-check-sentence{margin:0;color:#173029;font-size:12.5px;line-height:1.45}
+.plan-check-bars{display:grid;gap:7px}
+.pc-bar{display:grid;grid-template-columns:116px 1fr 46px;gap:8px;align-items:center;color:#52665b;font-size:12px;font-weight:700}
+.pc-bar.is-active{color:#173029}
+.pc-track{display:block;height:12px;border-radius:6px;background:#e3e9e2;overflow:hidden}
+.pc-track b{display:block;height:100%;min-width:2px;border-radius:6px}
+.pc-track b.is-before{background:#8a96a0}.pc-track b.is-after{background:#7ab88f}.pc-track b.is-grown{background:#1b8a5a}
+.pc-bar strong{text-align:right;color:#173029;font:800 15px/1 "Bricolage Grotesque","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.plan-check-chart h4{margin:0 0 2px;font:800 14px "Bricolage Grotesque","Segoe UI",sans-serif}
+.plan-check-chart-svg .sc-chart{display:block;width:100%;height:auto}
+.sc-chart text{fill:#52665b;font:600 10px "Figtree","Segoe UI",sans-serif}
+.sc-axis{stroke:#cfdad1;stroke-width:1}
+.sc-now{stroke:#173029;stroke-width:1;stroke-dasharray:2 3}
+.sc-before,.sc-young,.sc-grown{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.sc-before{stroke:#8a96a0;stroke-width:2;stroke-dasharray:4 3}
+.sc-young{stroke:#7ab88f;stroke-width:2.4}
+.sc-grown{stroke:#1b8a5a;stroke-width:2.8}
+.plan-check-key{margin:2px 0 0;color:#52665b;font-size:11.5px;line-height:1.4}
+.plan-check-key .k-before{color:#6f7b85}.plan-check-key .k-young{color:#4f9a69}.plan-check-key .k-grown{color:#1b8a5a}
+.plan-check-note{margin:0;color:#52665b;font-size:11.5px;line-height:1.5}
+.plan-check-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 0;padding:0;list-style:none;color:#365849;font-size:12px;font-weight:600}
+.plan-check-legend li{display:flex;align-items:center;gap:7px}
+.plan-check-legend i{display:inline-block;flex:none}
+.sv-key-tree{width:14px;height:14px;border-radius:50%;background:#1b8a5a;border:2px solid #fff;box-shadow:0 0 0 1px #8da396}
+.sv-key-problem{width:18px;height:11px;border-radius:2px;background:rgba(181,47,39,.18)}
+.sv-key-walk-shade,.sv-key-walk-sun{width:18px;height:6px;border-radius:3px}
+.sv-key-walk-shade{background:#1b8a5a}.sv-key-walk-sun{background:#f2a33a}
+.sv-key-shade{width:16px;height:10px;border-radius:2px;background:rgba(34,58,82,.3)}
+.sv-key-new{width:16px;height:10px;border-radius:2px;background:rgba(11,113,92,.5)}
+/* the street drawing */
+.sv-ground{fill:#efece4}
+.sv-building{fill:#dcd4c8;stroke:#c9bead;stroke-width:1}
+.sv-road-edge{fill:none;stroke:#cdc6b8;stroke-linecap:round;stroke-linejoin:round}
+.sv-road{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+.sv-foot{fill:none;stroke:#c9b8b0;stroke-width:1.3;stroke-dasharray:3 2.5}
+.sv-shade polygon{fill:#223a52;opacity:.22}
+.sv-shade-new polygon{fill:#0b715c;opacity:.5}
+.sv-problem{fill:none;stroke:rgba(181,47,39,.16);stroke-linecap:butt;stroke-linejoin:round}
+.sv-walk-edge{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+.sv-walk{fill:none;stroke:#9db4a8;stroke-linecap:butt;stroke-linejoin:round}
+.sv-walk.is-shade{stroke:#1b8a5a}.sv-walk.is-sun{stroke:#f2a33a}
+.sv-mapped{fill:#9db89d;stroke:#7c987c;stroke-width:1}
+.sv-cross rect{fill:#fff;stroke:#6e6256;stroke-width:1.2}
+.sv-cross path{stroke:#6e6256;stroke-width:1.6;fill:none}
+.sv-street{fill:#173029;font:700 12px "Figtree","Segoe UI",sans-serif;letter-spacing:.02em;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.sv-crown{fill:rgba(27,138,90,.18);stroke:rgba(27,138,90,.7);stroke-width:1}
+.sv-crown.is-grown{fill:rgba(27,138,90,.12);stroke-dasharray:4 3}
+.sv-dot{fill:#1b8a5a;stroke:#fff;stroke-width:2.4}
+.sv-tree text{fill:#fff;font:700 10.5px "Figtree","Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.plan-check .m-scale path{stroke:#173029;stroke-width:1.6;fill:none}
+.plan-check .m-scale text,.plan-check .m-north text{fill:#173029;font:700 10.5px "Figtree","Segoe UI",sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.plan-check .m-north path{fill:#173029}
+/* plan sheet panel */
+.plan-sheet-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px}
+.plan-sheet-style{width:min(260px,100%)}
+.plan-sheet-open{color:#0b715c;font-size:13px;font-weight:800;text-underline-offset:3px}
+.plan-sheet-scroll{overflow-x:auto;padding-bottom:4px}
+.plan-sheet-fit{position:relative;overflow:hidden;margin:0 auto}
+.plan-sheet-fit .sheet{position:absolute;left:0;top:0;transform-origin:0 0}
+@media(max-width:900px){.plan-check-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.pc-bar{grid-template-columns:96px 1fr 42px}.plan-check,.plan-sheet-panel{padding:16px 12px}}
+@media(prefers-reduced-motion:reduce){.plan-check *{transition:none!important}}
+@media print{.budget-result-check{display:none}}
