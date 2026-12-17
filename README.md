@@ -152,7 +152,7 @@ Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`)
 
 ### Redeploy
 
-Push to `main` (or run the workflow by hand). Set the repository variable `ALERT_EMAIL` first (Settings, Secrets and variables, Actions, Variables), then click "Confirm subscription" in the first email from AWS Notifications. Without it the alarms have no one to email and the budget is not created. Optional variable `AI_DAILY_LIMIT` (default 400).
+Push to `main` (or run the workflow by hand). Set the repository variable `ALERT_EMAIL` first (Settings, Secrets and variables, Actions, Variables), then click "Confirm subscription" in the first email from AWS Notifications. Without it the alarms have no one to email. CloudFormation cannot create a budget in `ap-southeast-5`, so create the monthly budget (USD 20, alerts at 50% and 75%) by hand in the Billing console; the stack creates the budget itself only in regions that support it. Optional variable `AI_DAILY_LIMIT` (default 400).
 
 **Walking directions key (optional, not used by the resident app).** The Lambda still has `POST /api/directions`, which calls [openrouteservice](https://openrouteservice.org) for walking routes anywhere in the Klang Valley. The resident app no longer calls it: routes inside the Brickfields routing area come from the street graph in the browser, and routes outside it are not offered. The endpoint stays so a wider area can be added later; it answers 503 "not set up" until you add the repository secret `ORS_API_KEY` (passed to the stack as the `OrsApiKey` parameter, `NoEcho`, stored in the Lambda's environment). Optional variable `ORS_DAILY_LIMIT` (default 1,500).
 
