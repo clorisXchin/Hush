@@ -103,7 +103,7 @@ What it shows:
 
 **In the plan dialog** (Set budget for changes, then the three plans). The plans are three large buttons with the plan name, the price and the number of trees; there are no photos, pros or cons, and the chosen plan is filled green. Under them, for the plan that is selected, two panels show where its trees would stand before anything is saved (`hush/v2-plan-check.mjs`):
 - **Check the shade, today and grown.** The street map with the plan's trees numbered T1, T2 and so on, the shade of buildings and trees at the chosen hour, and the walkway coloured green where it is shaded and amber where it is in sun. A time-of-day slider (8:00 to 17:00), a Trees today / Trees grown switch, three bars (Before, After with young trees, After with grown trees) and a chart for the whole day.
-- **Plan sheet.** Page 1 of the sheet below, for that plan, as a blueprint or on paper. **Open full sheet to print** opens `plan-sheet.html?road=<way id>&plan=<a|b|c>&budget=<RM>`, which lays the plan out again with the same code and prints all pages. Its title block says "Not saved as a proposal yet".
+- **Plan sheet.** Page 1 of the sheet below, for that plan, as a blueprint. **Open full sheet to print** opens `plan-sheet.html?road=<way id>&plan=<a|b|c>&budget=<RM>`, which lays the plan out again with the same code and prints all pages. Its title block says "Not saved as a proposal yet".
 - **Same trees as a saved proposal.** The positions come from `hush/v2-plan-build.mjs`, the placement code the server runs when a plan is saved. A copy lives in `backend/ai/geo/` and a test fails if the copy is out of date. `hush/v2-plan-layout.mjs` uses the same street line as the proposal card, and a test checks that the dialog's trees equal the trees a saved proposal gets on three real streets.
 - **Short streets.** If a street has room for fewer trees than the plan calls for (73 of 346 named walkable streets cannot fit all eight), the panel says how many fit and what that costs, and the drawings show those trees only. The card above is still priced for the full plan. A street with no room, or outside the pilot area, gets a plain message instead of a drawing.
 - **Plans nest.** Plan A's two trees are the first two of Plan C, so choosing a bigger plan only adds trees.
@@ -114,7 +114,7 @@ What it shows:
 - A schedule of every tree and repair with position, chainage and allowance. It adds up to the plan cost. Ten rows fit on the first sheet and a longer schedule continues on further sheets, with the total on the last.
 - A table of the walkway shade at 9:00, 12:00 and 15:00: before, after with young trees, after with grown trees.
 - A title block with the street, plan, version and whether it is published, what the distances are measured from, and the status **Draft for site review, not for construction**. The notes say that verge width, utilities and root space need a site check, and that allowances are planning figures.
-- **Blueprint** and **Paper** are the same sheet in two looks. **Print or save as PDF** uses the browser's print dialog, A4 landscape, one sheet per page. On a phone the sheet stays readable and the page scrolls sideways.
+- The sheet is always the blueprint: there is no paper look and no switch. **Print or save as PDF** uses the browser's print dialog, A4 landscape, one sheet per page. On a phone the sheet stays readable and the page scrolls sideways.
 - It reads the saved version only, so it shows what the proposal says. It draws no position of its own and changes nothing.
 **Shade estimate** (`hush/v2-shade.mjs`):
 - The walkway centre line is sampled every 2 m.
@@ -161,7 +161,7 @@ Browser steps:
 8. List mode after publishing Jalan Scott version 2.
 9a. Plan dialog on Jalan Tun Sambanthan, RM15,000: both panels appear under the cards. Choosing Plan A, B and C gives 2, 4 and 8 trees on the map and in the sheet (RM1,000, RM2,000 and RM4,000); the grown switch draws full-size crowns; the slider changes the bars and the sentence under it; on a 390 px phone the panels stack to one column with no sideways overflow. **Open full sheet to print** opens the sheet for the same plan.
 9. 3D, Jalan Scott version 1: **Trees grown** marks the grown bar active, the three bars and the three-series chart show, and moving the slider to 9:00 updates the figures.
-10. Plan sheet, Jalan Scott and Jalan Berhala version 1: key plan, details, schedule (RM4,000 and RM10,000 with the repair), shade table and title block all fit one A4 landscape sheet; Paper looks right; print emulation hides the toolbar and shows the sheet at full size; on a 390 px phone the sheet scrolls sideways and the page does not overflow. This step found the title block clipping and a detail view hiding a tree mark and a distance, and both were fixed.
+10. Plan sheet, Jalan Scott and Jalan Berhala version 1: key plan, details, schedule (RM4,000 and RM10,000 with the repair), shade table and title block all fit one A4 landscape sheet; print emulation hides the toolbar and shows the sheet at full size; on a 390 px phone the sheet scrolls sideways and the page does not overflow. This step found the title block clipping and a detail view hiding a tree mark and a distance, and both were fixed.
 
 The scripted model recognises the example phrasings only. It shows that the screens and checks work, not how well the real model follows requests.
 

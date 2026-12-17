@@ -15,7 +15,7 @@ const planFor = (street, option = 'c', reports = []) => buildPlan(validateCreate
   'prop-00000000-0000-0000-0000-000000000000', { site, reports });
 const shadeOf = plan => { const local = localSite(site, plan.corridor); return shadeCases(plan, { buildings: local.buildings, mappedTrees: local.mappedTrees }); };
 const berhala = planFor(BERHALA, 'c', [BROKEN]);
-const page = (plan, extra = {}, style = 'blueprint') => sheetPages(sheetModel(plan, map, extra), { style });
+const page = (plan, extra = {}) => sheetPages(sheetModel(plan, map, extra));
 test('the schedule lists every tree and repair with its chainage and allowance, and adds up to the plan cost', () => {
   assert.equal(berhala.trees.length, 8);
   assert.equal(berhala.repairs.length, 1);
@@ -67,11 +67,14 @@ test('the shade table shows before, young and grown at 9, 12 and 15, and is left
   assert.ok(!without.includes('Walkway in shade'));
   assert.ok(without.includes('DETAIL A'), 'the details use the space the shade table would take');
 });
-test('blueprint and paper are the same sheet in two looks', () => {
-  const [blue] = page(berhala, {}, 'blueprint'), [paper] = page(berhala, {}, 'paper');
-  assert.match(blue, /class="sheet bp"/);
-  assert.match(paper, /class="sheet paper"/);
-  assert.equal(blue.replace('sheet bp', 'sheet paper').replace(/id="(hatch|street)\d+"|url\(#(hatch)\d+\)|href="#street\d+"/g, ''), paper.replace(/id="(hatch|street)\d+"|url\(#(hatch)\d+\)|href="#street\d+"/g, ''));
+test('the sheet is always the blueprint: there is no paper look and no way to switch', () => {
+  const [sheet] = page(berhala);
+  assert.match(sheet, /class="sheet bp"/);
+  assert.ok(!/paper/i.test(sheet));
+  for (const file of ['plan-sheet.html', 'plan-sheet.js', 'plan-sheet-drawing.css', 'v2-plan-check.mjs']) {
+    const text = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
+    assert.ok(!/style-paper|style-blueprint|sheet\.paper|'paper'|>Paper</.test(text), `${file} has no paper option`);
+  }
 });
 test('a long schedule continues on more sheets, and the total is printed once, on the last', () => {
   const trees = Array.from({ length: 45 }, (_, i) => ({ id: `t${i + 1}`, species: 'Bunga Tanjung', along: (i + .5) / 45, offset_m: 3, maturity: 'young', addresses: [] }));
@@ -102,7 +105,7 @@ test('street names and species are escaped in the sheet', () => {
 });
 test('the page, its styles and its links exist', () => {
   const html = readFileSync(new URL('./plan-sheet.html', import.meta.url), 'utf8');
-  for (const needle of ['./plan-sheet.css', './plan-sheet.js', 'id="print"', 'id="style-paper"', 'id="back-3d"']) assert.ok(html.includes(needle), needle);
+  for (const needle of ['./plan-sheet.css', './plan-sheet.js', 'id="print"', 'id="back-3d"']) assert.ok(html.includes(needle), needle);
   const css = readFileSync(new URL('./plan-sheet.css', import.meta.url), 'utf8');
   assert.match(css, /@page\{size:A4 landscape/);
   assert.match(css, /print-color-adjust:exact/);

@@ -11,10 +11,7 @@ const requestedVersion = params.get('version');
 const roadId = params.get('road');
 const planId = params.get('plan');
 const budget = Number(params.get('budget')) || 15000;
-const STYLE_KEY = 'hush-plan-sheet-style';
 let model = null;
-let style = 'blueprint';
-try { if (localStorage.getItem(STYLE_KEY) === 'paper') style = 'paper'; } catch { /* storage can be off */ }
 function say(message, isError = false) {
   const box = $('status');
   box.textContent = message;
@@ -39,22 +36,11 @@ function fit() {
   }
 }
 function draw() {
-  $('pages').innerHTML = sheetPages(model, { style }).map(page => `<div class="page-fit">${page}</div>`).join('');
-  $('style-blueprint').setAttribute('aria-pressed', String(style === 'blueprint'));
-  $('style-paper').setAttribute('aria-pressed', String(style === 'paper'));
+  $('pages').innerHTML = sheetPages(model).map(page => `<div class="page-fit">${page}</div>`).join('');
   fit();
 }
-function setStyle(next) {
-  style = next;
-  try { localStorage.setItem(STYLE_KEY, next); } catch { /* storage can be off */ }
-  if (model) draw();
-  else { $('style-blueprint').setAttribute('aria-pressed', String(next === 'blueprint')); $('style-paper').setAttribute('aria-pressed', String(next === 'paper')); }
-}
-$('style-blueprint').addEventListener('click', () => setStyle('blueprint'));
-$('style-paper').addEventListener('click', () => setStyle('paper'));
 $('print').addEventListener('click', () => window.print());
 window.addEventListener('resize', fit);
-setStyle(style);
 const printedAt = () => new Date().toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
 function shadeFor(plan, data) {
   const site = localSite(siteFromMap(data), plan.corridor);

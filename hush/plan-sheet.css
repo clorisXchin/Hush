@@ -8,10 +8,6 @@ a{color:var(--green);text-underline-offset:3px}
 .bar .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:800 18px/1 "Bricolage Grotesque",Figtree,sans-serif}
 .bar .brand small{display:block;font:600 11px/1.2 Figtree,sans-serif;color:var(--muted)}
 .bar .grow{flex:1}
-.bar .seg{display:inline-flex;border:1px solid #b9c9be;border-radius:9px;overflow:hidden}
-.bar .seg button{height:38px;padding:0 14px;border:0;background:#fff;color:var(--ink);font:700 13px Figtree,sans-serif;cursor:pointer}
-.bar .seg button+button{border-left:1px solid #b9c9be}
-.bar .seg button[aria-pressed=true]{background:var(--green);color:#fff}
 .button{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:9px;border:1px solid #b9c9be;background:#fff;color:var(--ink);font:700 13px Figtree,sans-serif;text-decoration:none;cursor:pointer}
 .button.primary{background:var(--green);border-color:var(--green);color:#fff}
 .button:hover{filter:brightness(.97)}

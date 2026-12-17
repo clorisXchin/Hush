@@ -535,12 +535,12 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .plan-check-side{display:grid;gap:14px;min-width:0}
 .plan-check-hour label{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:800}
 .plan-check-hour output{font-variant-numeric:tabular-nums;color:#0b715c}
-.plan-check-growth,.plan-sheet-style{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid #b7c9bc;border-radius:9px;overflow:hidden;background:#fff}
+.plan-check-growth{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid #b7c9bc;border-radius:9px;overflow:hidden;background:#fff}
 .plan-check-growth[hidden]{display:none}
-.plan-check-growth button,.plan-sheet-style button{min-height:38px;padding:7px 10px;border:0;background:#fff;color:#173029;font:800 12.5px "Figtree","Segoe UI",sans-serif;cursor:pointer}
-.plan-check-growth button+button,.plan-sheet-style button+button{border-left:1px solid #d3ddd5}
-.plan-check-growth button[aria-pressed=true],.plan-sheet-style button[aria-pressed=true]{background:#0b715c;color:#fff}
-.plan-check-growth button:focus-visible,.plan-sheet-style button:focus-visible,.plan-sheet-open:focus-visible,.plan-check-hour input:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
+.plan-check-growth button{min-height:38px;padding:7px 10px;border:0;background:#fff;color:#173029;font:800 12.5px "Figtree","Segoe UI",sans-serif;cursor:pointer}
+.plan-check-growth button+button{border-left:1px solid #d3ddd5}
+.plan-check-growth button[aria-pressed=true]{background:#0b715c;color:#fff}
+.plan-check-growth button:focus-visible,.plan-sheet-open:focus-visible,.plan-check-hour input:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
 .plan-check-sentence{margin:0;color:#173029;font-size:12.5px;line-height:1.45}
 .plan-check-bars{display:grid;gap:7px}
 .pc-bar{display:grid;grid-template-columns:116px 1fr 46px;gap:8px;align-items:center;color:#52665b;font-size:12px;font-weight:700}
@@ -595,7 +595,6 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .plan-check .m-north path{fill:#173029}
 /* plan sheet panel */
 .plan-sheet-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px}
-.plan-sheet-style{width:min(260px,100%)}
 .plan-sheet-open{color:#0b715c;font-size:13px;font-weight:800;text-underline-offset:3px}
 .plan-sheet-scroll{overflow-x:auto;padding-bottom:4px}
 .plan-sheet-fit{position:relative;overflow:hidden;margin:0 auto}

@@ -196,12 +196,12 @@ function notes(model) {
 }
 const head = (model, subtitle) => `<div class="sh-head"><h4>${esc(model.street)}: ${esc(model.plan_label)}</h4><span>${esc(subtitle)} · draft for site review</span></div>`;
 // All pages of the sheet. Page 1 has the drawings; a long schedule continues on the pages after it.
-export function sheetPages(model, { style = 'blueprint' } = {}) {
+export function sheetPages(model) {
   const rest = model.rows.slice(FIRST_PAGE_ROWS);
   const chunks = [];
   for (let i = 0; i < rest.length; i += NEXT_PAGE_ROWS) chunks.push(rest.slice(i, i + NEXT_PAGE_ROWS));
   const pages = 1 + chunks.length;
-  const klass = `sheet ${style === 'paper' ? 'paper' : 'bp'}`;
+  const klass = 'sheet bp';
   const first = [];
   const winH = model.shade ? 420 : 526, windows = model.windows;
   const keyW = windows.length ? 576 : 1070, keyH = 380;

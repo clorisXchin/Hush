@@ -11,7 +11,6 @@ import { shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
 import { sheetModel, sheetPages, SHEET_W, SHEET_H } from './v2-plan-sheet.mjs';
 import { HOURS } from './v2-shade.mjs';
-export const SHEET_STYLE_KEY = 'hush-plan-sheet-style';
 export const sheetLinkFor = (road, planId, budget) => `./plan-sheet.html?road=${encodeURIComponent(road.id)}&plan=${planId}&budget=${Math.round(budget)}`;
 const node = (tag, className, text) => {
   const element = document.createElement(tag);
@@ -19,10 +18,8 @@ const node = (tag, className, text) => {
   if (text !== undefined) element.textContent = text;
   return element;
 };
-const readStyle = () => { try { return localStorage.getItem(SHEET_STYLE_KEY) === 'paper' ? 'paper' : 'blueprint'; } catch { return 'blueprint'; } };
-const writeStyle = style => { try { localStorage.setItem(SHEET_STYLE_KEY, style); } catch { /* the choice lasts for this page */ } };
 export function createPlanCheck(container) {
-  const state = { hour: 12, growth: 'today', style: readStyle() };
+  const state = { hour: 12, growth: 'today' };
   const cache = new Map();
   let token = 0;
   let observer = null;
@@ -124,17 +121,11 @@ export function createPlanCheck(container) {
     sheetHeading.id = 'plan-sheet-title';
     const sheetLead = node('p', 'plan-check-lead', 'One page for the work crew: a key plan, enlarged details with the distances to measure, a schedule that adds up to the cost, and the shade check. Positions are suggestions from mapped data and need a site review before work.');
     const tools = node('div', 'plan-sheet-tools');
-    const style = node('div', 'plan-sheet-style');
-    style.setAttribute('role', 'group');
-    style.setAttribute('aria-label', 'Sheet style');
-    const blueprint = node('button', '', 'Blueprint'), paper = node('button', '', 'Paper');
-    blueprint.type = paper.type = 'button';
-    style.append(blueprint, paper);
     const open = node('a', 'plan-sheet-open', 'Open full sheet to print');
     open.href = sheetLinkFor(road, plan.id, budget);
     open.target = '_blank';
     open.rel = 'noopener';
-    tools.append(style, open);
+    tools.append(open);
     const scroller = node('div', 'plan-sheet-scroll');
     const fit = node('div', 'plan-sheet-fit');
     scroller.append(fit);
@@ -164,10 +155,8 @@ export function createPlanCheck(container) {
       chartBox.querySelector('.plan-check-chart-svg').innerHTML = shadeChartSVG(entry.cases, { hour: state.hour });
     }
     function drawSheet() {
-      const pages = sheetPages(entry.model, { style: state.style });
+      const pages = sheetPages(entry.model);
       fit.innerHTML = pages[0];
-      blueprint.setAttribute('aria-pressed', String(state.style === 'blueprint'));
-      paper.setAttribute('aria-pressed', String(state.style === 'paper'));
       pagesNote.textContent = pages.length > 1 ? `The schedule continues on ${pages.length - 1} more sheet${pages.length === 2 ? '' : 's'}. Open the full sheet to see and print them.` : '';
       pagesNote.hidden = pages.length < 2;
       refit();
@@ -183,8 +172,6 @@ export function createPlanCheck(container) {
     slider.addEventListener('input', () => { state.hour = Number(slider.value); drawMap(); });
     today.addEventListener('click', () => { state.growth = 'today'; drawMap(); });
     grown.addEventListener('click', () => { state.growth = 'grown'; drawMap(); });
-    blueprint.addEventListener('click', () => { state.style = 'blueprint'; writeStyle('blueprint'); drawSheet(); });
-    paper.addEventListener('click', () => { state.style = 'paper'; writeStyle('paper'); drawSheet(); });
     drawMap();
     drawSheet();
     if (typeof ResizeObserver === 'function') { observer = new ResizeObserver(refit); observer.observe(scroller); }

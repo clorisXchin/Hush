@@ -7,7 +7,7 @@ import { streetContext, walkSlice, makeView } from './v2-street-drawing.mjs';
 import { shadeCases } from './v2-shade-compare.mjs';
 import { shadeAnalysis } from './v2-shade.mjs';
 import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
-import { createPlanCheck, sheetLinkFor, SHEET_STYLE_KEY } from './v2-plan-check.mjs';
+import { createPlanCheck, sheetLinkFor } from './v2-plan-check.mjs';
 const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.meta.url)));
 const site = siteFromMap(map);
 const TUN = map.roads.find(road => road.id === 'way/656394645');
@@ -78,7 +78,6 @@ test('the plan dialog is wired: mount point, styles, calls, and a link that open
   assert.match(js, /planCheck\.show\(\{ road: selectedRoad, plan, site: planningSite, data: planningMap, budget: selectedBudget \}\)/);
   assert.match(js, /planningMap = data;/);
   assert.equal(sheetLinkFor({ id: 'way/12' }, 'c', 15000.4), './plan-sheet.html?road=way%2F12&plan=c&budget=15000');
-  assert.equal(SHEET_STYLE_KEY, 'hush-plan-sheet-style');
   assert.equal(typeof createPlanCheck, 'function');
   const page = readFileSync(new URL('./plan-sheet.js', import.meta.url), 'utf8');
   assert.ok(page.includes("params.get('road')") && page.includes('planLayout('), 'the full sheet opens an unsaved plan from the dialog');
