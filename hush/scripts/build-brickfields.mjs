@@ -1,7 +1,10 @@
 // Build the Brickfields map, priority streets and walking routes from an OpenStreetMap extract.
 // Input: data/osm-brickfields.json (from scripts/fetch-brickfields-osm.mjs, Overpass "out body geom").
-// Output: brickfields-map.json, brickfields-priority-roads.json, brickfields-walk-routes.json.
+// Output: brickfields-map.json, brickfields-priority-roads.json, brickfields-walk-routes.json, brickfields-walk-graph.json.
+// brickfields-walk-graph.json is the street graph with a shade estimate per segment; v2-walk-router.mjs routes on it,
+// in the browser and here, so the precomputed routes and the app's routes come from the same code.
 import { readFile, writeFile } from 'node:fs/promises';
+import { encodeWalkGraph, createWalkRouter } from '../v2-walk-router.mjs';
 
 const raw = JSON.parse(await readFile(new URL('../data/osm-brickfields.json', import.meta.url), 'utf8'));
 const osmBase = raw.osm3s?.timestamp_osm_base?.slice(0, 10) || 'unknown date';
@@ -107,6 +110,7 @@ function shadeAt(point, covered) {
 // Walking graph
 const nodes = {};
 const edges = [];
+const edgeObjects = [];
 const adjacency = new Map();
 for (const way of ways) {
   if (!way.tags?.highway || !walkable(way.tags) || !way.nodes) continue;
@@ -125,6 +129,7 @@ for (const way of ways) {
       bridge: way.tags.bridge === 'yes' && pathKinds.has(kind),
       crossing: way.tags.footway === 'crossing' ? crossingType(way.tags) : null };
     edges.push([a, b, Math.round(length * 100) / 100, penalty]);
+    edgeObjects.push(edge);
     for (const [from_, to_] of [[a, b], [b, a]]) {
       if (!adjacency.has(from_)) adjacency.set(from_, []);
       adjacency.get(from_).push({ to: to_, edge });
@@ -132,108 +137,18 @@ for (const way of ways) {
   }
 }
 
-function nearestGraphNode(point) {
-  let best = null, distance = Infinity;
-  for (const [id, coordinates] of Object.entries(nodes)) {
-    if (!adjacency.has(id)) continue;
-    const current = metres(point, coordinates);
-    if (current < distance) { best = id; distance = current; }
-  }
-  return best;
-}
-
-function shortestPath(start, goal, cost) {
-  const best = new Map([[start, 0]]), previous = new Map(), heap = [[0, start]], done = new Set();
-  while (heap.length) {
-    heap.sort((x, y) => x[0] - y[0]);
-    const [total, node] = heap.shift();
-    if (done.has(node)) continue;
-    if (node === goal) break;
-    done.add(node);
-    for (const { to, edge } of adjacency.get(node) || []) {
-      const next = total + cost(edge, to);
-      if (next < (best.get(to) ?? Infinity)) { best.set(to, next); previous.set(to, { node, edge }); heap.push([next, to]); }
-    }
-  }
-  if (!previous.has(goal)) throw new Error(`No walking route from ${start} to ${goal}`);
-  const steps = [];
-  for (let node = goal; node !== start; node = previous.get(node).node) steps.unshift({ node, ...previous.get(node) });
-  return steps;
-}
-
-const crossingCost = { signals: 18, marked: 10, unmarked: 250 };
-function crossingAt(step) {
-  return step.edge.crossing || crossingNodes.get(step.node)?.type || null;
-}
-const turnWord = angle => {
-  const delta = ((angle + 540) % 360) - 180;
-  if (Math.abs(delta) < 30) return 'Continue';
-  if (Math.abs(delta) > 135) return 'Make a U-turn';
-  return `${Math.abs(delta) > 100 ? 'Turn sharp' : Math.abs(delta) < 55 ? 'Bear' : 'Turn'} ${delta < 0 ? 'left' : 'right'}`;
-};
-const wayLabel = edge => edge.name || (edge.bridge ? 'the pedestrian bridge' : edge.covered ? 'the covered walkway' : edge.crossing ? 'the crossing'
-  : edge.kind === 'steps' ? 'the steps' : pathKinds.has(edge.kind) ? 'the footpath' : 'the road');
-
-function describeRoute(id, label, steps, start) {
-  const coordinates = [nodes[start]];
-  const shades = [];
-  const crossings = { signals: 0, marked: 0, unmarked: 0 };
-  const crossingPoints = [];
-  const bridgePoints = [];
-  let length = 0, shadedLength = 0;
-  const instructions = [{ at: 0, text: `Head ${['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(bearing(nodes[start], nodes[steps[0].node]) / 45) % 8]} on ${wayLabel(steps[0].edge)}` }];
-  let lastLabel = wayLabel(steps[0].edge);
-  steps.forEach((step, index) => {
-    const from = coordinates.at(-1), to = nodes[step.node];
-    const crossing = crossingAt(step);
-    if (crossing && index > 0) {
-      crossings[crossing] += 1;
-      crossingPoints.push({ type: crossing, at: Math.round(length), coordinates: nodes[step.node] });
-      const road = steps.slice(index).find(item => item.edge.name && !pathKinds.has(item.edge.kind))?.edge.name;
-      instructions.push({ at: Math.round(length), text: crossing === 'unmarked'
-        ? 'Cross with care: there is no marked crossing here' : `Cross at the ${crossing === 'signals' ? 'signalised' : 'marked'} crossing` });
-      void road;
-    }
-    if (step.edge.bridge && !steps[index - 1]?.edge.bridge) {
-      let span = 0;
-      for (let next = index; next < steps.length && steps[next].edge.bridge; next++) span += steps[next].edge.length;
-      bridgePoints.push({ at: Math.round(length), metres: Math.round(span), coordinates: from.map(round) });
-      instructions.push({ at: Math.round(length), text: `Take the pedestrian bridge (${Math.round(span)} m)` });
-      lastLabel = wayLabel(step.edge);
-    }
-    const currentLabel = wayLabel(step.edge);
-    if (index > 0 && currentLabel !== lastLabel && !step.edge.crossing) {
-      const before = bearing(coordinates.at(-2) || from, from), after = bearing(from, to);
-      instructions.push({ at: Math.round(length), text: `${turnWord(after - before)} onto ${currentLabel}` });
-      lastLabel = currentLabel;
-    }
-    length += step.edge.length;
-    shadedLength += step.edge.length * step.edge.shade;
-    shades.push(Math.round(step.edge.shade * 100) / 100);
-    coordinates.push(to);
-  });
-  instructions.push({ at: Math.round(length), text: 'You have arrived' });
-  // Mapped trees within 20 m of the route, shown as tree icons beside it.
-  const treePoints = trees.filter(tree => coordinates.some(point => metres(tree, point) <= 20)).map(tree => tree.map(round));
-  const merged = instructions.filter((item, index) => index === 0 || item.at - instructions[index - 1].at > 8 || index === instructions.length - 1);
-  return { id, label, metres: Math.round(length), minutes: Math.ceil(length / 80), wayIds: [...new Set(steps.map(step => step.edge.way))],
-    shadePercent: Math.round(100 * shadedLength / length), crossings, crossingPoints, bridgePoints, treePoints, coordinates, segmentShade: shades, steps: merged };
-}
-
 const origin = { name: 'KL Sentral (Brickfields exit)', coordinates: [101.68652, 3.13411], source: 'https://www.openstreetmap.org/node/5391767170' };
 const destination = { name: 'Little India, Jalan Tun Sambanthan', coordinates: [101.6840403, 3.1290537], source: 'https://www.openstreetmap.org/node/4327707896' };
-const startNode = nearestGraphNode(origin.coordinates);
-const goalNode = nearestGraphNode(destination.coordinates);
-const shortest = shortestPath(startNode, goalNode, edge => edge.length);
-const shaded = shortestPath(startNode, goalNode, (edge, to) => edge.length * edge.penalty * (1 + 1.6 * (1 - edge.shade))
-  + (crossingCost[edge.crossing || crossingNodes.get(to)?.type] || 0));
+const walkGraph = encodeWalkGraph({ source: `OpenStreetMap contributors, Overpass extract ${osmBase}`, nodes, edges: edgeObjects, crossingNodes,
+  trees: trees.map(point => point.map(round)) });
+// Route through the same JSON the app loads, so the precomputed routes cannot differ from what the app finds.
+const found = createWalkRouter(JSON.parse(JSON.stringify(walkGraph))).route(origin.coordinates, destination.coordinates);
 const routes = {
   source: `OpenStreetMap contributors, Overpass extract ${osmBase}`,
   method: 'Shortest route by distance; Hush shaded route weights each segment by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and crossing type. Walking time at 80 m per minute.',
-  origin: { ...origin, snapped: nodes[startNode] }, destination: { ...destination, snapped: nodes[goalNode] },
-  routes: [describeRoute('cool', 'Hush shaded route', shaded, startNode), describeRoute('usual', 'Shortest route', shortest, startNode)],
+  origin: { ...origin, snapped: found.snapped.from }, destination: { ...destination, snapped: found.snapped.to },
+  routes: [found.shaded, found.shortest],
 };
-
 // Priority streets inside the core Brickfields area
 const priorityKinds = new Set(['secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian', 'footway', 'path']);
 const inCore = ([lon, lat]) => lon >= coreBounds[0][0] && lon <= coreBounds[1][0] && lat >= coreBounds[0][1] && lat <= coreBounds[1][1];
@@ -253,6 +168,7 @@ await writeFile(new URL('../brickfields-map.json', import.meta.url), JSON.string
 await writeFile(new URL('../brickfields-priority-roads.json', import.meta.url),
   JSON.stringify({ source: mapData.source, bounds: coreBounds, roads: priorityRoads }));
 await writeFile(new URL('../brickfields-walk-routes.json', import.meta.url), JSON.stringify(routes, null, 1));
+await writeFile(new URL('../brickfields-walk-graph.json', import.meta.url), JSON.stringify(walkGraph));
 
 console.log(`roads ${roads.length} (walkable ${roads.filter(road => road.walkable).length}), buildings ${buildings.length}, trees ${trees.length}, crossings ${crossingNodes.size}, stops ${stops.length}, destinations ${destinations.length}`);
 console.log(`graph nodes ${Object.keys(nodes).length}, edges ${edges.length}; priority roads ${priorityRoads.length}`);

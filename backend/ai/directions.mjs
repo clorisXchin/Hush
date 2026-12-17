@@ -23,7 +23,7 @@ const inArea = ([lng, lat]) => lng >= SERVICE_AREA.west && lng <= SERVICE_AREA.e
 
 function point(value, name) {
   if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isFinite)) throw new RequestError(`${name} must be [longitude, latitude]`);
-  if (!inArea(value)) throw new RequestError(`${name} is outside the area walking directions cover`, 422);
+  if (!inArea(value)) throw new RequestError(`${name === 'origin' ? 'The start' : 'The destination'} is outside the area walking directions cover (the Klang Valley).`, 422);
   return value;
 }
 
