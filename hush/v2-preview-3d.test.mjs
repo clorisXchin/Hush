@@ -106,6 +106,7 @@ test('the sliders read like the map\'s own: 12:00 PM, quarter hours, hands on th
   assert.equal(growthText(0).word, 'As planted');
   assert.equal(growthText(1).word, 'Fully grown');
   assert.equal(growthText(.4).word, '40% grown');
+  assert.deepEqual([0, .03, .4, .5, 1].map(growth => growthText(growth).age), ['Planting day', 'About 1 year after planting', 'About 6 years after planting', 'About 8 years after planting', 'About 15 years after planting']);
   assert.equal(growthText(0).detail, 'About 3.5 m tall, crown 2.4 m wide');
   assert.equal(growthText(1).detail, 'About 9.0 m tall, crown 8.0 m wide');
 });

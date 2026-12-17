@@ -85,6 +85,10 @@ export function shadeAnalysis({ plan, buildings = [], mappedTrees = [], date = S
   if (scenario === 'proposed') {
     const scene = sceneFromPlan(plan);
     for (const tree of scene.trees) shapes.push({ type: 'proposed-tree', id: tree.id, ring: crownShadow(tree.xy, tree, sun) });
+    // A roof is directly overhead, so the walkway under a covered walkway counts as shaded whenever the sun is up (a low sun
+    // can slant in under the eaves; that is not modelled). A shelter's roof stands beside the walkway and shades its waiting area.
+    for (const walkway of scene.walkways) shapes.push({ type: 'covered-walkway', id: walkway.id, ring: walkway.band.map(toXY) });
+    for (const shelter of scene.shelters) shapes.push({ type: 'shelter-roof', id: shelter.id, ring: shelter.ring });
   }
   const samples = walkwaySamples(plan.corridor).map(sample => ({ xy: sample.xy, shaded: shapes.some(shape => inRing(sample.xy, shape.ring)) }));
   const shaded = samples.filter(sample => sample.shaded).length;
@@ -135,6 +139,10 @@ export function findConflicts({ plan, buildings = [], crossings = [], otherRoads
     }, Infinity);
     if (road < 2.5) add('road_access', 'medium', item, `${label} ${item.id} is close to a road`, `It is ${road.toFixed(1)} m from a mapped road; check vehicle access and sight lines.`);
   }
+  for (const item of scene.shelters) {
+    const inside = near.find(({ ring }) => inRing(item.xy, ring) || item.ring.some(corner => inRing(corner, ring)));
+    if (inside) add('building_overlap', 'high', item, `Shelter ${item.id} overlaps a building footprint`, 'Its roof overlaps a mapped building, so it cannot be built there. Move it along the street.');
+  }
   const mature = scene.trees.filter(tree => tree.maturity === 'mature');
   for (let i = 1; i < mature.length; i++) {
     const gap = Math.hypot(mature[i].xy[0] - mature[i - 1].xy[0], mature[i].xy[1] - mature[i - 1].xy[1]);
@@ -147,6 +155,9 @@ export function findConflicts({ plan, buildings = [], crossings = [], otherRoads
   if (scene.trees.length) found.push({ id: 'maintenance', type: 'maintenance', severity: 'info', item_id: null,
     coordinates: pointAlong(plan.corridor, .5).coordinates, title: 'Plan for care and access',
     detail: `${scene.trees.length} tree${scene.trees.length === 1 ? '' : 's'} will need watering and pruning, and a way for crews to reach them.` });
+  if (scene.shelters.length || scene.walkways.length) found.push({ id: 'structures', type: 'structures', severity: 'info', item_id: null,
+    coordinates: pointAlong(plan.corridor, .5).coordinates, title: 'Check utilities, drainage and ownership',
+    detail: `${['the bus stop shelter', 'the covered walkway'].filter((_, i) => [scene.shelters, scene.walkways][i].length).join(' and ').replace(/^t/, 'T')} need${scene.shelters.length && scene.walkways.length ? '' : 's'} a survey of underground services and drainage, and agreement from the land owner${scene.shelters.length ? ' and the bus stop operator' : ''}.` });
   return found.sort((a, b) => SEVERITY[b.severity] - SEVERITY[a.severity]);
 }
 

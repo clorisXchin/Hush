@@ -1444,12 +1444,14 @@ function renderPlanOptions() {
     choice.setAttribute('aria-pressed', String(option.id === selectedPlanId));
     choice.dataset.planId = option.id;
     choice.style.setProperty('--plan-order', index);
-    const treeCount = option.items.find(item => item.id === 'trees')?.count || 0;
+    // What the plan builds, one line each: trees, covered walkway, bus stop shelter.
+    const works = option.items.map(item => item.id === 'trees' ? `${item.count} ${item.count === 1 ? 'tree' : 'trees'}`
+      : item.id === 'walkway' ? `${item.length_m} m covered walkway` : 'Bus stop shelter');
     for (const [className, value] of [
       ['budget-plan-label', option.label],
       ['budget-plan-title', option.title],
       ['budget-plan-cost', money(option.cost)],
-      ['budget-plan-trees', `${treeCount} ${treeCount === 1 ? 'tree' : 'trees'}`],
+      ...works.map(work => ['budget-plan-works', work]),
       ...(available ? [] : [['budget-plan-state', `${money(option.cost - selectedBudget)} above budget`]]),
     ]) {
       const line = document.createElement('span');

@@ -12,7 +12,7 @@ export function shadeViewSVG(plan, around, site, { hour = 12, growth = 'today', 
   const input = scenario => ({ plan: shown, buildings: site.buildings, mappedTrees: site.mappedTrees, hour, scenario });
   const before = shadeAnalysis(input('existing')), after = shadeAnalysis(input('proposed'));
   const scene = sceneFromPlan(shown);
-  const v = makeView(width, height, bboxOf([...around.walk, ...scene.trees.map(tree => tree.xy)]), 18);
+  const v = makeView(width, height, bboxOf([...around.walk, ...scene.trees.map(tree => tree.xy), ...scene.shelters.flatMap(shelter => shelter.ring)]), 18);
   const xy = ring => ring.map(around.toXY);
   const id = uniqueId(), out = [`<rect class="sv-ground" width="${width}" height="${height}"/>`];
   const major = around.roads.filter(road => !isFootway(road));
@@ -39,6 +39,20 @@ export function shadeViewSVG(plan, around, site, { hour = 12, growth = 'today', 
     }
     for (const part of runs) out.push(`<polyline class="sv-walk ${part.shaded ? 'is-shade' : 'is-sun'}" points="${poly(v, part.pts)}" style="stroke-width:${ribbon.toFixed(1)}px"/>`);
   } else out.push(`<polyline class="sv-walk" points="${poly(v, around.walk)}" style="stroke-width:${ribbon.toFixed(1)}px"/>`);
+  // Covered walkways: the roof over the walking line, drawn to scale over the coloured walkway.
+  for (const walkway of scene.walkways) {
+    const [x, y] = v.p(walkway.xy);
+    out.push(`<g class="sv-walkway"><title>${esc(`${walkway.id.toUpperCase()}, covered walkway, ${f0(walkway.to_m - walkway.from_m)} m, ${f0(walkway.from_m)} to ${f0(walkway.to_m)} m along`)}</title>`
+      + `<polygon class="sv-roof" points="${poly(v, walkway.band.map(around.toXY))}"/></g>`
+      + `<g class="sv-chip is-roof" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-14" y="-18" width="28" height="16" rx="8"/><text y="-9.5">${esc(walkway.id.toUpperCase())}</text></g>`);
+  }
+  // Bus stop shelters: the roof to scale, with its mark.
+  for (const shelter of scene.shelters) {
+    const [x, y] = v.p(shelter.xy);
+    out.push(`<g class="sv-shelter"><title>${esc(`${shelter.id.toUpperCase()}, bus stop shelter${shelter.stop_name ? ` at ${shelter.stop_name}` : ''}, ${f0(shelter.along * around.total_m)} m along`)}</title>`
+      + `<polygon class="sv-shelter-roof" points="${poly(v, shelter.ring)}"/>`
+      + `<g class="sv-chip is-shelter" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-14" y="-8" width="28" height="16" rx="8"/><text>${esc(shelter.id.toUpperCase())}</text></g></g>`);
+  }
   for (const p of around.mappedTrees) { const [x, y] = v.p(p); out.push(`<circle class="sv-mapped" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(3, v.m(3)).toFixed(1)}"/>`); }
   for (const p of around.crossings) {
     const [x, y] = v.p(p);
@@ -84,4 +98,11 @@ export function shadeChartSVG(cases, { hour = 12, width = 320, height = 150 } = 
 export const shadeLegendItems = [
   ['sv-key-tree', 'New tree'], ['sv-key-problem', 'Stretch short of shade'], ['sv-key-walk-shade', 'Walkway in shade'], ['sv-key-walk-sun', 'Walkway in sun'],
   ['sv-key-shade', 'Existing shade'], ['sv-key-new', 'Shade added by the plan'],
+];
+// The legend for one plan: the items above, and a covered walkway and a bus stop shelter when the plan has them.
+export const shadeLegendFor = plan => [
+  ...shadeLegendItems.slice(0, 1),
+  ...(plan.walkways?.length ? [['sv-key-roof', 'Covered walkway']] : []),
+  ...(plan.shelters?.length ? [['sv-key-shelter', 'Bus stop shelter']] : []),
+  ...shadeLegendItems.slice(1),
 ];

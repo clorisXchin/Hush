@@ -75,7 +75,10 @@ const destinations = raw.elements.filter(element => element.tags?.name && !eleme
 const stops = points.filter(node => node.tags?.highway === 'bus_stop' || ['station', 'halt'].includes(node.tags?.railway)
     || node.tags?.public_transport === 'station')
   .map(node => ({ id: `node/${node.id}`, name: node.tags.name || 'Bus stop', kind: node.tags.highway === 'bus_stop' ? 'bus' : 'rail',
-    coordinates: [round(node.lon), round(node.lat)] }));
+    coordinates: [round(node.lon), round(node.lat)],
+    // Bus stops only: whether OpenStreetMap maps a shelter there ('yes', 'no') or says nothing (null). A new shelter is only
+    // proposed where no shelter is mapped.
+    ...(node.tags.highway === 'bus_stop' ? { shelter: ['yes', 'no'].includes(node.tags.shelter) ? node.tags.shelter : null } : {}) }));
 
 // Shade estimate per path segment: covered walkways, nearby mapped trees and tall buildings beside the path.
 const buildingBoxes = buildings.filter(building => building.height >= 9 || building.kind === 'roof').map(building => {

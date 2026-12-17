@@ -6,7 +6,7 @@ import { planLayout } from './v2-plan-layout.mjs';
 import { streetContext, walkSlice, makeView } from './v2-street-drawing.mjs';
 import { shadeCases } from './v2-shade-compare.mjs';
 import { shadeAnalysis } from './v2-shade.mjs';
-import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
+import { shadeViewSVG, shadeChartSVG, shadeLegendItems, shadeLegendFor } from './v2-shade-view.mjs';
 import { createPlanCheck } from './v2-plan-check.mjs';
 const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.meta.url)));
 const site = siteFromMap(map);
@@ -80,10 +80,25 @@ test('the plan dialog is wired: mount point, styles and calls', () => {
   assert.equal(typeof createPlanCheck, 'function');
   assert.ok(readFileSync(new URL('./plan-sheet.css', import.meta.url), 'utf8').includes('page-fit') && readFileSync(new URL('./plan-sheet.html', import.meta.url), 'utf8').includes('plan-sheet-drawing.css'));
 });
-test('the plan buttons show the name, the price and the tree count: no photos, pros and cons or photo credits', () => {
+test('the view draws the covered walkway and the bus stop shelter to scale, with their marks and legend entries', () => {
+  assert.equal(plan.walkways.length, 1);
+  assert.equal(plan.shelters.length, 1);
+  const view = shadeViewSVG(plan, around, local, { hour: 12 });
+  assert.equal((view.svg.match(/class="sv-roof"/g) || []).length, 1);
+  assert.equal((view.svg.match(/class="sv-shelter-roof"/g) || []).length, 1);
+  for (const mark of ['W1', 'B1']) assert.ok(new RegExp(`>${mark}</text>`).test(view.svg), mark);
+  assert.ok(view.svg.includes('bus stop shelter at Hotel Prescott') && view.svg.includes('covered walkway, 24 m'));
+  assert.deepEqual(shadeLegendFor(plan).map(([, text]) => text), ['New tree', 'Covered walkway', 'Bus stop shelter', ...shadeLegendItems.slice(1).map(([, text]) => text)]);
+  const trees = { ...plan, walkways: [], shelters: [] };
+  assert.deepEqual(shadeLegendFor(trees), shadeLegendItems);
+  assert.ok(!shadeViewSVG(trees, around, local, { hour: 12 }).svg.includes('sv-roof'));
+  // The roof counts as shade, so with the roof the walkway is shaded more than with the trees alone.
+  assert.ok(view.after > shadeViewSVG(trees, around, local, { hour: 12 }).after);
+});
+test('the plan buttons show the name, the price and what the plan builds: no photos, pros and cons or photo credits', () => {
   const js = readFileSync(new URL('./v2-map.js', import.meta.url), 'utf8');
   const card = js.slice(js.indexOf('function renderPlanOptions()'), js.indexOf('function renderBudgetResult()'));
-  assert.ok(card.includes('option.label') && card.includes('option.title') && card.includes('money(option.cost)') && card.includes('budget-plan-trees'), 'name, price and tree count');
+  assert.ok(card.includes('option.label') && card.includes('option.title') && card.includes('money(option.cost)') && card.includes('budget-plan-works') && card.includes('covered walkway') && card.includes('Bus stop shelter'), 'name, price and what it builds');
   for (const gone of ['img', 'photo', 'option.pros', 'option.cons', 'option.summary']) assert.ok(!card.includes(gone), `the plan buttons no longer use ${gone}`);
   const html = readFileSync(new URL('./v2-map.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('budget-plan-photo-credits') && !html.includes('Photo credits'));

@@ -5,7 +5,8 @@
 //
 // A plan keeps positions along the street, not map coordinates: each tree has `along`
 // (0 to 1 along the walkway line) and `offset_m` (metres to the side of it; positive is left).
-// Repairs keep `from_m` and `to_m` (metres from the start of the line).
+// Repairs and covered walkways keep `from_m` and `to_m` (metres from the start of the line). A bus stop shelter keeps `along`,
+// `offset_m` and the mapped stop it stands at. Plans saved before shelters and walkways existed have neither list.
 import { RequestError, extractJson } from './core.mjs';
 import { corridorGeometry } from './geo/v2-intervention.mjs';
 import { detectProblems, findSpot, segmentsOf, shadeTable, localSite, placeText } from './geo/v2-site.mjs';
@@ -40,7 +41,10 @@ const textList = (value, name, count, max) => {
   return value.map(item => bounded(item, name, 1, max));
 };
 
-export const optionCost = id => costOf({ trees: Array.from({ length: OPTIONS[id].trees }, () => ({})), repairs: [] }).total_rm;
+// The price of a plan as the card shows it: all its trees, its shelters and its metres of covered walkway.
+export const optionCost = id => costOf({ trees: Array.from({ length: OPTIONS[id].trees }, () => ({})), repairs: [],
+  shelters: Array.from({ length: OPTIONS[id].shelters || 0 }, (_, i) => ({ id: `b${i + 1}` })),
+  walkways: OPTIONS[id].walkway_m ? [{ id: 'w1', from_m: 0, to_m: OPTIONS[id].walkway_m }] : [] }).total_rm;
 // The option assessments shown in the draft card; costs are taken from the price list, not from the request.
 function draftOptions(list) {
   if (list.length > 6) throw new RequestError('draft.options is too long');
@@ -143,7 +147,7 @@ export const officerName = value => value === undefined || value === '' ? 'Counc
 // ---- operations: how a plan is changed -------------------------------------------------------
 
 export const OPS = ['add_trees', 'remove_trees', 'move_trees', 'set_trees',
-  'add_repair', 'remove_repair', 'set_budget', 'set_timeline_months', 'set_priority_area', 'add_accessibility_note',
+  'add_repair', 'remove_repair', 'remove_shelter', 'remove_walkway', 'set_budget', 'set_timeline_months', 'set_priority_area', 'add_accessibility_note',
   'set_recommendation', 'set_steps', 'set_kpis', 'edit_section'];
 // The six-section draft's fields the AI may rewrite with edit_section: [kind, max items, max characters].
 export const DRAFT_FIELDS = {
@@ -190,6 +194,7 @@ export function validatePatch(raw, plan) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { patch: { ops: [] }, ignored: ['patch'], limited };
   const segmentIds = new Set(segmentIdsOf(plan));
   const treeIds = new Set(plan.trees.map(item => item.id));
+  const shelterIds = new Set((plan.shelters || []).map(item => item.id)), walkwayIds = new Set((plan.walkways || []).map(item => item.id));
   const repairIds = new Set((plan.repairs || []).map(item => item.id)), problemIds = new Set((plan.problems || []).map(item => item.id));
   const list = Array.isArray(raw.ops) ? raw.ops : LEGACY.some(key => key in raw) ? legacyOps(raw, plan) : null;
   for (const key of Object.keys(raw)) if (key !== 'ops' && !LEGACY.includes(key)) ignored.push(key);
@@ -261,6 +266,14 @@ export function validatePatch(raw, plan) {
         if (!repairIds.has(item.id)) { ignored.push('remove_repair'); continue; }
         out.id = item.id;
         break;
+      case 'remove_shelter':
+        if (!shelterIds.has(item.id)) { ignored.push('remove_shelter'); continue; }
+        out.id = item.id;
+        break;
+      case 'remove_walkway':
+        if (!walkwayIds.has(item.id)) { ignored.push('remove_walkway'); continue; }
+        out.id = item.id;
+        break;
       case 'set_budget':
         if (!isNumber(item.value)) { ignored.push('set_budget'); continue; }
         out.value = limit('budget_rm', Math.round(item.value), LIMITS.budget_rm);
@@ -304,7 +317,7 @@ const segmentIdsOf = plan => {
 // plan and the operations that could not be carried out, with the reason.
 export function applyPatch(plan, patch, site) {
   const local = localSite(site, plan.corridor);
-  let next = { ...plan, trees: [...plan.trees], repairs: [...(plan.repairs || [])],
+  let next = { ...plan, trees: [...plan.trees], repairs: [...(plan.repairs || [])], shelters: [...(plan.shelters || [])], walkways: [...(plan.walkways || [])],
     accessibility_notes: [...plan.accessibility_notes], draft: plan.draft ? { ...plan.draft } : null };
   const skipped = [];
   const segments = segmentsOf(next, local);
@@ -376,6 +389,12 @@ export function applyPatch(plan, patch, site) {
       case 'remove_repair':
         next.repairs = next.repairs.filter(repair => repair.id !== op.id);
         break;
+      case 'remove_shelter':
+        next.shelters = next.shelters.filter(shelter => shelter.id !== op.id);
+        break;
+      case 'remove_walkway':
+        next.walkways = next.walkways.filter(walkway => walkway.id !== op.id);
+        break;
       case 'set_budget': next.budget_rm = op.value; break;
       case 'set_timeline_months': next.timeline_months = op.value; break;
       case 'set_priority_area': next.priority_area = op.value; break;
@@ -395,14 +414,15 @@ export function applyPatch(plan, patch, site) {
 
 // ---- differences -----------------------------------------------------------------------------
 
-const itemText = (plan, item, kind) => kind === 'repair'
+const itemText = (plan, item, kind) => kind === 'repair' || kind === 'walkway'
   ? `${Math.round(item.from_m)} m to ${Math.round(item.to_m)} m along, ${item.width_m || REPAIR_WIDTH_M} m wide`
+  : kind === 'shelter' ? `${placeText(plan, item)}${item.stop_name ? `, at ${item.stop_name}` : ''}`
   : `${placeText(plan, item)}, ${item.maturity}`;
 
 // Field-by-field and item-by-item difference, computed here and never taken from the model or the browser.
 export function diffPlans(before, after) {
   const rows = [];
-  for (const [kind, key, label] of [['tree', 'trees', 'Tree'], ['repair', 'repairs', 'Footpath repair']]) {
+  for (const [kind, key, label] of [['tree', 'trees', 'Tree'], ['repair', 'repairs', 'Footpath repair'], ['shelter', 'shelters', 'Bus stop shelter'], ['walkway', 'walkways', 'Covered walkway']]) {
     const was = new Map((before[key] || []).map(item => [item.id, item])), now = new Map((after[key] || []).map(item => [item.id, item]));
     for (const [id, item] of now) {
       const old = was.get(id);
@@ -412,7 +432,8 @@ export function diffPlans(before, after) {
     }
     for (const [id, item] of was) if (!now.has(id)) rows.push({ field: `${kind}:${id}`, change: 'removed', label: `${label} ${id}`, before: itemText(before, item, kind), after: null });
   }
-  const counts = plan => `${plural(plan.trees.length, 'tree')}, ${plural((plan.repairs || []).length, 'repair')}`;
+  const counts = plan => [plural(plan.trees.length, 'tree'), plural((plan.repairs || []).length, 'repair'),
+    ...((plan.shelters || []).length || (plan.walkways || []).length ? [plural((plan.shelters || []).length, 'shelter'), plural((plan.walkways || []).length, 'covered walkway')] : [])].join(', ');
   if (counts(before) !== counts(after)) rows.unshift({ field: 'counts', change: 'changed', label: 'In this proposal', before: counts(before), after: counts(after) });
   const fields = [
     ['budget_rm', 'Budget', plan => plan.budget_rm], ['cost_rm', 'Estimated cost', plan => plan.cost_rm],
@@ -445,7 +466,7 @@ export function planConcerns(plan, limited = [], { before = null, skipped = [] }
       concerns.push(`Repair ${repair.id} is removed, so the damaged footpath reported there (an accessibility problem) stays.`);
   }
   for (const problem of (plan.problems || []).filter(item => item.type === 'heat'))
-    if (!plan.trees.some(tree => tree.addresses?.includes(problem.id)))
+    if (!plan.trees.some(tree => tree.addresses?.includes(problem.id)) && !(plan.walkways || []).some(walkway => walkway.addresses?.includes(problem.id)))
       concerns.push(`The stretch from ${Math.round(problem.from_m)} m to ${Math.round(problem.to_m)} m (${problem.id}) gets no new shade.`);
   if (plan.trees.length && plan.trees.every(tree => tree.maturity === 'young'))
     concerns.push('Young trees give little shade at first; shade grows over several years.');
@@ -473,8 +494,11 @@ export function promptView(plan, segments) {
   const segmentOf = item => segments.find(segment => item.along >= segment.from_along && item.along <= segment.to_along)?.id ?? null;
   return {
     street: plan.street, street_length_m: Math.round(total),
-    budget_rm: plan.budget_rm, estimated_cost_rm: plan.cost_rm, unit_prices_rm: { tree: UNIT.tree_rm, footpath_repair_per_m2_assumed: UNIT.path_repair_rm_per_m2 },
+    budget_rm: plan.budget_rm, estimated_cost_rm: plan.cost_rm, unit_prices_rm: { tree: UNIT.tree_rm, bus_stop_shelter_assumed: UNIT.shelter_rm, covered_walkway_per_m_assumed: UNIT.walkway_rm_per_m, footpath_repair_per_m2_assumed: UNIT.path_repair_rm_per_m2 },
     trees: plan.trees.map(tree => ({ id: tree.id, segment: segmentOf(tree), metres_along: Math.round(tree.along * total), maturity: tree.maturity, metres_from_walking_line: Math.abs(tree.offset_m) })),
+    bus_stop_shelters: (plan.shelters || []).map(shelter => ({ id: shelter.id, at_stop: shelter.stop_name ?? null, segment: segmentOf(shelter), metres_along: Math.round(shelter.along * total) })),
+    covered_walkways: (plan.walkways || []).map(walkway => ({ id: walkway.id, from_m: Math.round(walkway.from_m), to_m: Math.round(walkway.to_m), for_problems: walkway.addresses ?? [] })),
+    not_placed: (plan.unplaced || []).map(item => ({ item: item.kind, reason: item.reason })),
     footpath_repairs: (plan.repairs || []).map(repair => ({ id: repair.id, from_m: Math.round(repair.from_m), to_m: Math.round(repair.to_m), for_problem: repair.addresses?.[0] ?? null })),
     problems: (plan.problems || []).map(problem => ({ id: problem.id, type: problem.type, from_m: problem.from_m, to_m: problem.to_m, segments: problem.segment_ids,
       resident_reports: problem.evidence?.report_ids?.length ?? 0, shade_now_pct: problem.evidence?.shade_now ?? undefined })),

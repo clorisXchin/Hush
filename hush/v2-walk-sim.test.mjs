@@ -15,6 +15,9 @@ const roads = JSON.parse(readFileSync(new URL('./brickfields-priority-roads.json
 const berhala = roads.find(road => road.id === 'way/466003300');
 const plan = buildPlan(validateCreate({ street: berhala.name, road_id: berhala.id, corridor: proposalCorridor(berhala), option_id: 'c', budget_rm: 20000, walkers_day_estimate: 700 }),
   'prop-00000000-0000-0000-0000-000000000000', { site: siteFromMap(map), reports: [] });
+// The same plan without its covered walkway and shelter: trees only, the way these tests were first written. A roof counts as shade whenever
+// the sun is up, so it changes the noon figure and the order of young and grown trees at 9:00 (a roof overlaps the shadow of grown trees more).
+const treesOnly = { ...plan, walkways: [], shelters: [] };
 const analyse = (scenario, hour, forPlan = plan) => shadeAnalysis({ plan: forPlan, buildings: map.buildings, mappedTrees: map.trees, hour, scenario });
 const walkFor = (scenario, hour, forPlan = plan) => buildWalk(forPlan.corridor, analyse(scenario, hour, forPlan));
 
@@ -49,8 +52,9 @@ test('After has less sun than Before at 9:00, and grown trees give still more sh
   const before = summarise(walkFor('existing', 9), Infinity), after = summarise(walkFor('proposed', 9), Infinity);
   assert.ok(after.sun_m < before.sun_m, `before ${before.sun_m} after ${after.sun_m}`);
   assert.ok(before.shade_m > 0, 'buildings and mapped trees already shade part of the street');
-  const grown = summarise(walkFor('proposed', 9, grownPlan(plan)), Infinity);
-  assert.ok(grown.sun_m <= after.sun_m);
+  const trees = summarise(walkFor('proposed', 9, treesOnly), Infinity), grown = summarise(walkFor('proposed', 9, grownPlan(treesOnly)), Infinity);
+  assert.ok(grown.sun_m <= trees.sun_m, 'with trees alone, grown trees give more shade than young ones at 9:00');
+  assert.ok(after.sun_m < trees.sun_m, 'the covered walkway adds shade the trees alone do not');
 });
 
 test('the walker starts and ends on the walkway line and faces along the street', () => {
@@ -140,8 +144,9 @@ test('texts for the readout', () => {
 test('on a real street the sentence for 9:00 says how many metres less sun the proposal gives', () => {
   const before = summarise(walkFor('existing', 9), Infinity), after = summarise(walkFor('proposed', 9), Infinity);
   assert.match(compareText(before, after), /^With the proposal the walker is in the sun for \d+ m less\.$/);
-  const noon = compareText(summarise(walkFor('existing', 12), Infinity), summarise(walkFor('proposed', 12), Infinity));
-  assert.match(noon, /same distance/);
+  const noon = compareText(summarise(walkFor('existing', 12), Infinity), summarise(walkFor('proposed', 12, treesOnly), Infinity));
+  assert.match(noon, /same distance/, 'young trees give no noon shade on the walkway');
+  assert.match(compareText(summarise(walkFor('existing', 12), Infinity), summarise(walkFor('proposed', 12), Infinity)), /^With the proposal the walker is in the sun for \d+ m less\.$/, 'the covered walkway does');
 });
 
 test('the three walker poses are in the site folder, so they are deployed with it', () => {

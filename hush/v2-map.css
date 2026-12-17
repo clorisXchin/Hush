@@ -627,6 +627,8 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .sv-key-problem{width:18px;height:11px;border-radius:2px;background:rgba(181,47,39,.18)}
 .sv-key-walk-shade,.sv-key-walk-sun{width:18px;height:6px;border-radius:3px}
 .sv-key-walk-shade{background:#1b8a5a}.sv-key-walk-sun{background:#f2a33a}
+.sv-key-roof{width:18px;height:9px;border-radius:2px;background:rgba(47,109,181,.28);border:1.5px solid #2f6db5}
+.sv-key-shelter{width:16px;height:10px;border-radius:5px;background:#2f6db5;border:2px solid #fff;box-shadow:0 0 0 1px #8da396}
 .sv-key-shade{width:16px;height:10px;border-radius:2px;background:rgba(34,58,82,.3)}
 .sv-key-new{width:16px;height:10px;border-radius:2px;background:rgba(11,113,92,.5)}
 /* the street drawing */
@@ -645,6 +647,10 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .sv-cross rect{fill:#fff;stroke:#6e6256;stroke-width:1.2}
 .sv-cross path{stroke:#6e6256;stroke-width:1.6;fill:none}
 .sv-street{fill:#173029;font:700 12px "Figtree","Segoe UI",sans-serif;letter-spacing:.02em;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.sv-roof{fill:rgba(47,109,181,.28);stroke:#2f6db5;stroke-width:1.5;stroke-linejoin:round}
+.sv-shelter-roof{fill:rgba(47,109,181,.45);stroke:#2f6db5;stroke-width:1.5;stroke-linejoin:round}
+.sv-chip rect{fill:#2f6db5;stroke:#fff;stroke-width:2}
+.sv-chip text{fill:#fff;font:700 10px "Figtree","Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .sv-crown{fill:rgba(27,138,90,.18);stroke:rgba(27,138,90,.7);stroke-width:1}
 .sv-crown.is-grown{fill:rgba(27,138,90,.12);stroke-dasharray:4 3}
 .sv-dot{fill:#1b8a5a;stroke:#fff;stroke-width:2.4}
@@ -675,10 +681,10 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .budget-plan-label{color:#0b715c;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .budget-plan-title{font:800 19px/1.15 "Bricolage Grotesque","Segoe UI",sans-serif}
 .budget-plan-cost{margin-top:6px;font:800 32px/1 "Bricolage Grotesque","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-.budget-plan-trees{color:#365849;font-size:13px;font-weight:700}
+.budget-plan-works{color:#365849;font-size:13px;font-weight:700}
 .budget-plan-state{padding-top:4px;color:#8b5e15;font-size:12px;font-weight:800}
-.budget-plan-card.is-selected .budget-plan-label,.budget-plan-card.is-selected .budget-plan-trees{color:rgba(255,255,255,.88)}
+.budget-plan-card.is-selected .budget-plan-label,.budget-plan-card.is-selected .budget-plan-works{color:rgba(255,255,255,.88)}
 .budget-plan-card:disabled .budget-plan-state{color:#52665b}
 @media(max-width:760px){.budget-plan-cost{font-size:27px}.budget-plan-card{padding:16px 54px 16px 16px}}
-@media(max-width:520px){.budget-plan-options{grid-template-columns:1fr;gap:10px}.budget-plan-card{padding-right:60px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}.budget-plan-label,.budget-plan-title,.budget-plan-trees,.budget-plan-state{grid-column:1}.budget-plan-cost{grid-column:2;grid-row:1/4;margin:0;font-size:24px}}
+@media(max-width:520px){.budget-plan-options{grid-template-columns:1fr;gap:10px}.budget-plan-card{padding-right:60px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}.budget-plan-label,.budget-plan-title,.budget-plan-works,.budget-plan-state{grid-column:1}.budget-plan-cost{grid-column:2;grid-row:1/4;margin:0;font-size:24px}}
 @media(prefers-reduced-motion:reduce){.budget-plan-card{transition:none}.budget-plan-card:hover:not(:disabled){transform:none}}
