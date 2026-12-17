@@ -41,8 +41,6 @@ const rankingList = document.getElementById('priority-ranking-list');
 const rankingTime = document.getElementById('priority-ranking-time');
 const edgeIndicators = document.getElementById('priority-edge-indicators');
 const mapStatus = document.getElementById('map-status');
-const activityToast = document.getElementById('activity-toast');
-const activityToastMessage = document.getElementById('activity-toast-message');
 const sunToggle = document.getElementById('sun-toggle');
 const satelliteToggle = document.getElementById('satellite-toggle');
 const destinationToggle = document.getElementById('destination-toggle');
@@ -162,10 +160,6 @@ function savedResidentSupport(reportId) {
   try { return Math.max(0, Number(JSON.parse(localStorage.getItem('hush-brickfields-resident-support-v1') || '{}')[`archive-${reportId}`]) || 0); }
   catch { return 0; }
 }
-let activityToastTimeout;
-let activityToastHideTimeout;
-let activityToastEnterFrame;
-let activitySoundContext;
 const streetInputs = road => ({
   reportCount: (reportCountByRoad.get(road.name) || 0) + (browserReportCountByRoad.get(road.name) || 0),
   supportCount: browserSupportByRoad.get(road.name) || 0,
@@ -196,63 +190,7 @@ function updateBrowserReportSignals(reports) {
   }
   renderPriority();
 }
-function playActivitySound() {
-  if (!activitySoundContext || activitySoundContext.state !== 'running') return;
-  const oscillator = activitySoundContext.createOscillator();
-  const gain = activitySoundContext.createGain();
-  const start = activitySoundContext.currentTime;
-  oscillator.type = 'sine';
-  oscillator.frequency.setValueAtTime(660, start);
-  oscillator.frequency.setValueAtTime(880, start + .08);
-  gain.gain.setValueAtTime(.0001, start);
-  gain.gain.exponentialRampToValueAtTime(.07, start + .012);
-  gain.gain.exponentialRampToValueAtTime(.0001, start + .18);
-  oscillator.connect(gain).connect(activitySoundContext.destination);
-  oscillator.start(start);
-  oscillator.stop(start + .2);
-}
-function dismissActivityToast() {
-  clearTimeout(activityToastTimeout);
-  cancelAnimationFrame(activityToastEnterFrame);
-  if (activityToast.hidden) return;
-  activityToast.classList.remove('is-visible');
-  activityToast.classList.add('is-leaving');
-  clearTimeout(activityToastHideTimeout);
-  activityToastHideTimeout = setTimeout(() => {
-    activityToast.hidden = true;
-    activityToast.classList.remove('is-leaving');
-  }, 220);
-}
-document.getElementById('activity-toast-close').addEventListener('click', dismissActivityToast);
-function armActivitySound() {
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (AudioContext) {
-    activitySoundContext ||= new AudioContext();
-    activitySoundContext.resume().catch(() => {});
-  }
-}
-document.addEventListener('pointerdown', armActivitySound, { once: true });
-document.addEventListener('keydown', armActivitySound, { once: true });
-function showActivityToast(name, concern) {
-  clearTimeout(activityToastTimeout);
-  clearTimeout(activityToastHideTimeout);
-  cancelAnimationFrame(activityToastEnterFrame);
-  activityToast.classList.remove('is-visible', 'is-leaving');
-  const street = document.createElement('strong');
-  street.className = 'activity-toast-street';
-  street.textContent = concern.roadName;
-  activityToastMessage.replaceChildren(
-    document.createTextNode(`${name} raised the same concern about ${activityIssues[concern.kind] || 'the walking route'} on `),
-    street,
-    document.createTextNode('.'),
-  );
-  activityToast.hidden = false;
-  activityToastEnterFrame = requestAnimationFrame(() => {
-    activityToastEnterFrame = requestAnimationFrame(() => activityToast.classList.add('is-visible'));
-  });
-  playActivitySound();
-  activityToastTimeout = setTimeout(dismissActivityToast, 5000);
-}
+// No simulated resident activity: the support counts and the priority list only change with real reports.
 const money = amount => `RM${amount.toLocaleString('en-MY')}`;
 const budgetStorageKey = road => `hush-v2-budget:${road.name === 'Unnamed mapped way' ? road.id : road.name}`;
 function loadStreetBudget(road) {
@@ -762,6 +700,7 @@ async function initSatellite(walkableRoads) {
     const { googleMapsKey } = await response.json();
     if (!googleMapsKey) throw new Error('Local Google Maps key is unavailable');
     satelliteToggle.disabled = false;
+    satelliteToggle.closest('label').hidden = false;
     satelliteToggle.addEventListener('change', async () => {
       if (!satelliteToggle.checked) return setSatellite(false);
       if (googleMap) return setSatellite(true);
@@ -783,7 +722,6 @@ async function initSatellite(walkableRoads) {
     });
   } catch (error) {
     console.warn('Satellite view unavailable:', error);
-    satelliteToggle.title = 'Satellite view requires the local Google Maps key';
   }
 }
 
@@ -1682,7 +1620,7 @@ document.getElementById('budget-result-save').addEventListener('click', () => {
     document.getElementById('proposal-saved-title').textContent = `Proposal #${saved.number} saved`;
     description.textContent = saved.sharing
       ? `Sharing ${saved.label} for ${saved.roadName} with the council team…`
-      : `${saved.label} for ${saved.roadName} is saved in Proposed changes on this browser.`;
+      : `${saved.label} for ${saved.roadName} is saved in Proposals on this browser.`;
     saved.sharing?.then(() => { description.textContent = `${saved.label} for ${saved.roadName} is saved and shared. Review it in Proposals.`; },
       error => { description.textContent = `Saved on this browser, but sharing failed: ${error.message}`; });
     proposalSavedDialog.showModal();

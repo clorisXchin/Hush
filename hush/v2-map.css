@@ -149,19 +149,6 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-plan-tradeoff{font-size:12px;line-height:1.4}
 .budget-plan-state{margin-top:auto;padding-top:8px;color:#0b715c;font-size:12px;font-weight:800}
 .budget-plan-card:disabled .budget-plan-state{color:#52665b}
-.activity-toast{position:fixed;z-index:900;left:16px;bottom:16px;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;column-gap:12px;width:min(480px,calc(100vw - 32px));padding:12px 48px 12px 12px;border:1px solid #d8ded7;border-radius:13px;background:#fff;color:#173029;box-shadow:0 10px 30px rgba(10,36,26,.18);transform:translateX(calc(-100% - 32px));opacity:0;transition:transform .24s cubic-bezier(.16,1,.3,1),opacity .18s ease-out}
-.activity-toast[hidden]{display:none}
-.activity-toast.is-visible{transform:translateX(0);opacity:1}
-.activity-toast.is-leaving{transform:translateX(0);opacity:0;transition:opacity .2s ease-in}
-.activity-toast-icon{grid-row:1/3;align-self:stretch;display:grid;place-items:center;width:42px;min-height:42px;border-radius:10px;background:#e8f2ec;color:#0b715c}
-.activity-toast-icon svg{width:23px;height:23px}
-.activity-toast-eyebrow{grid-column:2;display:block;color:#52665b;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.activity-toast p{grid-column:2;margin:3px 0 0;font-size:12px;line-height:1.4}
-.activity-toast-street{color:#8b5e15}
-.activity-toast button{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:8px;background:#f1f5f1;color:#173029;font-size:20px;line-height:1}
-.activity-toast button:hover{background:#e4ece5}
-.activity-toast button:focus-visible{outline:2px solid #0b715c;outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.activity-toast,.activity-toast.is-visible,.activity-toast.is-leaving{transform:none;transition:opacity .15s ease}}
 .budget-result.is-revealing .budget-plan-card{animation:budget-card-enter .65s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--plan-order) * 120ms)}
 @keyframes budget-card-enter{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.budget-result.is-revealing .budget-plan-card{animation:none}}
@@ -311,7 +298,7 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 @media(max-width:1200px){.toolbar{gap:12px;padding:12px 16px}.time-control{width:190px}.map-view-controls button{padding:7px 8px}}
 @media(max-width:1120px){.toolbar{flex-wrap:wrap}.time-control{margin-left:auto}}
 @media(max-width:700px){.map-overlay-stack{top:12px;left:14px;width:min(280px,calc(100% - 28px));max-height:calc(100% - 24px)}.priority-ranking-list{max-height:min(28dvh,240px)}.priority-ranking{padding:11px 9px 7px}}
-@media(max-width:700px){.toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;padding:10px 14px}.brand{grid-column:1;grid-row:1;font-size:17px}.brand img{width:27px;height:27px}.time-control{grid-column:2;grid-row:1;width:100%;min-width:0;margin-left:0}.time-control label{font-size:11px}.map-view-controls{grid-column:1/-1;grid-row:2;overflow-x:auto}.workspace-nav{grid-column:1/-1;grid-row:3;overflow-x:auto}.sun-toggle{grid-column:1;grid-row:4}.destination-toggle{grid-column:2;grid-row:4}.satellite-toggle{grid-column:1/-1;grid-row:5}.street-detail{top:auto;bottom:0;width:100%;height:min(82dvh,700px);max-height:100%;gap:7px;border-left:0;border-top:1px solid #d8ded7;border-radius:16px 16px 0 0;padding:13px 18px;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.workspace-panel{top:auto;bottom:0;width:100%;height:min(68dvh,520px);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.street-detail h2{margin-top:2px;font-size:17px}.street-detail-close{top:10px;right:14px}.street-formula{gap:5px}.formula-box{min-height:74px;padding:6px 4px}.priority-legend{top:12px;left:14px;gap:6px;flex-wrap:wrap;white-space:normal;font-size:10px}.priority-legend strong{width:100%}.map-status{left:14px;bottom:110px}}
+@media(max-width:700px){.toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;padding:10px 14px}.brand{grid-column:1;grid-row:1;font-size:17px}.brand img{width:27px;height:27px}.time-control{grid-column:2;grid-row:1;width:100%;min-width:0;margin-left:0}.time-control label{font-size:11px}.map-view-controls{grid-column:1/-1;grid-row:2;overflow-x:auto}.workspace-nav{grid-column:1/-1;grid-row:3;overflow-x:auto}.sun-toggle{grid-column:1;grid-row:4}.destination-toggle{grid-column:2;grid-row:4}.myjalan-toggle{grid-column:1;grid-row:5}.satellite-toggle{grid-column:2;grid-row:5}.street-detail{top:auto;bottom:0;width:100%;height:min(82dvh,700px);max-height:100%;gap:7px;border-left:0;border-top:1px solid #d8ded7;border-radius:16px 16px 0 0;padding:13px 18px;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.workspace-panel{top:auto;bottom:0;width:100%;height:min(68dvh,520px);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.street-detail h2{margin-top:2px;font-size:17px}.street-detail-close{top:10px;right:14px}.street-formula{gap:5px}.formula-box{min-height:74px;padding:6px 4px}.priority-legend{top:12px;left:14px;gap:6px;flex-wrap:wrap;white-space:normal;font-size:10px}.priority-legend strong{width:100%}.map-status{left:14px;bottom:110px}}
 
 /* Klang Valley overview and Hush report layer */
 .myjalan-toggle input{accent-color:#c2410c}
