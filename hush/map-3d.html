@@ -46,6 +46,22 @@
         <label><input type="checkbox" id="sim-trees" checked> <span id="sim-trees-label">Trees</span></label>
         <label><input type="checkbox" id="sim-issues" checked> Issues</label>
       </div>
+      <section class="sim-walk" id="sim-walk" aria-labelledby="sim-walk-title">
+        <h2 id="sim-walk-title">Walk the street</h2>
+        <div class="walk-controls">
+          <button type="button" class="walk-play" id="walk-play">Play</button>
+          <button type="button" class="walk-restart" id="walk-restart">Restart</button>
+          <label class="walk-speed" for="walk-speed">Speed
+            <select id="walk-speed"></select>
+          </label>
+        </div>
+        <input id="walk-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Position along the street">
+        <label class="walk-follow"><input type="checkbox" id="walk-follow" checked> Follow the walker</label>
+        <div class="walk-readout" id="walk-readout"></div>
+        <p class="walk-result" id="walk-result" hidden></p>
+        <p class="sim-caption" id="walk-note"></p>
+        <p class="sr-only" id="walk-live" role="status" aria-live="polite"></p>
+      </section>
       <div class="sim-bars" id="sim-bars" aria-live="polite" aria-label="Share of the walkway in shade at this hour"></div>
       <p class="sim-caption">Share of the walkway in shade at this hour</p>
       <div class="sim-chart" id="sim-chart" aria-label="Shade by hour, before and after"></div>
