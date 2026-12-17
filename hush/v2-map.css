@@ -415,3 +415,73 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 .workspace-digest-source:hover:not(:disabled){background:#e4eee7}
 .workspace-digest-source:focus-visible{outline:3px solid #0b715c;outline-offset:1px}
 @media (max-width:640px){.workspace-digest-actions button{flex:1 1 100%}.workspace-ai-controls{grid-template-columns:1fr}}
+
+/* Draft proposal: shown under the plans after the budget animation, with its chat and print copy */
+.budget-result-proposal:empty{display:none}
+.proposal{display:grid;gap:12px;margin-top:26px;padding:18px;border:1px solid #cbd8cf;border-radius:14px;background:#fff;color:#173029;font-size:14px;line-height:1.5}
+.proposal-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.proposal-kicker{margin:0;color:#0b715c;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.budget-result .proposal h3{margin:2px 0 0}
+.proposal-actions{display:flex;flex-wrap:wrap;gap:8px}
+.proposal-button{min-height:40px;padding:8px 14px;border:1px solid #0b715c;border-radius:9px;background:#0b715c;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.proposal-button.is-quiet{background:#fff;color:#0b715c}
+.proposal-button:disabled{opacity:.55;cursor:not-allowed}
+.proposal-button:focus-visible,.proposal-link:focus-visible{outline:3px solid #7eaa94;outline-offset:2px}
+.proposal-link{padding:0;border:0;background:none;color:#0b715c;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.proposal-meta,.proposal-note,.proposal-small{margin:0;color:#52665b;font-size:12px}
+.proposal-status{margin:0;padding:12px;border-radius:10px;background:#f2f6f2;color:#173029}
+.proposal-error{margin:0;padding:10px 12px;border-radius:9px;background:#fff4f1;color:#8c3126}
+.proposal-warning{margin:0;padding:8px 10px;border-radius:8px;background:#fff7e6;color:#7a5200;font-size:12.5px}
+.proposal-stale{margin:0;padding:8px 10px;border-radius:8px;background:#eef4ff;color:#23406b;font-size:13px}
+.proposal-body{display:grid;gap:10px}
+.proposal-section{padding:12px 14px;border:1px solid #e4e9e4;border-radius:11px}
+.proposal-section h4{display:flex;align-items:center;gap:9px;margin:0 0 6px;font-family:"Bricolage Grotesque","Segoe UI",sans-serif;font-size:16px}
+.proposal-section h4 span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#173029;color:#fff;font-size:12px}
+.proposal-section h5{margin:10px 0 4px;color:#52665b;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.proposal-section p{margin:4px 0}
+.proposal-section ul,.proposal-section ol{margin:4px 0;padding-left:20px}
+.proposal-facts{color:#52665b;font-size:12.5px}
+.proposal-inputs{display:grid;gap:4px;margin:0;padding:0!important;list-style:none}
+.proposal-inputs li{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.proposal-badge{padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.proposal-badge.is-measured{background:#e1f2e8;color:#0b5e43}
+.proposal-badge.is-estimated{background:#fff1dd;color:#8a5200}
+.proposal-badge.is-reported{background:#e8eefc;color:#23406b}
+.proposal-badge.is-missing{background:#f3e3e1;color:#8c3126}
+.proposal-costs{width:100%;border-collapse:collapse;font-size:13px}
+.proposal-costs :is(th,td){padding:7px 4px;border-bottom:1px solid #e4e9e4;text-align:left;vertical-align:top}
+.proposal-costs td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.proposal-costs small{display:block;color:#52665b;font-size:12px}
+.proposal-costs tfoot th{font-weight:600}
+.proposal-costs tfoot tr:first-child :is(th,td){font-weight:800}
+.proposal-chat{display:grid;gap:8px;padding-top:12px;border-top:1px solid #e4e9e4}
+.proposal-chat h4{margin:0;font-family:"Bricolage Grotesque","Segoe UI",sans-serif;font-size:16px}
+.proposal-turns{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.proposal-turns:empty{display:none}
+.proposal-turn{padding:9px 11px;border-radius:10px;background:#f2f6f2}
+.proposal-turn p{margin:2px 0}
+.proposal-turn.is-officer{justify-self:end;max-width:85%;background:#173029;color:#fff}
+.proposal-turn.is-held{background:#eef4ff;color:#23406b}
+.proposal-turn.is-error{background:#fff4f1;color:#8c3126}
+.proposal-turn.is-note{justify-self:center;padding:4px 10px;background:none;color:#52665b;font-size:12.5px}
+.proposal-who{display:block;font-size:11px;font-weight:700;opacity:.75}
+.proposal-understood{color:#52665b;font-size:12.5px}
+.proposal-changed{color:#0b715c;font-weight:700;font-size:12.5px}
+.proposal-chat-form{display:flex;gap:8px;align-items:flex-end}
+.proposal-chat-form textarea{flex:1;min-height:44px;padding:9px 11px;border:1px solid #cbd8cf;border-radius:9px;font:inherit;font-size:14px;resize:vertical}
+.proposal-chat-form textarea:focus-visible{outline:3px solid #7eaa94;outline-offset:1px}
+.proposal-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:600px){.proposal{padding:14px}.proposal-chat-form{flex-direction:column;align-items:stretch}}
+@media screen{.proposal-print{display:none}}
+@media print{
+  html,body{background:#fff!important}
+  body>:not(.proposal-print){display:none!important}
+  .proposal-print{display:block!important;color:#000;font:11pt/1.45 "Figtree","Segoe UI",sans-serif}
+  .proposal-print-doc header{margin-bottom:12pt;padding-bottom:8pt;border-bottom:1pt solid #999}
+  .proposal-print-doc h1{margin:2pt 0 4pt;font-size:17pt}
+  .proposal-print-doc header p{margin:0;font-size:9.5pt}
+  .proposal-print .proposal-section{break-inside:avoid;margin:0 0 9pt;padding:8pt 10pt;border:1pt solid #bbb;border-radius:0}
+  .proposal-print .proposal-section h4 span{background:#000}
+  .proposal-print .proposal-badge{background:none!important;color:#000!important;border:1pt solid #777}
+  @page{size:A4;margin:16mm}
+}

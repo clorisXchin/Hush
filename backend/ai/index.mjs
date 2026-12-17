@@ -11,9 +11,10 @@ import { createGuard } from './guardrails.mjs';
 import { createPhotoModerator } from './moderation.mjs';
 import {
   RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
-  validateProposalRequest, proposalUserMessage, checkProposal,
+  validateProposalRequest, proposalUserMessage, checkProposal, proposalTexts,
+  validateProposalChatRequest, proposalChatUserMessage, checkProposalChat,
   digestRecords, digestUserMessage, checkDigest, REPORT_BODY_LIMIT,
-  TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
+  TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, PROPOSAL_CHAT_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
 } from './core.mjs';
 import { validateDirectionsRequest, createDirections } from './directions.mjs';
 import * as realStore from './reports.mjs';
@@ -52,7 +53,10 @@ const AI = {
   triage: { maxTokens: 1500, gatewayMs: 10000, system: TRIAGE_SYSTEM_PROMPT, message: triageUserMessage, check: checkTriage, images: triageImages },
   digest: { maxTokens: 1500, gatewayMs: 14000, system: DIGEST_SYSTEM_PROMPT, message: digestUserMessage, check: checkDigest },
   // Haiku 5.5 on the gateway hit an 800-token cap mid-answer, so 2,000; it takes ~9 s.
-  proposal: { maxTokens: 2000, gatewayMs: 14000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
+  // Six sections are longer than the old five-field draft, so 3,000.
+  proposal: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
+  // A chat answer can carry a whole revised proposal.
+  proposalChat: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_CHAT_SYSTEM_PROMPT, message: proposalChatUserMessage, check: checkProposalChat },
 };
 
 const respond = (statusCode, body) => ({
@@ -202,9 +206,25 @@ export function createHandler(deps = {}) {
       if (!answer.checked) return aiFailure(answer);
       const draft = answer.checked;
       const blocked = await groundingGate('proposal', JSON.stringify(request),
-        'Explain why this street is high priority, compare the options against the budget and recommend one.',
-        draft, [draft.why, draft.recommendation, ...draft.options.map(o => o.assessment), ...draft.steps, ...draft.kpis]);
+        'Draft a street improvement proposal for the selected option.', draft, proposalTexts(draft));
       return blocked ?? aiSuccess(answer);
+    },
+    // Questions about a drafted proposal, or requests to change its wording. The message is screened
+    // like a resident note; a held message never reaches the model. Costs and the plan stay the app's.
+    'POST /api/ai/proposal-chat': async event => {
+      const request = validateProposalChatRequest(parseBody(event));
+      const screened = await guard.note(request.message, 'proposal-chat');
+      if (screened.abusive) return respond(422, { error: 'Please rewrite your message without offensive language.', held: true });
+      if (screened.held) return respond(422, { error: 'A safety check held this message, so the AI did not read it. Ask about this proposal or request a change to it.', held: true });
+      const answer = await runAi('proposalChat', { ...request, message: screened.text }, 24000);
+      if (!answer.checked) return aiFailure(answer);
+      const reply = answer.checked;
+      if (reply.revised) {
+        const blocked = await groundingGate('proposal-chat', JSON.stringify(request.data),
+          'Revise the street improvement proposal as the officer asked.', reply.revised, proposalTexts(reply.revised));
+        if (blocked) return blocked;
+      }
+      return aiSuccess(answer);
     },
     // Digest of the newest shared reports. Reports are read here, not taken from the browser, so the
     // endpoint cannot be used for other text. The digest is cached until those reports change.

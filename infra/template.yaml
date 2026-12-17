@@ -357,6 +357,10 @@ Resources:
         'POST /api/reports/{id}/me-too':
           ThrottlingRateLimit: 2
           ThrottlingBurstLimit: 5
+        # Each chat message is one model call; the daily AI cap is the hard stop.
+        'POST /api/ai/proposal-chat':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
         # Anyone on the planner can ask for a digest; it is cached until the reports change.
         'POST /api/ai/report-digest':
           ThrottlingRateLimit: 1
@@ -449,6 +453,12 @@ Resources:
           Properties:
             ApiId: !Ref AiApi
             Path: /api/ai/proposal
+            Method: POST
+        ProposalChat:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AiApi
+            Path: /api/ai/proposal-chat
             Method: POST
         ReportDigest:
           Type: HttpApi

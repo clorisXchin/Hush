@@ -25,8 +25,15 @@ export async function callAi(path, body, { timeoutMs = 28000 } = {}) {
   }
   let data = null;
   try { data = await response.json(); } catch { /* handled below */ }
-  if (response.status === 429) throw new Error('Too many AI requests. Wait a moment and try again.');
-  if (!response.ok || !data?.result) throw new Error(data?.error || 'AI is unavailable right now. Try again later.');
+  const fail = message => {
+    const error = new Error(message);
+    error.status = response.status;
+    // 422 with held: a safety check kept the text away from the AI. Not an outage.
+    error.held = response.status === 422 && data?.held === true;
+    return error;
+  };
+  if (response.status === 429) throw fail('Too many AI requests. Wait a moment and try again.');
+  if (!response.ok || !data?.result) throw fail(data?.error || 'AI is unavailable right now. Try again later.');
   return data;
 }
 

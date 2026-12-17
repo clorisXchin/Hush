@@ -2,7 +2,8 @@ import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
-import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget } from './v2-street-plan.mjs';
+import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
+import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres } from './v2-street-priority.mjs';
 import { aiAvailable, callAi, formatGeneratedAt } from './ai-client.mjs';
 import { createWorkspace } from './v2-workspace.mjs';
@@ -591,9 +592,20 @@ function hideStreetDetail(recenter = true) {
 const reportKind = kind => kind === 'broken_path' ? 'broken'
   : ['hot', 'cross', 'dark', 'broken', 'other'].includes(kind) ? kind : 'other';
 
+// Mapped length of a street inside the pilot area, in metres.
+function roadLengthMetres(road) {
+  let total = 0;
+  for (const line of streetGeometry(road).coordinates) for (let index = 1; index < line.length; index++) {
+    const [x1, y1] = line[index - 1];
+    const [x2, y2] = line[index];
+    total += Math.hypot((x2 - x1) * 111320 * Math.cos(y1 * Math.PI / 180), (y2 - y1) * 110574);
+  }
+  return Math.round(total);
+}
+
 // Street data sent to Amazon Bedrock for the proposal draft. Only values the app already
 // shows are included: no photos, reporter names or report coordinates.
-function proposalRequest(road) {
+function proposalRequest(road, selectedOption) {
   const hour = Number(timeSlider.value);
   const inputs = streetInputs(road);
   const factors = priorityFactors(road, hour, inputs);
@@ -628,97 +640,10 @@ function proposalRequest(road) {
       id: option.id, label: option.label, title: option.title, cost_rm: option.cost,
       summary: option.summary, items: option.items.map(item => `${item.title}: ${money(item.cost)}`),
     })),
+    selected_option: selectedOption,
+    ...(typeof road.id === 'string' && road.id.length <= 60 ? { segment: { id: road.id, length_m: roadLengthMetres(road) } } : {}),
+    inputs: proposalInputs({ reportCount: Object.values(counts).reduce((sum, count) => sum + count, 0) }),
   };
-}
-
-function aiElement(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
-
-function renderProposalDraft(container, data, budget) {
-  const draft = data.result;
-  const card = aiElement('article', 'street-ai-draft');
-  card.setAttribute('aria-label', 'AI draft for council review');
-  const head = aiElement('header', 'street-ai-draft-head');
-  head.append(aiElement('strong', '', draft.label),
-    aiElement('small', '', `AI-generated ${formatGeneratedAt(data.generated_at)} · ${data.model_name || 'Claude'} on Amazon Bedrock`));
-  card.append(head);
-  for (const warning of draft.warnings || []) {
-    const note = aiElement('p', 'street-ai-warning', warning);
-    note.setAttribute('role', 'note');
-    card.append(note);
-  }
-  const section = title => { card.append(aiElement('h4', '', title)); };
-  section('Why this street');
-  card.append(aiElement('p', '', draft.why));
-  section(`Options against ${money(budget)}`);
-  const options = aiElement('ul', 'street-ai-options');
-  for (const option of draft.options) {
-    const item = aiElement('li', option.id === draft.recommended_option ? 'is-recommended' : '');
-    const top = aiElement('div', 'street-ai-option-head');
-    top.append(aiElement('strong', '', `${option.label}: ${option.title}`),
-      aiElement('span', option.fits_budget ? 'fits' : 'over',
-        option.fits_budget ? `${money(option.cost_rm)} · fits` : `${money(option.cost_rm)} · over by ${money(option.cost_rm - budget)}`));
-    item.append(top, aiElement('p', '', option.assessment));
-    options.append(item);
-  }
-  card.append(options);
-  section('Recommendation');
-  card.append(aiElement('p', '', draft.recommendation));
-  section('Implementation steps');
-  const steps = aiElement('ol');
-  for (const step of draft.steps) steps.append(aiElement('li', '', step));
-  card.append(steps);
-  section('KPIs');
-  const kpis = aiElement('ol');
-  for (const kpi of draft.kpis) kpis.append(aiElement('li', '', kpi));
-  card.append(kpis);
-  card.append(aiElement('p', 'street-ai-footnote',
-    'Draft only. It does not change the priority score, plans, budget or report status.'));
-  container.replaceChildren(card);
-}
-
-function createProposalSection(road) {
-  const section = aiElement('section', 'street-ai');
-  section.setAttribute('aria-label', 'AI proposal draft');
-  const button = aiElement('button', 'street-ai-button', 'Draft proposal');
-  button.type = 'button';
-  const disclosure = aiElement('p', 'street-ai-note',
-    'Report text is sent to Amazon Bedrock to generate this draft. Photos, names and exact locations are not sent.');
-  const result = aiElement('div', 'street-ai-result');
-  result.setAttribute('aria-live', 'polite');
-  section.append(button, disclosure, result);
-  if (!aiAvailable()) {
-    button.disabled = true;
-    disclosure.textContent = 'AI unavailable locally. Proposal drafts work on the deployed site.';
-    return section;
-  }
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = 'Drafting…';
-    button.setAttribute('aria-busy', 'true');
-    result.replaceChildren(aiElement('p', 'street-ai-status', 'Amazon Bedrock is drafting a proposal from this street’s data…'));
-    try {
-      const request = proposalRequest(road);
-      const data = await callAi('proposal', request);
-      if (selectedRoad !== road) return;
-      renderProposalDraft(result, data, request.budget_rm);
-      button.textContent = 'Draft again';
-    } catch (error) {
-      if (selectedRoad !== road) return;
-      const message = aiElement('p', 'street-ai-error', `${error.message} The street plan and budget still work without AI.`);
-      message.setAttribute('role', 'alert');
-      result.replaceChildren(message);
-      button.textContent = 'Try again';
-    } finally {
-      button.disabled = false;
-      button.removeAttribute('aria-busy');
-    }
-  });
-  return section;
 }
 
 function showStreet(road, position = streetMidpoint([road]) || road.coordinates[Math.floor(road.coordinates.length / 2)]) {
@@ -792,16 +717,10 @@ function showStreet(road, position = streetMidpoint([road]) || road.coordinates[
     budgetButton.type = 'button';
     budgetButton.className = 'street-budget-button';
     budgetButton.textContent = 'Set budget for changes';
-    budgetButton.addEventListener('click', () => {
-      budgetAmount.value = String(selectedBudget);
-      budgetSlider.value = String(selectedBudget);
-      budgetError.hidden = true;
-      budgetDialog.showModal();
-      budgetAmount.focus();
-    });
+    budgetButton.addEventListener('click', () => openBudgetDialog());
     streetDetail.append(formulaHour, formula);
     if (report) streetDetail.append(reportCard);
-    streetDetail.append(createProposalSection(road), budgetButton);
+    streetDetail.append(budgetButton);
     updateStreetPriority();
   } else {
     const details = document.createElement('small');
@@ -1334,7 +1253,132 @@ budgetForm.addEventListener('submit', event => {
   budgetDialog.close();
   openBudgetProcess();
 });
+// ---- Draft proposal: shown under the plans, drafted while the budget animation runs ----
+const budgetDescription = budgetDialog.querySelector('.budget-description');
+const budgetDescriptionDefault = budgetDescription?.textContent || '';
+function openBudgetDialog(note = '') {
+  if (budgetDescription) budgetDescription.textContent = note || budgetDescriptionDefault;
+  budgetAmount.value = String(selectedBudget);
+  budgetSlider.value = String(selectedBudget);
+  budgetError.hidden = true;
+  budgetDialog.showModal();
+  budgetAmount.focus();
+}
+
+let proposalRun = null;
+let proposalRunId = 0;
+const proposalArea = document.getElementById('budget-result-proposal');
+const proposalPrint = document.getElementById('proposal-print');
+
+function startProposalDraft() {
+  if (!selectedRoad || !inPilotArea(selectedRoad)) { proposalRun = null; return; }
+  const plan = fixedPlanForBudget(selectedPlanId, selectedBudget) || planForBudget(selectedBudget);
+  if (!plan) { proposalRun = null; return; }
+  const hour = Number(timeSlider.value);
+  const road = selectedRoad;
+  const request = proposalRequest(road, plan.id);
+  const id = ++proposalRunId;
+  proposalRun = { id, road, plan, budget: selectedBudget, street: road.name, request, chat: [], undo: [],
+    rank: { rank: request.priority.rank, total: request.priority.total_streets, hour: formatHour(hour), score: request.priority.score.toFixed(2) },
+    status: aiAvailable() ? 'loading' : 'unavailable' };
+  renderProposalArea();
+  if (proposalRun.status === 'unavailable') return;
+  callAi('proposal', request).then(data => {
+    if (proposalRun?.id !== id) return;
+    Object.assign(proposalRun, { status: 'done', proposal: data.result, modelName: data.model_name, generatedAt: data.generated_at });
+  }).catch(error => {
+    if (proposalRun?.id !== id) return;
+    Object.assign(proposalRun, { status: 'error', error: error.message });
+  }).finally(() => { if (proposalRun?.id === id) renderProposalArea(); });
+}
+
+function renderProposalArea() {
+  if (!proposalArea) return;
+  const run = proposalRun;
+  if (!run || run.road !== selectedRoad) { proposalArea.replaceChildren(); return; }
+  const focusedChat = document.activeElement?.id === 'proposal-chat-input';
+  proposalArea.innerHTML = proposalAreaHtml(run, {
+    selectedPlan: fixedPlanForBudget(selectedPlanId, selectedBudget),
+    generatedAt: run.generatedAt ? formatGeneratedAt(run.generatedAt) : '',
+  });
+  if (focusedChat || run.focusChat) { run.focusChat = false; document.getElementById('proposal-chat-input')?.focus(); }
+}
+
+function printProposal() {
+  const run = proposalRun;
+  if (!run?.proposal || !proposalPrint) return;
+  proposalPrint.innerHTML = proposalPrintHtml(run, {
+    generatedAt: run.generatedAt ? formatGeneratedAt(run.generatedAt) : '',
+    printedAt: formatGeneratedAt(new Date().toISOString()),
+  });
+  window.print();
+}
+
+async function sendProposalChat(message) {
+  const run = proposalRun;
+  if (!run?.proposal || run.chatBusy) return;
+  const history = chatHistory(run.chat);
+  run.chat.push({ role: 'officer', text: message });
+  run.chatBusy = true;
+  renderProposalArea();
+  try {
+    const data = await callAi('proposal-chat', { message, proposal: run.proposal, street_data: run.request, history });
+    if (proposalRun !== run) return;
+    const reply = data.result;
+    if (reply.revised) {
+      run.undo.push(run.proposal);
+      run.proposal = reply.revised;
+    }
+    run.chat.push({ role: 'assistant', understood_as: reply.understood_as, answer: reply.answer, revised: Boolean(reply.revised), warnings: reply.warnings });
+  } catch (error) {
+    if (proposalRun !== run) return;
+    run.chat.push(error.held ? { role: 'held', text: error.message } : { role: 'error', text: error.message });
+  } finally {
+    if (proposalRun === run) { run.chatBusy = false; run.focusChat = true; renderProposalArea(); }
+  }
+}
+
+proposalArea?.addEventListener('click', event => {
+  const action = event.target.closest('[data-proposal-action]')?.dataset.proposalAction;
+  if (!action) return;
+  if (action === 'print') printProposal();
+  else if (action === 'retry' || action === 'update') startProposalDraft();
+  else if (action === 'undo' && proposalRun?.undo.length) {
+    proposalRun.proposal = proposalRun.undo.pop();
+    proposalRun.chat.push({ role: 'note', text: 'Undone. The previous version of the proposal is back.' });
+    renderProposalArea();
+  }
+});
+proposalArea?.addEventListener('submit', event => {
+  if (!event.target.matches('[data-proposal-chat]')) return;
+  event.preventDefault();
+  const input = event.target.elements.message;
+  const message = input.value.trim();
+  if (message.length < 2) { input.focus(); return; }
+  sendProposalChat(message);
+});
+proposalArea?.addEventListener('keydown', event => {
+  // Enter sends; Shift+Enter adds a line.
+  if (event.target.id === 'proposal-chat-input' && event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  }
+});
+
+// Top bar: open the budget for the selected street, or for the street ranked first.
+document.getElementById('draft-proposal-tab')?.addEventListener('click', () => {
+  // The Klang Valley overview has no street planner: open Brickfields and start there.
+  if (portal !== 'brickfields') { location.assign(`${brickfieldsPortalUrl}&draft=proposal`); return; }
+  if (selectedRoad && inPilotArea(selectedRoad)) { openBudgetDialog(); return; }
+  const hour = Number(timeSlider.value);
+  const top = [...priorityRoads].sort((a, b) => streetPriority(b, hour) - streetPriority(a, hour))[0];
+  if (!top) return;
+  showStreet(top);
+  openBudgetDialog(`${top.name} is ranked first at ${formatHour(hour)}. To plan another street, close this and choose it on the map.`);
+});
+
 function openBudgetProcess() {
+  startProposalDraft();
   stopBudgetAnimation?.();
   cancelAnimationFrame(budgetCounterFrame);
   cancelAnimationFrame(budgetRevealFrame);
@@ -1514,6 +1558,7 @@ function renderBudgetResult() {
   document.getElementById('budget-result-cost').textContent = money(plan?.cost || 0);
   document.getElementById('budget-result-remaining').textContent = money(plan?.remaining ?? selectedBudget);
   renderPlanOptions();
+  renderProposalArea();
   const message = document.getElementById('budget-result-message');
   message.textContent = plan
     ? `${plan.label} uses ${money(plan.cost)}. ${money(plan.remaining)} remains available for this street.`
@@ -1636,3 +1681,15 @@ budgetDialog.querySelectorAll('[data-close-budget]').forEach(button =>
 sunToggle.addEventListener('change', renderShadows);
 updateTime();
 loadMap();
+// Arrived from the Klang Valley "Draft proposal" button: start the flow once the streets have loaded.
+if (portal === 'brickfields' && pageParams.get('draft') === 'proposal') {
+  const url = new URL(location.href);
+  url.searchParams.delete('draft');
+  history.replaceState(null, '', url.href);
+  let tries = 0;
+  const openWhenReady = () => {
+    if (priorityRoads.length && map.loaded()) document.getElementById('draft-proposal-tab')?.click();
+    else if (++tries < 40) setTimeout(openWhenReady, 250);
+  };
+  openWhenReady();
+}

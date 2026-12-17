@@ -2,7 +2,7 @@
 // No AWS SDK imports here, so this module can be checked locally with plain Node.
 
 // The prompts live in prompts.mjs; re-exported so existing imports keep working.
-export { PROMPT_VERSION, TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT } from './prompts.mjs';
+export { PROMPT_VERSION, TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, PROPOSAL_CHAT_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT } from './prompts.mjs';
 
 export const KINDS = ['hot', 'cross', 'dark', 'broken', 'other'];
 const NOTE_LIMIT = 800; // Same limit static-api.js applies to saved report notes.
@@ -134,9 +134,13 @@ export function triageUserMessage({ note, street, existing, photo }) {
 // Photos sent to the model with the triage message (JPEG bytes, metadata already removed).
 export const triageImages = request => request.photo ? [request.photo] : [];
 
+// How the app knows each planning input. The app sets these; the AI only repeats them.
+export const INPUT_STATUS = ['measured', 'estimated', 'reported', 'missing'];
+
 export function validateProposalRequest(body) {
   onlyKeys(body, ['street', 'hour', 'priority', 'walkers_per_hour_estimate', 'nearby_places',
-    'report_counts', 'support_count', 'report_notes', 'budget_rm', 'options'], 'Request');
+    'report_counts', 'support_count', 'report_notes', 'budget_rm', 'options',
+    'selected_option', 'segment', 'inputs'], 'Request');
   const priority = body.priority;
   onlyKeys(priority, ['score', 'rank', 'total_streets', 'scale'], 'priority');
   const counts = body.report_counts;
@@ -183,6 +187,75 @@ export function validateProposalRequest(body) {
           .map((item, itemIndex) => text(item, `options[${index}].items[${itemIndex}]`, { min: 1, max: 160 })),
       };
     }),
+    ...proposalExtras(body, optionIds),
+  };
+}
+
+// The selected plan, the mapped segment and the input statuses. Optional, so older pages still work.
+function proposalExtras(body, optionIds) {
+  const extras = {};
+  if (body.selected_option !== undefined) {
+    const id = text(body.selected_option, 'selected_option', { min: 1, max: 20 });
+    if (!optionIds.has(id)) throw new RequestError('selected_option is not one of the options');
+    extras.selected_option = id;
+  }
+  if (body.segment !== undefined) {
+    onlyKeys(body.segment, ['id', 'length_m'], 'segment');
+    extras.segment = {
+      id: text(body.segment.id, 'segment.id', { min: 1, max: 60 }),
+      length_m: number(body.segment.length_m, 'segment.length_m', { min: 0, max: 100_000, integer: true }),
+    };
+  }
+  if (body.inputs !== undefined) {
+    extras.inputs = list(body.inputs, 'inputs', 12).map((input, index) => {
+      onlyKeys(input, ['name', 'status'], `inputs[${index}]`);
+      if (!INPUT_STATUS.includes(input.status)) throw new RequestError(`inputs[${index}].status is not supported`);
+      return { name: text(input.name, `inputs[${index}].name`, { min: 1, max: 80 }), status: input.status };
+    });
+  }
+  return extras;
+}
+
+// Chat about a drafted proposal. The street data is checked like a proposal request, the current
+// proposal is checked like a model answer, and the officer's message is redacted and capped.
+export const CHAT_MESSAGE_LIMIT = 500;
+export const CHAT_HISTORY_LIMIT = 6;
+export function validateProposalChatRequest(body) {
+  onlyKeys(body, ['message', 'proposal', 'street_data', 'history'], 'Request');
+  const data = validateProposalRequest(body.street_data);
+  let proposal;
+  try { proposal = checkProposal(JSON.stringify(body.proposal), data); }
+  catch { throw new RequestError('proposal is not a valid proposal'); }
+  const history = list(body.history ?? [], 'history', CHAT_HISTORY_LIMIT).map((turn, index) => {
+    onlyKeys(turn, ['role', 'text'], `history[${index}]`);
+    if (!['officer', 'assistant'].includes(turn.role)) throw new RequestError(`history[${index}].role is not supported`);
+    return { role: turn.role, text: redact(text(turn.text, `history[${index}].text`, { min: 1, max: 800 })) };
+  });
+  return {
+    message: redact(text(body.message, 'message', { min: 2, max: CHAT_MESSAGE_LIMIT })),
+    proposal: stripProposal(proposal),
+    data,
+    history,
+  };
+}
+// The model sees the proposal text only; the app's cost lines and warnings stay with the app.
+const stripProposal = ({ warnings, recommended_option, ...rest }) => rest;
+
+export function proposalChatUserMessage({ message, proposal, data, history }) {
+  return `Street data (JSON):\n${JSON.stringify(data)}\n\nCurrent proposal (JSON):\n${JSON.stringify(proposal)}\n\n`
+    + `Earlier conversation (JSON):\n${JSON.stringify(history)}\n\nOfficer message (JSON):\n${JSON.stringify(message)}`;
+}
+
+export function checkProposalChat(output, request) {
+  const value = extractJson(output);
+  if (!shortText(value.understood_as, 300) || !shortText(value.answer, 1200)) throw new Error('Missing text');
+  const revised = value.revised && typeof value.revised === 'object' ? checkProposal(JSON.stringify(value.revised), request.data) : null;
+  const warnings = unsupportedTimes([value.understood_as, value.answer], request.data);
+  return {
+    understood_as: value.understood_as.trim(),
+    answer: value.answer.trim(),
+    revised,
+    warnings: warnings.length ? [`Mentions ${warnings.join(', ')}, which is not in the street data. Check before use.`] : [],
   };
 }
 
@@ -257,40 +330,64 @@ export function unsupportedTimes(texts, data) {
 
 export function checkProposal(output, data) {
   const value = extractJson(output);
-  if (!shortText(value.why, 2000) || !shortText(value.recommendation, 1000)) throw new Error('Missing text');
-  if (!Array.isArray(value.options) || !Array.isArray(value.steps) || !Array.isArray(value.kpis)) throw new Error('Missing lists');
-  const byId = new Map(data.options.map(option => [option.id, option]));
-  // Accept either the option id ("c") or its label ("Plan C").
-  const findOption = key => typeof key === 'string' ? byId.get(key.trim())
-    || data.options.find(option => option.label.toLowerCase() === key.trim().toLowerCase()) : undefined;
-  const options = [];
-  for (const item of value.options) {
-    const option = findOption(item?.id);
-    if (!option || !shortText(item.assessment, 600) || options.some(entry => entry.id === option.id)) continue;
-    // Cost and budget fit come from the app's data, not from the model.
-    options.push({ id: option.id, label: option.label, title: option.title, cost_rm: option.cost_rm,
-      fits_budget: option.cost_rm <= data.budget_rm, assessment: item.assessment.trim() });
-  }
+  const group = (name, keys) => {
+    const part = value[name];
+    if (!part || typeof part !== 'object' || Array.isArray(part)) throw new Error(`Missing ${name}`);
+    return Object.fromEntries(keys.map(key => [key, part[key]]));
+  };
   // Some models return list items as objects ({ name, measure }); flatten them to text.
   const asText = item => typeof item === 'string' ? item
     : item && typeof item === 'object' ? Object.values(item).filter(part => typeof part === 'string').join(': ') : '';
-  const steps = value.steps.map(asText).filter(step => shortText(step, 400)).map(step => step.trim()).slice(0, 10);
-  const kpis = value.kpis.map(asText).filter(kpi => shortText(kpi, 400)).map(kpi => kpi.trim());
-  if (!options.length || !steps.length || kpis.length !== 3) throw new Error('Incomplete proposal');
-  const recommended = findOption(String(value.recommendation).split(':')[0]);
+  const lines = (items, max = 8) => (Array.isArray(items) ? items : []).map(asText)
+    .filter(item => shortText(item, 400)).map(item => item.trim()).slice(0, max);
+  const required = (item, max, where) => {
+    if (!shortText(item, max)) throw new Error(`Missing ${where}`);
+    return item.trim();
+  };
+  const optional = (item, max) => shortText(item, max) ? item.trim() : null;
+  const decision = group('decision', ['action', 'responsible_unit']);
+  const location = group('location', ['summary', 'reasons']);
+  const works = group('works', ['problem', 'recommended', 'alternative', 'phasing']);
+  const delivery = group('delivery', ['constraints', 'exclusions', 'to_obtain']);
+  const implementation = group('implementation', ['checks', 'owner', 'next_milestone']);
+  const impact = group('impact', ['beneficiaries', 'verification']);
+  const pending = 'pending: to be confirmed by council';
   const result = {
     label: 'AI draft for council review',
-    why: value.why.trim(),
-    options,
-    recommendation: value.recommendation.trim(),
-    recommended_option: recommended?.id ?? null,
-    steps,
-    kpis,
+    decision: { action: required(decision.action, 400, 'decision'), responsible_unit: optional(decision.responsible_unit, 160) ?? pending },
+    location: { summary: required(location.summary, 600, 'location'), reasons: lines(location.reasons, 5) },
+    works: {
+      problem: required(works.problem, 600, 'problem'),
+      recommended: required(works.recommended, 600, 'recommended works'),
+      alternative: optional(works.alternative, 600),
+      phasing: optional(works.phasing, 600),
+    },
+    delivery: { constraints: lines(delivery.constraints), exclusions: lines(delivery.exclusions), to_obtain: lines(delivery.to_obtain) },
+    implementation: {
+      checks: lines(implementation.checks),
+      owner: optional(implementation.owner, 160) ?? pending,
+      next_milestone: optional(implementation.next_milestone, 300),
+    },
+    impact: { beneficiaries: required(impact.beneficiaries, 400, 'beneficiaries'), verification: lines(impact.verification, 4) },
+    // The selected plan comes from the app, never from the model.
+    recommended_option: data.selected_option ?? null,
     warnings: [],
   };
-  const times = unsupportedTimes([result.why, result.recommendation, ...options.map(o => o.assessment), ...steps, ...kpis], data);
+  if (!result.location.reasons.length || !result.implementation.checks.length || !result.impact.verification.length)
+    throw new Error('Incomplete proposal');
+  const times = unsupportedTimes(proposalTexts(result), data);
   if (times.length) result.warnings.push(`Mentions ${times.join(', ')}, which is not in the street data. Check before use.`);
   return result;
+}
+
+// Every AI-written sentence in a checked proposal, for the time and grounding checks.
+export function proposalTexts(proposal) {
+  const { decision, location, works, delivery, implementation, impact } = proposal;
+  return [decision.action, decision.responsible_unit, location.summary, ...location.reasons,
+    works.problem, works.recommended, works.alternative, works.phasing,
+    ...delivery.constraints, ...delivery.exclusions, ...delivery.to_obtain,
+    ...implementation.checks, implementation.owner, implementation.next_milestone,
+    impact.beneficiaries, ...impact.verification].filter(Boolean);
 }
 
 // ---- Report digest: a short summary of the shared resident reports for council staff ----
