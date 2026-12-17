@@ -10,7 +10,7 @@
 import { RequestError, extractJson } from './core.mjs';
 import { corridorGeometry } from './geo/v2-intervention.mjs';
 import { detectProblems, findSpot, segmentsOf, shadeTable, localSite, placeText } from './geo/v2-site.mjs';
-import { UNIT, OPTIONS, SPECIES, DEFAULT_OFFSET_M, TREE_SPACING_M, REPAIR_WIDTH_M, corridorLength, costOf, linkProblems, finish, nextId, placeMany, addItem, repairFor, buildPlan } from './geo/v2-plan-build.mjs';
+import { UNIT, OPTIONS, SPECIES, DEFAULT_OFFSET_M, TREE_SPACING_M, REPAIR_WIDTH_M, corridorLength, costOf, linkProblems, finish, nextId, placeMany, addItem, repairFor, buildPlan, BUILDS } from './geo/v2-plan-build.mjs';
 export { UNIT, OPTIONS, SPECIES, DEFAULT_OFFSET_M, TREE_SPACING_M, REPAIR_WIDTH_M, corridorLength, costOf, buildPlan };
 
 // Allowances from README.md (planning figures, not quotations). The tree figure equals
@@ -120,13 +120,16 @@ function validateDraft(d) {
 
 export function validateCreate(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('Request must be an object');
-  const allowed = ['street', 'road_id', 'corridor', 'option_id', 'budget_rm', 'report_ids', 'draft', 'officer_name', 'walkers_day_estimate'];
+  const allowed = ['street', 'road_id', 'corridor', 'option_id', 'budget_rm', 'report_ids', 'draft', 'officer_name', 'walkers_day_estimate', 'builds'];
   if (Object.keys(body).some(key => !allowed.includes(key))) throw new RequestError('Request has unsupported fields');
   if (!OPTIONS[body.option_id]) throw new RequestError('option_id must be a, b or c');
   if (!Array.isArray(body.corridor) || body.corridor.length < 2 || body.corridor.length > 300 || !body.corridor.every(inBrickfields))
     throw new RequestError('corridor must be 2 to 300 points inside Brickfields');
   const budget = Number(body.budget_rm);
   if (!Number.isFinite(budget) || budget < LIMITS.budget_rm[0] || budget > LIMITS.budget_rm[1]) throw new RequestError('budget_rm is out of range');
+  // Which builds the plan keeps: any of trees, walkway and shelter. Left out, the plan builds all three.
+  if (body.builds !== undefined && (!Array.isArray(body.builds) || !body.builds.length || body.builds.some(kind => !BUILDS.includes(kind))))
+    throw new RequestError('builds must list one or more of trees, walkway and shelter');
   let walkers = null;
   if (body.walkers_day_estimate !== undefined && body.walkers_day_estimate !== null) {
     walkers = Number(body.walkers_day_estimate);
@@ -136,6 +139,7 @@ export function validateCreate(body) {
     street: bounded(body.street, 'street', 1, 160), road_id: bounded(body.road_id, 'road_id', 1, 80),
     corridor: body.corridor.map(([lng, lat]) => [Number(lng.toFixed(6)), Number(lat.toFixed(6))]),
     option_id: body.option_id, budget_rm: Math.round(budget),
+    ...(body.builds ? { builds: BUILDS.filter(kind => body.builds.includes(kind)) } : {}),
     report_ids: textList(body.report_ids, 'report_ids', 10, 80),
     draft: body.draft === undefined ? undefined : validateDraft(body.draft), officer_name: officerName(body.officer_name),
     walkers_day_estimate: walkers,

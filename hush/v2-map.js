@@ -4,7 +4,8 @@ import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { createPlanCheck } from './v2-plan-check.mjs';
 import { nightOpacityAt, skyToneAt, clockLook } from './v2-daylight.mjs';
-import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
+import { budgetMin, budgetMax, defaultBudget, fixedPlanOptionsFor, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
+import { BUILDS, cleanBuilds } from './v2-plan-build.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres, configurePriorityAccess } from './v2-street-priority.mjs';
 import { aiAvailable, callAi } from './ai-client.mjs';
@@ -123,6 +124,9 @@ let selectedRoad;
 let selectedPosition;
 let selectedBudget = defaultBudget;
 let selectedPlanId = null;
+// What the user wants the plan to build: any of trees, walkway and shelter. Asked in the budget dialog, remembered in this browser.
+let selectedBuilds = (() => { try { return cleanBuilds(JSON.parse(localStorage.getItem('hush-v2-builds'))); } catch { return [...BUILDS]; } })();
+const plansNow = () => fixedPlanOptionsFor(selectedBuilds);
 let stopBudgetAnimation;
 let budgetAnimationComplete = false;
 let budgetCounterFrame;
@@ -531,7 +535,7 @@ function proposalRequest(road, selectedOption) {
     support_count: inputs.supportCount,
     report_notes: notes,
     budget_rm: selectedBudget,
-    options: fixedPlanOptions.map(option => ({
+    options: plansNow().map(option => ({
       id: option.id, label: option.label, title: option.title, cost_rm: option.cost,
       summary: option.summary, items: option.items.map(item => `${item.title}: ${money(item.cost)}`),
     })),
@@ -1163,6 +1167,10 @@ budgetForm.addEventListener('submit', event => {
     budgetAmount.focus();
     return;
   }
+  const picked = [...budgetForm.querySelectorAll('input[name="build"]:checked')].map(box => box.value);
+  if (!picked.length) { document.getElementById('budget-builds-error').hidden = false; return; }
+  selectedBuilds = cleanBuilds(picked);
+  try { localStorage.setItem('hush-v2-builds', JSON.stringify(selectedBuilds)); } catch { /* Keep this page's choice. */ }
   selectedBudget = amount;
   try { localStorage.setItem(budgetStorageKey(selectedRoad), String(amount)); } catch { /* Keep this page's budget. */ }
   budgetDialog.close();
@@ -1176,6 +1184,8 @@ function openBudgetDialog(note = '') {
   budgetAmount.value = String(selectedBudget);
   budgetSlider.value = String(selectedBudget);
   budgetError.hidden = true;
+  document.getElementById('budget-builds-error').hidden = true;
+  for (const box of budgetForm.querySelectorAll('input[name="build"]')) box.checked = selectedBuilds.includes(box.value);
   budgetDialog.showModal();
   budgetAmount.focus();
 }
@@ -1187,7 +1197,7 @@ const proposalPrint = document.getElementById('proposal-print');
 
 function startProposalDraft() {
   if (!selectedRoad || !inPilotArea(selectedRoad)) { proposalRun = null; return; }
-  const plan = fixedPlanForBudget(selectedPlanId, selectedBudget) || planForBudget(selectedBudget);
+  const plan = fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds) || planForBudget(selectedBudget, selectedBuilds);
   if (!plan) { proposalRun = null; return; }
   const hour = Number(timeSlider.value);
   const road = selectedRoad;
@@ -1215,7 +1225,7 @@ async function saveProposalRun(run) {
   const inputs = streetInputs(run.road);
   try {
     const saved = await saveDraft(run.road, run.proposal, run.budget,
-      walkersDay(hour => priorityFactors(run.road, hour, inputs).walkerCount), run.request.inputs);
+      walkersDay(hour => priorityFactors(run.road, hour, inputs).walkerCount), run.request.inputs, selectedBuilds);
     Object.assign(run, { saved, saveError: null, needsCode: false });
   } catch (error) {
     Object.assign(run, { saveError: error.message, needsCode: error instanceof StaffCodeNeeded });
@@ -1252,7 +1262,7 @@ function renderProposalArea() {
   }
   const focusedChat = document.activeElement?.id === 'proposal-chat-input';
   proposalArea.innerHTML = proposalAreaHtml(run, {
-    selectedPlan: fixedPlanForBudget(selectedPlanId, selectedBudget),
+    selectedPlan: fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds),
     generatedAt: run.generatedAt ? formatGeneratedAt(run.generatedAt) : '',
   });
   if (focusedChat || run.focusChat) { run.focusChat = false; document.getElementById('proposal-chat-input')?.focus(); }
@@ -1371,7 +1381,7 @@ function finishBudgetProcess() {
   }
   budgetProcessCanvas.style.visibility = 'hidden';
   budgetPlanCount.hidden = false;
-  const planCount = fixedPlanOptions.length;
+  const planCount = plansNow().length;
   const countDuration = 1050;
   let started;
   const count = now => {
@@ -1435,7 +1445,7 @@ budgetProcessAction.addEventListener('click', () => {
 function renderPlanOptions() {
   const options = document.getElementById('budget-plan-options');
   options.replaceChildren();
-  for (const [index, option] of fixedPlanOptions.entries()) {
+  for (const [index, option] of plansNow().entries()) {
     const available = option.cost <= selectedBudget;
     const choice = document.createElement('button');
     choice.type = 'button';
@@ -1470,10 +1480,10 @@ function renderPlanOptions() {
 }
 const planCheck = createPlanCheck(document.getElementById('budget-result-check'));
 function renderBudgetResult() {
-  document.getElementById('budget-result-title').textContent = `${fixedPlanOptions.length} proposed plans`;
-  const affordable = fixedPlanOptions.filter(option => option.cost <= selectedBudget);
-  if (!fixedPlanForBudget(selectedPlanId, selectedBudget)) selectedPlanId = affordable.at(-1)?.id || null;
-  const plan = fixedPlanForBudget(selectedPlanId, selectedBudget);
+  document.getElementById('budget-result-title').textContent = `${plansNow().length} proposed ${plansNow().length === 1 ? 'plan' : 'plans'}`;
+  const affordable = plansNow().filter(option => option.cost <= selectedBudget);
+  if (!fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds)) selectedPlanId = affordable.at(-1)?.id || null;
+  const plan = fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds);
   document.getElementById('budget-result-save').disabled = !plan;
   const previewButton = document.getElementById('budget-result-preview');
   previewButton.hidden = selectedRoad.name !== featuredStreetName || !plan;
@@ -1490,7 +1500,7 @@ function renderBudgetResult() {
   const message = document.getElementById('budget-result-message');
   message.textContent = plan
     ? `${plan.label} uses ${money(plan.cost)}. ${money(plan.remaining)} remains available for this street.`
-    : `The first plan needs ${money(fixedPlanOptions[0].cost)}. Increase the budget by ${money(fixedPlanOptions[0].cost - selectedBudget)} to choose it.`;
+    : `The first plan needs ${money(plansNow()[0].cost)}. Increase the budget by ${money(plansNow()[0].cost - selectedBudget)} to choose it.`;
   const itemList = document.getElementById('budget-result-items');
   itemList.replaceChildren();
   for (const item of plan?.included || []) {
@@ -1552,6 +1562,7 @@ function enter3dPreview() {
   url.searchParams.set('preview', 'featured');
   url.searchParams.set('budget', String(selectedBudget));
   url.searchParams.set('plan', selectedPlanId);
+  url.searchParams.set('builds', selectedBuilds.join(','));
   url.searchParams.set('road', String(selectedRoad.id));
   budgetResult.hidden = true;
   location.assign(url.href);
@@ -1574,7 +1585,7 @@ document.getElementById('proposal-saved-close').addEventListener('click', () => 
 document.getElementById('budget-result-save').addEventListener('click', () => {
   const error = document.getElementById('budget-result-preview-error');
   try {
-    const plan = fixedPlanForBudget(selectedPlanId, selectedBudget);
+    const plan = fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds);
     if (!plan) throw Error('Choose a plan that fits this budget.');
     const saved = workspace.savePlan(selectedRoad, selectedBudget, plan, latestDrafts.get(selectedRoad.name));
     budgetResult.hidden = true;

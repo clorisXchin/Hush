@@ -15,6 +15,22 @@ export const OPTIONS = {
   b: { label: 'Plan B', trees: 4, shelters: 1, walkway_m: 12 },
   c: { label: 'Plan C', trees: 8, shelters: 1, walkway_m: 24 },
 };
+// What a plan can build. The user picks any of these, alone or together; a plan then keeps only those parts of its option.
+export const BUILDS = ['trees', 'walkway', 'shelter'];
+export const BUILD_LABELS = { trees: 'Trees', walkway: 'Covered walkway', shelter: 'Bus stop shelter' };
+// The chosen builds in a fixed order, or all three when none (or nothing valid) is given.
+export function cleanBuilds(list) {
+  const picked = BUILDS.filter(kind => Array.isArray(list) && list.includes(kind));
+  return picked.length ? picked : [...BUILDS];
+}
+// An option with the builds the user did not pick set to zero.
+export function optionFor(optionId, builds) {
+  const option = OPTIONS[optionId];
+  if (!option) return option;
+  const picked = cleanBuilds(builds);
+  return { ...option, trees: picked.includes('trees') ? option.trees : 0, shelters: picked.includes('shelter') ? option.shelters : 0,
+    walkway_m: picked.includes('walkway') ? option.walkway_m : 0 };
+}
 export const SPECIES = ['Bunga Tanjung', 'Bunga Tanjung', 'Kayu Manis hutan', 'Bungor Raya'];
 export const DEFAULT_OFFSET_M = 3;
 export const TREE_SPACING_M = 6;
@@ -104,7 +120,7 @@ export function addWalkway(plan, range) {
 }
 // A new plan for a street. `site` is the map data, `reports` the street's shared reports.
 export function buildPlan(request, proposalId, { site, reports = [] } = {}) {
-  const option = OPTIONS[request.option_id];
+  const option = optionFor(request.option_id, request.builds);
   const local = localSite(site, request.corridor);
   let plan = {
     proposal_id: proposalId, street: request.street, road_id: request.road_id, corridor: request.corridor,

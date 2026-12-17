@@ -533,7 +533,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onOpenStr
   // of the same proposal. The draft text already saved with the proposal is kept.
   async function shareProposal(road, budget, plan) {
     const result = await staffRequest('/api/proposals', { method: 'POST', body: { street: road.name, road_id: String(road.id),
-      corridor: proposalCorridor(road), option_id: plan.id, budget_rm: budget } });
+      corridor: proposalCorridor(road), option_id: plan.id, budget_rm: budget, ...(plan.builds ? { builds: plan.builds } : {}) } });
     review.refresh();
     return result;
   }
