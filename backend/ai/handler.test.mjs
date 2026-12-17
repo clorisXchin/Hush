@@ -54,10 +54,10 @@ const passGuard = { async note(text) { return { text, held: false, abusive: fals
   async grounding() { return { grounded: true, checked: true, policies: [] }; }, groundingMode: 'warn' };
 const passPhotos = { async check() { return { ok: true, checked: true }; } };
 
-function build({ store = fakeStore(), guard = passGuard, photos = passPhotos, gateway, fallback, config = {} } = {}) {
+function build({ store = fakeStore(), guard = passGuard, photos = passPhotos, gateway, fallback, config = {}, directions } = {}) {
   const calls = { gateway: 0, fallback: 0 };
   const handler = createHandler({
-    store, guard, photos,
+    store, guard, photos, directions,
     config: { gatewayUrl: 'https://gateway.test/v1/converse', gatewayModel: 'haiku-5.5', fallbackModelId: 'fallback-model', ...config },
     callGateway: async () => { calls.gateway++; return gateway ? gateway() : { text: OK_TRIAGE, usage: {}, stopReason: 'end_turn' }; },
     fallback: async () => { calls.fallback++; return fallback ? fallback() : { text: OK_TRIAGE, usage: {}, stopReason: 'end_turn' }; },
@@ -216,4 +216,41 @@ test('logs never contain report text, notes or personal details', async () => {
   });
   assert.ok(lines.length > 0);
   for (const line of lines) assert.ok(!/SECRETNAME|990101|No shade here/.test(line), line);
+});
+
+// Walking directions. The routing call is a fake; directions.test.mjs covers the module itself.
+const WALK = { origin: [101.68652, 3.13411], destination: [101.68404, 3.12905] };
+test('directions: returns routes and names the source', async () => {
+  const routes = [{ id: 'walk-1', label: 'Walking route', metres: 630, minutes: 8, coordinates: [[101.68652, 3.13411], [101.68404, 3.12905]], steps: [{ at: 0, text: 'Head south' }] }];
+  const { handler } = build({ directions: async () => ({ routes, cached: false }) });
+  const response = await handler(post('POST /api/directions', WALK));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(json(response), { routes, source: 'openrouteservice' });
+});
+test('directions: bad input is refused before any routing call', async () => {
+  let called = 0;
+  const { handler } = build({ directions: async () => { called++; return { routes: [] }; } });
+  for (const body of [{}, { ...WALK, mode: 'car' }, { origin: WALK.origin, destination: [100.3, 5.4] }, 'not json']) {
+    const response = await handler(post('POST /api/directions', body));
+    assert.ok([400, 422].includes(response.statusCode), JSON.stringify(body));
+  }
+  assert.equal(called, 0);
+});
+test('directions: a failure from the routing call reaches the browser as a clear message', async () => {
+  const { RequestError } = await import('./core.mjs');
+  const { handler } = build({ directions: async () => { throw new RequestError('Walking directions are busy. Try again in a minute.', 503); } });
+  const response = await handler(post('POST /api/directions', WALK));
+  assert.deepEqual([response.statusCode, json(response).error], [503, 'Walking directions are busy. Try again in a minute.']);
+});
+test('directions: works without the reports table', async () => {
+  const { handler } = build({ store: fakeStore({ TABLE: undefined }), directions: async () => ({ routes: [{ id: 'walk-1' }], cached: false }) });
+  assert.equal((await handler(post('POST /api/directions', WALK))).statusCode, 200);
+});
+test('directions: without a key the default routing call answers 503 and spends no daily slot', async () => {
+  const store = fakeStore();
+  const { handler } = build({ store });
+  // No ORS_API_KEY in tests, so the default call answers 503 "not set up" before it spends a slot.
+  const response = await handler(post('POST /api/directions', WALK));
+  assert.equal(response.statusCode, 503);
+  assert.equal(store.slots.size, 0);
 });

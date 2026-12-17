@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/* and /api/reports*
-  to an HTTP API and a Lambda function that calls Amazon Bedrock (with Guardrails) and Amazon
-  Rekognition. Resident reports are shared in DynamoDB; report photos go to a private S3 bucket.
+  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/*, /api/reports* and
+  /api/directions to an HTTP API and a Lambda function that calls Amazon Bedrock (with Guardrails),
+  Amazon Rekognition and openrouteservice (walking directions). Resident reports are shared in
+  DynamoDB; report photos go to a private S3 bucket.
 
 Parameters:
   GatewayModel:
@@ -33,6 +34,15 @@ Parameters:
     Type: Number
     Default: 400
     Description: Most AI model calls per day (UTC) across all routes. A hard stop on cost; the Lambda answers 503 after it.
+  OrsApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: openrouteservice API key for walking directions. Empty switches directions off; the app then says so. Set it from the ORS_API_KEY repository secret.
+  OrsDailyLimit:
+    Type: Number
+    Default: 1500
+    Description: Most calls to openrouteservice per day (UTC). Its free plan allows 2,000 a day; cached answers do not count.
   BudgetUsd:
     Type: Number
     Default: 20
@@ -355,6 +365,11 @@ Resources:
         'POST /api/reports/{id}/triage':
           ThrottlingRateLimit: 2
           ThrottlingBurstLimit: 5
+        # Each uncached request is one openrouteservice call. Its free plan allows 40 a minute; above that it
+        # answers 429 and the app says directions are busy. The daily cap (OrsDailyLimit) is the hard stop.
+        'POST /api/directions':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
       CorsConfiguration:
         AllowOrigins: !Ref LocalDevOrigins
         AllowMethods: [GET, POST, PATCH]
@@ -380,6 +395,8 @@ Resources:
           REPORTS_TABLE: !Ref ReportsTable
           PHOTOS_BUCKET: !Ref PhotosBucket
           AI_DAILY_LIMIT: !Ref AiDailyLimit
+          ORS_API_KEY: !Ref OrsApiKey
+          ORS_DAILY_LIMIT: !Ref OrsDailyLimit
           GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
           GUARDRAIL_GROUNDING_MODE: !Ref GuardrailGroundingMode
@@ -457,6 +474,9 @@ Resources:
         UpdateReport:
           Type: HttpApi
           Properties: { ApiId: !Ref AiApi, Path: '/api/reports/{id}', Method: PATCH }
+        WalkingDirections:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: /api/directions, Method: POST }
 
   AiFunctionLogs:
     Type: AWS::Logs::LogGroup
@@ -531,6 +551,14 @@ Resources:
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
             ResponseHeadersPolicyId: !Ref SecurityHeaders
           - PathPattern: /api/ai/*
+            TargetOriginId: ai-api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
+          - PathPattern: /api/directions
             TargetOriginId: ai-api
             ViewerProtocolPolicy: https-only
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
