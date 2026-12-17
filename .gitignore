@@ -6,5 +6,6 @@ hush/v2-local-config.json
 .env
 .env.*
 
-# Kiro workspace settings and specs (local to each machine)
-.kiro/
+# Kiro workspace settings stay local to each machine. Specs are shared: they are judging evidence.
+.kiro/*
+!.kiro/specs/
