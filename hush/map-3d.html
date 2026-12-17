@@ -17,6 +17,8 @@
   <main class="scene">
     <div class="compare" id="compare" hidden><div id="map-before" aria-label="Before: the street as it is today"></div></div>
     <div id="map" aria-label="3D map of Brickfields streets and proposed walking improvements"></div>
+    <div id="sky-wash" class="sky-wash" aria-hidden="true" hidden></div>
+    <div id="night" class="night" aria-hidden="true" hidden></div>
     <div class="compare-divider" id="compare-divider" role="slider" tabindex="0" aria-label="Move the divider between Before and After" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" hidden><span class="compare-tag before">Before</span><span class="compare-tag after">After</span></div>
     <header class="header">
       <a class="brand" href="./index.html"><img src="./assets/hush-icon.svg" width="32" height="32" alt=""><span>Hush<small>Brickfields walking plan</small></span></a>
@@ -71,8 +73,8 @@
       <div class="preview-control">
         <label for="preview-time">Time of day <output id="preview-time-out" for="preview-time">12:00 PM</output></label>
         <div class="preview-time-row">
-          <span class="time-clock" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="18"/><circle class="clock-centre" cx="20" cy="20" r="2"/><path id="preview-clock-minute" class="clock-minute" d="M20 20V8"/><path id="preview-clock-hour" class="clock-hour" d="M20 20V11"/></svg></span>
-          <input id="preview-time" type="range" min="7" max="19" step="0.25" value="12">
+          <span id="preview-clock" class="time-clock" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="18"/><circle class="clock-centre" cx="20" cy="20" r="2"/><path id="preview-clock-minute" class="clock-minute" d="M20 20V8"/><path id="preview-clock-hour" class="clock-hour" d="M20 20V11"/></svg></span>
+          <input id="preview-time" type="range" min="0" max="23.75" step="0.25" value="12">
         </div>
       </div>
       <label class="sim-checks"><input type="checkbox" id="preview-shade" checked> Shade</label>

@@ -64,9 +64,13 @@ function nearBuildings(buildings, corridor) {
 }
 
 // scenario: 'existing' (buildings and mapped trees only) or 'proposed' (plus the plan's new trees).
-export function shadeAnalysis({ plan, buildings = [], mappedTrees = [], date = SIMULATION_DATE, hour = 12, scenario = 'proposed' }) {
-  const sun = sunPosition(date, hour, plan.corridor[0][1], plan.corridor[0][0]);
-  if (sun.altitude <= 8) return { sun, percent: null, shapes: [], reason: 'The sun is too low for a useful estimate.' };
+// By default there is no estimate when the sun is 8 degrees or less above the horizon: the shadows are too long to mean much.
+// A view that only draws shadows (the 3D preview) can ask for them down to the horizon: `minAltitude` is the lowest sun
+// altitude that still gets shapes, and `floorAltitude` caps how long a shadow can get by never projecting from a lower sun.
+export function shadeAnalysis({ plan, buildings = [], mappedTrees = [], date = SIMULATION_DATE, hour = 12, scenario = 'proposed', minAltitude = 8, floorAltitude = 0 }) {
+  const real = sunPosition(date, hour, plan.corridor[0][1], plan.corridor[0][0]);
+  if (real.altitude <= minAltitude) return { sun: real, percent: null, shapes: [], reason: 'The sun is too low for a useful estimate.' };
+  const sun = real.altitude < floorAltitude ? { ...real, altitude: floorAltitude } : real;
   const { toXY, toLngLat } = projector(plan.corridor[0]);
   const shapes = [];
   for (const { building } of nearBuildings(buildings, plan.corridor)) {

@@ -7,6 +7,7 @@ import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
 import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
 import { planLayout } from './v2-plan-layout.mjs';
+import { daylightAt, clockLook } from './v2-daylight.mjs';
 import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees } from './v2-preview-3d.mjs';
 
 const $ = id => document.getElementById(id);
@@ -101,7 +102,8 @@ function makeObjectsLayer(initial = () => proposals) {
       this.setSunHour = hour => {
         const light = sunLight(hour, center[1], center[0]);
         sun.position.set(light.x * 150, light.y * 150, Math.max(.15, light.z) * 150);
-        sun.intensity = .4 + 2.1 * light.strength;
+        // No direct sunlight once the sun is down; the night overlay and sky tint do the rest of the darkening.
+        sun.intensity = light.altitude > 0 ? .2 + 2.3 * light.strength : 0;
         currentMap.triggerRepaint();
       };
       this.setItems = items => {
@@ -304,6 +306,8 @@ function startPreview(data, beforeLayer) {
   const scene = sceneFromPlan(plan);
   const state = { hour: TIME.start, growth: GROWTH.start / 100, shade: true };
   addShadeLayers(beforeLayer);
+  // The night and sky overlays go inside the map, above the canvas and the trees but below its zoom buttons and credits.
+  map.getCanvasContainer().append($('sky-wash'), $('night'));
   $('legend').innerHTML = '<span><i class="dot new-tree"></i>New tree</span><span><i class="dot shaded"></i>Walkway in shade</span><span><i class="dot sunny"></i>Walkway in sun</span>';
   $('preview-title').textContent = plan.street;
   $('preview-summary').textContent = `${fixed.label} · ${layout.fits} ${layout.fits === 1 ? 'tree' : 'trees'} · ${money(plan.cost_rm)}`
@@ -322,6 +326,17 @@ function startPreview(data, beforeLayer) {
     $('preview-size').textContent = grown.detail;
     $('preview-time-out').textContent = formatClock(state.hour);
     timeInput.setAttribute('aria-valuetext', formatClock(state.hour));
+    // Darkness and tint, from the same tables the home page map uses (blended, so nothing jumps): the night overlay, the
+    // tint of the sky, and the brightness and colour of the whole map and the trees.
+    const day = daylightAt(state.hour), look = clockLook(state.hour);
+    $('night').hidden = day.night === 0;
+    $('night').style.opacity = String(day.night);
+    $('sky-wash').hidden = day.opacity === 0;
+    $('sky-wash').style.background = day.color;
+    $('sky-wash').style.opacity = String(day.opacity);
+    map.getCanvas().style.filter = `brightness(${day.brightness.toFixed(3)}) saturate(${(1 + day.saturation).toFixed(3)})`;
+    $('preview-clock').style.setProperty('--clock-face', look.face);
+    $('preview-clock').style.setProperty('--clock-ink', look.ink);
     const hands = clockHands(state.hour);
     $('preview-clock-minute').setAttribute('transform', `rotate(${hands.minute} 20 20)`);
     $('preview-clock-hour').setAttribute('transform', `rotate(${hands.hour} 20 20)`);
@@ -340,7 +355,7 @@ function startPreview(data, beforeLayer) {
       row.append(el('span', '', label), track, el('strong', '', pct(value)));
       return row;
     }));
-    $('preview-bars-note').textContent = view.reason ? `${formatClock(state.hour)}: the sun is too low for a shade estimate.` : 'Share of the walkway in shade at this time';
+    $('preview-bars-note').textContent = view.reason ? `${formatClock(state.hour)}: ${view.reason}` : 'Share of the walkway in shade at this time';
   }
   growthInput.addEventListener('input', () => { state.growth = Number(growthInput.value) / 100; update(); });
   timeInput.addEventListener('input', () => { state.hour = Number(timeInput.value); update(); });
