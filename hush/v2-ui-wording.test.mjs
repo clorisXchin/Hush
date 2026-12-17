@@ -19,3 +19,13 @@ test('no screen names the model or the AI provider', () => {
   }
   assert.deepEqual(found, []);
 });
+
+test('no screen text calls the site a demo or a prototype', () => {
+  const found = [];
+  for (const name of shown) {
+    const text = withoutComments(readFileSync(new URL(name, import.meta.url), 'utf8'));
+    // Prose only (the word on its own); identifiers such as demo:true or demo-r1 are never shown.
+    for (const match of text.matchAll(/(['"`>])([^'"`<>\n]*(?:^|\s)(?:demo|prototype)(?:\s|[.,]|$)[^'"`<>\n]*)/gi)) found.push(`${name}: ${match[2].trim()}`);
+  }
+  assert.deepEqual(found, []);
+});

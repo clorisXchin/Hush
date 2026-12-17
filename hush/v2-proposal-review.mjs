@@ -22,6 +22,33 @@ const SOURCES = { ai_generated: 'Created with AI draft', plan: 'Created from str
 
 const when = iso => new Date(iso).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+// The saved proposal as a short report: one entry per section, in the order the council reads it.
+// Six-section drafts give six entries; an older draft (why, recommendation, steps, KPIs) still reads.
+export function proposalSummary(draft) {
+  if (!draft) return [];
+  const some = list => list.filter(Boolean);
+  if (draft.works) {
+    const costs = draft.inputs?.length ? [`Inputs: ${draft.inputs.map(input => `${input.name} (${String(input.status).toLowerCase()})`).join('; ')}`] : [];
+    return [
+      { title: '1. Decision requested', lines: some([draft.decision?.action, draft.decision?.responsible_unit && `Responsible unit: ${draft.decision.responsible_unit}`]) },
+      { title: '2. Location and priority', lines: some([draft.location?.summary, ...(draft.location?.reasons || []), ...costs]) },
+      { title: '3. Recommended works', lines: some([draft.works.problem && `Problem: ${draft.works.problem}`, draft.works.recommended && `Recommended: ${draft.works.recommended}`,
+        draft.works.alternative && `Alternative: ${draft.works.alternative}`, draft.works.phasing && `Phasing: ${draft.works.phasing}`]) },
+      { title: '4. Delivery constraints', lines: some([...(draft.delivery?.constraints || []), ...(draft.delivery?.to_obtain || []).map(item => `To obtain: ${item}`),
+        ...(draft.delivery?.exclusions || []).map(item => `Excluded: ${item}`)]) },
+      { title: '5. Implementation and handover', lines: some([...(draft.implementation?.checks || []), draft.implementation?.owner && `Proposed owner: ${draft.implementation.owner}`,
+        draft.implementation?.next_milestone && `Next milestone: ${draft.implementation.next_milestone}`]) },
+      { title: '6. Expected impact', lines: some([draft.impact?.beneficiaries, ...(draft.impact?.verification || []).map(item => `Check: ${item}`)]) },
+    ].filter(section => section.lines.length);
+  }
+  return [
+    { title: 'Why this street', lines: some([draft.why]) },
+    { title: 'Recommendation', lines: some([draft.recommendation]) },
+    { title: 'Site checks', lines: draft.steps || [] },
+    { title: 'What the council can check', lines: draft.kpis || [] },
+  ].filter(section => section.lines.length);
+}
+
 export function createProposalReview({ rerender, message, openStreet }) {
   const state = { list: null, error: '', loading: false, openId: null, detail: null, busy: false, needsCode: false };
 
@@ -107,9 +134,19 @@ export function createProposalReview({ rerender, message, openStreet }) {
     for (const line of plan.cost_breakdown) costs.append(node('li', '', `${line.item}: ${money(line.cost_rm)}`));
     content.append(costs);
     for (const concern of selected.concerns || []) content.append(node('p', 'proposal-concern', concern));
-    if (plan.draft) {
+    const sections = proposalSummary(plan.draft);
+    if (sections.length) {
       const summary = node('details', 'proposal-summary');
-      summary.append(node('summary', '', 'Proposal summary'), node('p', '', plan.draft.why), node('p', '', plan.draft.recommendation));
+      summary.open = true;
+      summary.append(node('summary', '', 'Proposal summary'));
+      for (const section of sections) {
+        const part = node('section', 'proposal-summary-part');
+        part.append(node('h5', '', section.title));
+        const list = node('ul');
+        for (const line of section.lines) list.append(node('li', '', line));
+        part.append(list);
+        summary.append(part);
+      }
       content.append(summary);
     }
     const view = node('a', 'workspace-secondary proposal-link', `Open version ${proposal.current_version} in 3D`);
@@ -150,12 +187,6 @@ export function createProposalReview({ rerender, message, openStreet }) {
 
   return {
     render(content) {
-      // Open editing is only possible on a stack deployed as a demo; say so plainly whenever it is on.
-      if (state.editing === undefined) {
-        state.editing = null;
-        staffRequest('/api/ai/health').then(health => { state.editing = health.checks?.proposal_editing ?? null; if (state.editing === 'open_demo') rerender(); }).catch(() => {});
-      }
-      if (state.editing === 'open_demo') content.append(node('p', 'proposal-open-banner', 'Proposal editing is open on this demo site. Anyone with the link can draft, change, restore and publish proposals.'));
       state.openId ? renderDetail(content) : renderList(content);
     },
     refresh: load,
