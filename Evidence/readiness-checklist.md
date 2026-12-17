@@ -35,4 +35,4 @@
 |---|---|---|
 | O1 Alarm emails someone | **After deploy** | Topic had no subscribers until `ALERT_EMAIL` is set and confirmed. Alarms: Lambda errors, API 5xx, guardrail unavailable, guardrail spike |
 | O2 README | Done | Architecture picture, redeploy, rollback, limits |
-| O3 Prompts and spec | Done | Prompts in `backend/ai/prompts.mjs`; spec in `.kiro/specs/guardrails-and-photo-moderation/` (written after the work, and says so) |
+| O3 Prompts and spec | Done | Prompts in `backend/ai/prompts.mjs`; spec in `.kiro/specs/safe-ai-triage-guardrails/` (written after the work, and says so) |

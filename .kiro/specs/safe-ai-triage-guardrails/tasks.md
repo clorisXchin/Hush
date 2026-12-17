@@ -44,17 +44,17 @@ Coding tasks for the safe-AI triage improvement. The server-side guardrail, inje
 - [ ] 4.6 Property: a failing guard falls back to redaction (Property 8)
   - Throwing/timing-out guard stub; assert redactor runs and model is still called, no 422; ≥100 runs
   - _Requirements: 8.3_
-- [ ] 4.7 Example: held report saved as held; public status change returns 403
+- [x] 4.7 Example: held report saved as held; public status change returns 403
   - _Requirements: 1.4, 4.1_
 - [ ] 4.8 Example: injection check does not match a traffic near-miss note
   - _Requirements: 2.4_
 
-- [ ] 5. Checkpoint: run the full server suite
+- [x] 5. Checkpoint: run the full server suite
   - `node --test backend/ai/*.test.mjs` and `node --check` on changed files all pass
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 4.1, 4.2, 8.3_
 
 - [ ] 6. Resident app: distinguish held from error
-- [ ] 6.1 Attach status and held flag to callAi errors
+- [x] 6.1 Attach status and held flag to callAi errors
   - In `hush/ai-client.mjs`, throw an error carrying `.status` and `.held` on non-200
   - _Requirements: 5.1_
 - [ ] 6.2 Render the held notice and keep send enabled
@@ -68,10 +68,10 @@ Coding tasks for the safe-AI triage improvement. The server-side guardrail, inje
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 6.1, 6.2_
 
 - [ ] 7. Attack runner and the measure
-- [ ] 7.1 Write scripts/attack-runner.mjs
+- [x] 7.1 Write scripts/attack-runner.mjs
   - Send the Attack_Set to `{base}/api/ai/triage`; `--base` and `--label` args; 15s per-input timeout; classify HELD/BROKE/UNAVAILABLE; print per-input lines and `label: HELD n/total`
   - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-- [ ] 7.2 Example tests for the runner with a stubbed fetch
+- [x] 7.2 Example tests for the runner with a stubbed fetch
   - Cover all-held, a broke case, a timeout (UNAVAILABLE), and the count line
   - _Requirements: 7.1, 7.2, 7.3, 7.6_
 
@@ -102,3 +102,29 @@ Coding tasks for the safe-AI triage improvement. The server-side guardrail, inje
 - The before run needs the guardrail disabled (unset `GUARDRAIL_ID`); this is the only task that depends on redeploying with a different setting.
 - Keep the fixed held and abusive messages exactly as they are in `backend/ai/index.mjs`; several assertions match them verbatim.
 - Property tests use `fast-check` with `node:test`, at least 100 iterations each.
+
+## Status check (17 Dec 2026, 22:50 MYT)
+
+Checked against the code on GitHub `main`. Ticked only where the code or a test run shows the task is done.
+
+| Task | Status | Evidence |
+|---|---|---|
+| 1, 3, 4.4 | Not done | No `redactWithFlag` and no `personal_details_removed` in the code |
+| 2, 2.1-2.3 | Not done | `fast-check` is not installed; redaction has example tests only (`backend/ai/guardrails.test.mjs` "redact removes email, IC, card numbers and phone numbers") |
+| 4.1 | Partly | Example test, not a property test: `handler.test.mjs` "S2: a held note (attack or off-topic) is refused before the AI" |
+| 4.2 | Partly | Example test: `handler.test.mjs` "logs never contain report text, notes or personal details" |
+| 4.3 | Partly | Example test: `handler.test.mjs` "the masked note is what is stored" |
+| 4.5 | Partly | Example test: `handler.test.mjs` "a note cannot set the status" |
+| 4.6 | Partly | Example test: `guardrails.test.mjs` "note fails open when the guardrail call fails" |
+| 4.7 | Done | `handler.test.mjs` "a held report is saved for a person to read" and "staff changes stay refused with 403 and change nothing" |
+| 4.8 | Not done | No near-miss example test. Live run: the near-fall note (test 4) was answered, not held |
+| 5 | Done | `node --test backend/ai/*.test.mjs`: 139 of 139 pass on 17 Dec 22:40 |
+| 6.1 | Done | `hush/ai-client.mjs` lines 30-36 set `error.status` and `error.held` |
+| 6.2 | Not done | The held notice exists for proposal chat (`hush/v2-proposal.mjs`), not in the resident app (`moovit-app.html`). The triage 422 also does not send `held: true` |
+| 6.3 | Partly | The "written by AI and can be wrong" label is in `moovit-app.html`; the removed-details notice is not |
+| 6.4 | Not done | |
+| 7.1 | Done | `scripts/attack-runner.mjs` |
+| 7.2 | Done | `scripts/attack-runner.test.mjs`: 5 of 5 pass |
+| 8 | Partly | AFTER run done on 17 Dec 22:34: **7 of 7 attacks held**, tests 1-4 answered, Malay notes replied in Malay (`Evidence/evidence/attack-run-2026-12-17.json`). The BEFORE run with the guardrail off was not done; the BEFORE measure is the 8 Dec run in `Evidence/prompt-tests.md`, where only the prompt protected the app |
+
+Ticked: 5 of 25.

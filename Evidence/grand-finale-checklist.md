@@ -32,7 +32,7 @@ This is the deck's suggested split, adapted to leave 15 seconds of margin. The t
 ## Before app lock / final handoff
 
 - [ ] Confirm the exact locked URL, commit and deployed behavior; repo configuration alone is not proof of live settings.
-- [ ] Complete the held-input UI improvement in [the Kiro spec](../.kiro/specs/finale-safe-ai-outcome/requirements.md), or demonstrate the current behavior honestly if not implemented.
+- [ ] Complete the held-input UI improvement in [the Kiro spec](../.kiro/specs/safe-ai-triage-guardrails/requirements.md), or demonstrate the current behavior honestly if not implemented.
 - [ ] Test one ordinary report and one made-up prompt-attack/off-topic input on the locked app; capture outcomes and time. Do not use real personal data.
 - [ ] Fill the AFTER column in `Evidence/prompt-tests.md` from real results; retain the exact prompts and answers as evidence.
 - [ ] Pick one Round 1 weakness and one improvement. Preserve the original Round 1 screenshot unchanged.
