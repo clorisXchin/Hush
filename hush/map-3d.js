@@ -642,8 +642,9 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   const walkEl = { play: $('walk-play'), restart: $('walk-restart'), speed: $('walk-speed'), scrub: $('walk-scrub'), follow: $('walk-follow'),
     readout: $('walk-readout'), note: $('walk-note'), result: $('walk-result'), live: $('walk-live') };
   const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
-  // Close enough that a 1.7 m walker is a few dozen pixels tall (about 0.025 m per pixel).
-  const FOLLOW_ZOOM = 21.7, FOLLOW_PITCH = 58;
+  // A close, low camera behind the walker: at the map's highest zoom a 1.7 m walker is about 120 px tall, and the steep pitch
+  // looks along the street the way a person following him would.
+  const FOLLOW_ZOOM = 22, FOLLOW_PITCH = 66;
   walkEl.follow.checked = walkUi.following;
   for (const speed of SPEEDS) walkEl.speed.append(new Option(speed === 1 ? '1× (real pace)' : `${speed}×`, String(speed), false, speed === DEFAULT_SPEED));
 
@@ -786,11 +787,18 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     walkEl.readout.replaceChildren(...walkUi.rows.map(item => item.row));
     layout();
   }
+  // Starting a walk puts the camera behind the walker, even after the map was dragged; the checkbox turns it off again.
+  function followNow() {
+    walkUi.following = true;
+    walkEl.follow.checked = true;
+    layout();
+  }
   walkEl.play.addEventListener('click', async () => {
     if (walkUi.playing) { pauseWalk(); return; }
     await beginWalk();
     if (!walkUi.walks.every(item => item.walk.ok)) return;
     if (walkUi.distance >= walkUi.walks[0].walk.total) walkUi.distance = 0;
+    followNow();
     paintWalk(0);
     playWalk();
   });
@@ -798,6 +806,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
     await beginWalk();
     if (!walkUi.walks.every(item => item.walk.ok)) return;
     walkUi.distance = 0;
+    followNow();
     paintWalk(0);
     playWalk();
   });
