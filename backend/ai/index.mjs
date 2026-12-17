@@ -5,20 +5,38 @@
 // Reports: shared in Amazon DynamoDB (reports.mjs).
 // Walking directions: openrouteservice, called from here so the key stays out of the browser (directions.mjs).
 // Report text, prompts and model output are never logged.
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { callGateway } from './gateway.mjs';
 import { createGuard } from './guardrails.mjs';
 import { createPhotoModerator } from './moderation.mjs';
 import {
-  RequestError, parseBody, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
+  RequestError, parseBody, redact, validateTriageRequest, triageUserMessage, checkTriage, triageImages,
   validateProposalRequest, proposalUserMessage, checkProposal, proposalTexts,
   validateProposalChatRequest, proposalChatUserMessage, checkProposalChat,
   digestRecords, digestUserMessage, checkDigest, REPORT_BODY_LIMIT,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, PROPOSAL_CHAT_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
 } from './core.mjs';
 import { validateDirectionsRequest, createDirections } from './directions.mjs';
+import { REFINE_SYSTEM_PROMPT } from './prompts.mjs';
 import * as realStore from './reports.mjs';
-import { publicReport, validateNewReport, streetSummary, newReportId } from './reports.mjs';
+import * as realProposals from './proposals.mjs';
+import { newProposalId, isProposalId, publicProposal, publicVersion } from './proposals.mjs';
+import {
+  validateCreate, buildPlan, validateRefine, refineUserMessage, checkRefine, validatePatch, applyPatch, diffPlans,
+  planConcerns, officerName, segmentsOf, localSite,
+} from './intervention.mjs';
+import { siteFromMap, impactRows } from './geo/v2-site.mjs';
+import { findConflicts } from './geo/v2-shade.mjs';
+
+// Brickfields buildings, mapped trees, crossings and roads (trimmed from the site's map data), so the
+// server places items and checks them with the same code as the browser.
+// A change that lowers the shade estimate is pointed out by code, whatever the model says.
+const shadeDrop = rows => rows.filter(row => row.field === 'shade_day' && parseFloat(row.after) < parseFloat(row.before))
+  .map(row => `Estimated shade through the day goes down, from ${row.before} to ${row.after}.`);
+
+const SITE = siteFromMap(JSON.parse(readFileSync(new URL('./geo/brickfields-geo.json', import.meta.url), 'utf8')));
+import { publicReport, validateNewReport, streetSummary, newReportId, STATUSES } from './reports.mjs';
 
 // The Bedrock SDK is always present in Lambda; tolerated when missing so the handler can be tested locally.
 const bedrockSdk = await import('@aws-sdk/client-bedrock-runtime').catch(() => null);
@@ -33,6 +51,14 @@ const DEFAULTS = {
   supportsPerHour: 20,
   // Calls to openrouteservice per day (UTC). Its free plan allows 2,000 a day; cached answers do not count.
   orsDailyLimit: Number(process.env.ORS_DAILY_LIMIT) || 1500,
+  // Staff access code for status and reply changes. Empty means staff changes are switched off.
+  staffCode: process.env.STAFF_CODE || '',
+  // Demo switch: 'on' lets anyone make staff changes with no code. Honoured only on a stack deployed with
+  // DeployStage=demo, so a production stack can never be opened by this setting.
+  deployStage: process.env.DEPLOY_STAGE === 'production' ? 'production' : 'demo',
+  staffOpen: process.env.STAFF_OPEN === 'on' && process.env.DEPLOY_STAGE !== 'production',
+  // Wrong staff codes allowed per hour across the site, so the code cannot be guessed by trying.
+  staffMissesPerHour: 20,
 };
 const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
 const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
@@ -44,7 +70,13 @@ const client = bedrockSdk ? new bedrockSdk.BedrockRuntimeClient({ maxAttempts: 2
 const defaultGuard = createGuard({ client, id: process.env.GUARDRAIL_ID, version: process.env.GUARDRAIL_VERSION,
   groundingMode: process.env.GUARDRAIL_GROUNDING_MODE === 'block' ? 'block' : 'warn' });
 // Amazon Rekognition screens photos (Guardrails cannot do images in ap-southeast-5). Off when not set.
-const defaultPhotos = createPhotoModerator({ enabled: process.env.PHOTO_MODERATION === 'on' });
+const defaultPhotos = createPhotoModerator({ enabled: process.env.PHOTO_MODERATION === 'on',
+  relevance: process.env.PHOTO_MODERATION === 'on' && process.env.PHOTO_RELEVANCE !== 'off' });
+// Photos that do not show a street are refused, by Rekognition labels or by the AI check.
+const UNRELATED_PHOTO = "This photo doesn't show a street or footpath, so it can't be added to a street report. Choose a photo of the problem, or remove the photo.";
+const photoRefusal = photo => photo.reason === 'unrelated'
+  ? { error: UNRELATED_PHOTO, code: 'photo_unrelated' }
+  : { error: 'This photo cannot be used. Choose a different photo.', code: 'photo_refused' };
 
 const AI = {
   // Keywords and urgency added about 100 tokens to a Malay reply, so 450.
@@ -57,6 +89,8 @@ const AI = {
   proposal: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_SYSTEM_PROMPT, message: proposalUserMessage, check: checkProposal },
   // A chat answer can carry a whole revised proposal.
   proposalChat: { maxTokens: 3000, gatewayMs: 16000, system: PROPOSAL_CHAT_SYSTEM_PROMPT, message: proposalChatUserMessage, check: checkProposalChat },
+  // A patch for one proposal: a short answer, but Haiku 5.5 counts hidden reasoning in the cap.
+  refine: { maxTokens: 1500, gatewayMs: 12000, system: REFINE_SYSTEM_PROMPT, message: refineUserMessage, check: checkRefine },
 };
 
 const respond = (statusCode, body) => ({
@@ -106,7 +140,7 @@ async function attempt(task, request, model, call, attempts) {
 // and the models. The exported `handler` at the bottom uses the real ones.
 export function createHandler(deps = {}) {
   const config = { ...DEFAULTS, ...deps.config };
-  const store = deps.store ?? realStore;
+  const store = deps.store ?? { ...realStore, ...realProposals };
   const TABLE = store.TABLE;
   const guard = deps.guard ?? defaultGuard;
   const photos = deps.photos ?? defaultPhotos;
@@ -115,6 +149,7 @@ export function createHandler(deps = {}) {
   // One instance per handler, so its cache lives as long as the warm Lambda.
   const directions = deps.directions ?? createDirections({ apiKey: process.env.ORS_API_KEY, dailyLimit: config.orsDailyLimit,
     takeSlot: TABLE ? (key, limit, ttl) => store.takeSlot(key, limit, ttl) : undefined });
+  const site = deps.site ?? SITE;
 
   // Gateway first, then the Bedrock fallback, within budgetMs. Returns null if both fail.
   async function runAi(name, request, budgetMs) {
@@ -172,7 +207,7 @@ export function createHandler(deps = {}) {
   // answer with instead. The note that is sent on is the guardrail's masked text.
   async function screenTriage(request, { skipPhoto = false } = {}) {
     const [photo, note] = await Promise.all([skipPhoto ? { ok: true } : photos.check(request.photo), guard.note(request.note, 'triage')]);
-    if (!photo.ok) return { response: respond(422, { error: 'This photo cannot be used. Choose a different photo.' }) };
+    if (!photo.ok) return { response: respond(422, photoRefusal(photo)) };
     if (note.abusive) return { response: respond(422, { error: 'Please rewrite your note without offensive language.' }) };
     if (note.held) return { response: respond(422, { error: 'The AI cannot check this note. A person will read your report.' }) };
     return { request: { ...request, note: note.text } };
@@ -188,14 +223,52 @@ export function createHandler(deps = {}) {
     return null;
   }
 
+  // Staff-only actions. Without staff accounts the check is the shared access code in x-staff-code;
+  // in the demo switch (staffOpen) there is no check. Returns a response to send, or null to go on.
+  async function requireStaff(event) {
+    if (!config.staffOpen && !config.staffCode) return respond(403, { error: 'Status and reply changes are switched off on this site.' });
+    if (config.staffOpen) return null;
+    const digest = value => createHash('sha256').update(String(value ?? '')).digest();
+    if (timingSafeEqual(digest(event.headers?.['x-staff-code']), digest(config.staffCode))) return null;
+    if (!(await store.takeSlot(`staffmiss#${new Date().toISOString().slice(0, 13)}`, config.staffMissesPerHour, 7200)))
+      throw new RequestError('Too many wrong access codes. Try again later.', 429);
+    return respond(401, { error: 'Staff access code needed.' });
+  }
+
+  async function loadProposal(event) {
+    const id = String(event.pathParameters?.id || '');
+    const proposal = isProposalId(id) ? await store.getProposal(id) : null;
+    if (!proposal) throw new RequestError('Proposal not found', 404);
+    return proposal;
+  }
+
   const savedTriage = answer => ({ ...answer.checked, model: answer.model, model_name: modelName(answer.model) });
 
   const ROUTES = {
+    // Health check for monitors and the deploy workflow. Reports what is configured and whether the table
+    // answers; it never calls a model (no cost) and never returns names, ids or secrets.
+    'GET /api/ai/health': async () => {
+      const checks = {
+        reports_table: TABLE ? 'configured' : 'not_configured',
+        primary_model: config.gatewayUrl && config.gatewayModel ? 'configured' : 'not_configured',
+        fallback_model: config.fallbackModelId ? 'configured' : 'not_configured',
+        guardrail: process.env.GUARDRAIL_ID ? 'on' : 'off',
+        staff_editing: config.staffOpen ? 'open_demo' : config.staffCode ? 'code' : 'off',
+        deploy_stage: config.deployStage,
+        photo_moderation: process.env.PHOTO_MODERATION === 'on' ? 'on' : 'off',
+      };
+      if (TABLE) {
+        try { await store.getDigestCache(); checks.reports_table = 'ok'; } catch { checks.reports_table = 'error'; }
+      }
+      const ok = checks.reports_table !== 'error' && (checks.primary_model === 'configured' || checks.fallback_model === 'configured');
+      return respond(ok ? 200 : 503, { ok, checks, checked_at: new Date().toISOString() });
+    },
     'POST /api/ai/triage': async event => {
       const screened = await screenTriage(validateTriageRequest(parseBody(event, REPORT_BODY_LIMIT)));
       if (screened.response) return screened.response;
       const request = await withStreetReports(screened.request);
       const answer = await runAi('triage', request, 24000);
+      if (answer.checked?.photo_relevant === 'no') return respond(422, { error: UNRELATED_PHOTO, code: 'photo_unrelated' });
       return answer.checked ? aiSuccess(answer) : aiFailure(answer);
     },
     'POST /api/ai/proposal': async event => {
@@ -270,7 +343,7 @@ export function createHandler(deps = {}) {
       // validated.photo is the JPEG with its metadata already removed. Rekognition screens it and the
       // guardrail screens the note; the masked note is what is saved. An unscreened photo is never stored.
       const [photo, note] = await Promise.all([photos.check(validated.photo), guard.note(validated.note, 'report')]);
-      if (!photo.ok) return respond(422, { error: 'This photo cannot be used. Choose a different photo.' });
+      if (!photo.ok) return respond(422, photoRefusal(photo));
       if (note.abusive) return respond(422, { error: 'Please rewrite your note without offensive language.' });
       const fields = { ...validated, note: note.text };
       let triage = { unavailable: true };
@@ -279,6 +352,11 @@ export function createHandler(deps = {}) {
       else if (fields.note.length >= 3 || fields.photo) {
         const request = await withStreetReports({ note: fields.note, street: fields.road_name, existing: [], photo: fields.photo || null });
         const answer = await runAi('triage', request, 15000);
+        // The AI looked at the photo and it shows no street: refuse before anything is stored.
+        if (answer.checked?.photo_relevant === 'no') {
+          console.log(JSON.stringify({ task: 'create-report', ok: false, photo: 'unrelated' }));
+          return respond(422, { error: UNRELATED_PHOTO, code: 'photo_unrelated' });
+        }
         if (answer.checked) triage = savedTriage(answer);
       }
       const item = await store.saveReport(newReportId(), fields, triage);
@@ -314,14 +392,186 @@ export function createHandler(deps = {}) {
       const item = await store.addSupport(id, body?.browser_id);
       return respond(200, { report: publicReport(item) });
     },
-    // Staff actions need a sign-in, which this release does not have.
-    'PATCH /api/reports/{id}': async () => respond(403, { error: 'Staff sign-in coming soon. Status and replies cannot be changed on the shared site yet.' }),
+    // Staff change a report's status and reply. There are no staff accounts: the request must carry the
+    // staff access code (header x-staff-code). With no code configured, staff changes are switched off.
+    'PATCH /api/reports/{id}': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      const body = parseBody(event);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('Request must be an object');
+      if (Object.keys(body).some(key => !['status', 'reply'].includes(key))) throw new RequestError('Request has unsupported fields');
+      const changes = {};
+      if (body.status !== undefined) {
+        if (!STATUSES.includes(body.status)) throw new RequestError('Invalid status');
+        changes.status = body.status;
+      }
+      if (body.reply !== undefined) {
+        if (typeof body.reply !== 'string' || body.reply.length > 800) throw new RequestError('Reply must be text of at most 800 characters');
+        changes.reply = redact(body.reply.trim());
+      }
+      if (!Object.keys(changes).length) throw new RequestError('Nothing to change');
+      const id = String(event.pathParameters?.id || '').slice(0, 80);
+      console.log(JSON.stringify({ task: 'staff-update', fields: Object.keys(changes) }));
+      return respond(200, { report: publicReport(await store.updateReport(id, changes)) });
+    },
+    // ---- Shared proposals: one structured plan per proposal, saved as numbered versions ------------
+    // Reads are open (planning data, no personal details). Every write needs the staff gate. The model
+    // only suggests a patch; the server validates it, recalculates cost and positions, and computes the
+    // before/after itself. A refine call saves nothing: only an explicit save creates a version.
+    'POST /api/proposals': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const request = validateCreate(parseBody(event, 120_000));
+      // Problems come from the street's shared reports, not from the browser.
+      const reports = await store.streetReports(request.street);
+      // One proposal per street: drafting again, or saving a plan from the budget flow, adds a version.
+      const existing = (await store.listProposals()).find(item => item.street === request.street);
+      const now = new Date().toISOString();
+      if (existing) {
+        const current = await store.getVersion(existing.id, existing.current_version);
+        const plan = buildPlan({ ...request, draft: request.draft ?? current.plan.draft ?? null,
+          walkers_day_estimate: request.walkers_day_estimate ?? current.plan.walkers_day_estimate ?? null }, existing.id, { site, reports });
+        const changed = diffPlans(current.plan, plan);
+        const version = { proposal_id: existing.id, previous_version: existing.current_version, source: request.draft ? 'ai_generated' : 'plan',
+          instruction: '', explanation: request.draft ? 'New draft for this street.' : `Street plan ${request.option_id.toUpperCase()} saved with a budget of RM${request.budget_rm.toLocaleString('en-MY')}.`,
+          concerns: planConcerns(plan), changed_fields: changed, officer_name: request.officer_name, created_at: now, plan };
+        const number = await store.appendVersion(existing.id, existing.current_version, version);
+        console.log(JSON.stringify({ task: 'proposal-update', option: request.option_id, version: number }));
+        return respond(200, { proposal: publicProposal({ ...existing, current_version: number, updated_at: now }), version: publicVersion({ ...version, version: number }) });
+      }
+      const id = newProposalId();
+      const plan = buildPlan(request, id, { site, reports });
+      const version = { proposal_id: id, version: 1, previous_version: null, source: request.draft ? 'ai_generated' : 'plan',
+        instruction: '', explanation: request.draft ? 'First version, from the AI draft.' : 'First version, created from the street plan.', concerns: planConcerns(plan),
+        changed_fields: [], officer_name: request.officer_name, created_at: now, plan };
+      const proposal = { id, street: request.street, road_id: request.road_id, current_version: 1, published_version: null,
+        created_at: now, updated_at: now };
+      await store.createProposal(proposal, version);
+      console.log(JSON.stringify({ task: 'proposal-create', option: request.option_id }));
+      return respond(201, { proposal: publicProposal(proposal), version: publicVersion(version) });
+    },
+    'GET /api/proposals': async event => {
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const street = event?.queryStringParameters?.street;
+      if (street !== undefined && (typeof street !== 'string' || street.length > 160)) throw new RequestError('Invalid street');
+      const proposals = (await store.listProposals()).filter(item => street === undefined || item.street === street);
+      return respond(200, { proposals: proposals.map(publicProposal) });
+    },
+    'GET /api/proposals/{id}': async event => {
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const proposal = await loadProposal(event);
+      const versions = await store.listVersions(proposal.id, proposal.current_version);
+      const asked = event.queryStringParameters?.version;
+      const wanted = asked === undefined ? (proposal.published_version ?? proposal.current_version) : Number(asked);
+      const selected = versions.find(item => item.version === wanted);
+      if (!selected) throw new RequestError('Version not found', 404);
+      return respond(200, { proposal: publicProposal(proposal),
+        versions: versions.map(item => { const { plan, ...summary } = publicVersion(item); return summary; }),
+        selected: publicVersion(selected) });
+    },
+    'POST /api/proposals/{id}/refine': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const request = validateRefine(parseBody(event));
+      const proposal = await loadProposal(event);
+      if (request.base_version !== undefined && request.base_version !== proposal.current_version)
+        throw new RequestError('The proposal was changed by someone else. Reload it and try again.', 409);
+      const current = await store.getVersion(proposal.id, proposal.current_version);
+      const note = await guard.note(request.instruction, 'refine');
+      if (note.abusive || note.held) return respond(422, { error: 'This instruction cannot be used. Please reword it.' });
+      // An unsaved preview being refined again: its operations are checked and applied first.
+      const pending = request.pending ? validatePatch(request.pending, current.plan).patch : { ops: [] };
+      const start = pending.ops.length ? applyPatch(current.plan, pending, site).plan : current.plan;
+      const local = localSite(site, start.corridor);
+      const answer = await runAi('refine', { plan: start, segments: segmentsOf(start, local), instruction: note.text }, 24000);
+      if (!answer.checked) return aiFailure(answer);
+      const result = answer.checked;
+      if (result.needs_clarification) return respond(200, { saved: false, preview: null, needs_clarification: result.needs_clarification });
+      if (result.answer && !result.patch.ops.length) return respond(200, { saved: false, preview: null, answer: result.answer });
+      // The whole change from the saved version: earlier preview steps plus this one, applied in order.
+      const patch = { ops: [...pending.ops, ...validatePatch(result.patch, start).patch.ops] };
+      const { plan: after, skipped } = applyPatch(current.plan, patch, site);
+      const changed = diffPlans(current.plan, after);
+      const impact = impactRows(current.plan, after, local, findConflicts);
+      const preview = { base_version: proposal.current_version, patch, changed_fields: [...changed, ...impact],
+        explanation: result.explanation, answer: result.answer, ignored: result.ignored, skipped, after_cost_rm: after.cost_rm,
+        concerns: [...new Set([...planConcerns(after, result.limited, { before: current.plan, skipped }), ...shadeDrop(impact), ...result.concerns])] };
+      // New text from the model (recommendation, steps, KPIs) is checked against the proposal data.
+      const texts = patch.ops.filter(op => ['set_recommendation', 'set_steps', 'set_kpis'].includes(op.op)).flatMap(op => [op.value].flat());
+      if (texts.length) {
+        const blocked = await groundingGate('refine', JSON.stringify(start), note.text, preview, texts);
+        if (blocked) return blocked;
+      }
+      return respond(200, { saved: false, preview });
+    },
+    'POST /api/proposals/{id}/versions': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const body = parseBody(event);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('Request must be an object');
+      if (Object.keys(body).some(key => !['base_version', 'patch', 'instruction', 'explanation', 'officer_name'].includes(key)))
+        throw new RequestError('Request has unsupported fields');
+      const proposal = await loadProposal(event);
+      if (body.base_version !== proposal.current_version)
+        throw new RequestError('The proposal was changed by someone else. Reload it and try again.', 409);
+      const current = await store.getVersion(proposal.id, proposal.current_version);
+      // The operations are checked again here and the difference is worked out from the saved plan, so
+      // what is stored never depends on what the browser or the model claims.
+      const { patch, limited } = validatePatch(body.patch, current.plan);
+      const { plan: after, skipped } = applyPatch(current.plan, patch, site);
+      const changed = diffPlans(current.plan, after);
+      if (!changed.length) throw new RequestError('There is nothing to save');
+      const local = localSite(site, after.corridor);
+      const version = { proposal_id: proposal.id, previous_version: proposal.current_version, source: 'ai_refined',
+        instruction: redact(String(body.instruction ?? '')).slice(0, 500), explanation: redact(String(body.explanation ?? '')).slice(0, 600),
+        concerns: planConcerns(after, limited, { before: current.plan, skipped }), changed_fields: [...changed, ...impactRows(current.plan, after, local, findConflicts)],
+        officer_name: officerName(body.officer_name), created_at: new Date().toISOString(), plan: after };
+      const number = await store.appendVersion(proposal.id, proposal.current_version, version);
+      console.log(JSON.stringify({ task: 'proposal-save', version: number, ops: patch.ops.map(op => op.op) }));
+      return respond(201, { version: publicVersion({ ...version, version: number }) });
+    },
+    'POST /api/proposals/{id}/restore': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const body = parseBody(event);
+      if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['version', 'officer_name'].includes(key)))
+        throw new RequestError('Request has unsupported fields');
+      const proposal = await loadProposal(event);
+      const target = await store.getVersion(proposal.id, Number(body.version));
+      if (!target) throw new RequestError('Version not found', 404);
+      const current = await store.getVersion(proposal.id, proposal.current_version);
+      const changed = diffPlans(current.plan, target.plan);
+      if (!changed.length) throw new RequestError('That version is the same as the current one, so there is nothing to restore');
+      const version = { proposal_id: proposal.id, previous_version: proposal.current_version, source: 'restored', instruction: '',
+        explanation: `Restored version ${target.version}.`, concerns: planConcerns(target.plan),
+        changed_fields: changed, officer_name: officerName(body.officer_name),
+        created_at: new Date().toISOString(), plan: target.plan };
+      const number = await store.appendVersion(proposal.id, proposal.current_version, version);
+      return respond(201, { version: publicVersion({ ...version, version: number }) });
+    },
+    'POST /api/proposals/{id}/publish': async event => {
+      const refused = await requireStaff(event);
+      if (refused) return refused;
+      if (!TABLE) return respond(503, { error: 'Shared proposals are not configured' });
+      const body = parseBody(event);
+      if (!body || typeof body !== 'object' || Object.keys(body).some(key => key !== 'version')) throw new RequestError('Request has unsupported fields');
+      const proposal = await loadProposal(event);
+      const number = body.version === undefined ? proposal.current_version : Number(body.version);
+      if (!Number.isInteger(number) || number < 1) throw new RequestError('Version is invalid');
+      await store.setPublished(proposal.id, number);
+      console.log(JSON.stringify({ task: 'proposal-publish', version: number }));
+      return respond(200, { proposal: publicProposal(await store.getProposal(proposal.id)) });
+    },
   };
 
   async function handler(event) {
     const route = ROUTES[event?.routeKey];
     if (!route) return respond(404, { error: 'Not found' });
-    if (event.routeKey.includes('/api/reports') && !TABLE) return respond(503, { error: 'Shared reports are not configured' });
+    if (/\/api\/(reports|proposals)/.test(event.routeKey) && !TABLE) return respond(503, { error: 'Shared reports are not configured' });
     try {
       return await route(event);
     } catch (error) {

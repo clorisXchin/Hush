@@ -150,3 +150,10 @@ test('photo findings are kept only when a photo was sent', () => {
   assert.equal(noPhoto.photo_matches, null);
   assert.match(TRIAGE_SYSTEM_PROMPT, /Never identify people, faces or number plates/);
 });
+
+test('photo_relevant is "no" only when the AI says so and a photo was sent', () => {
+  const withPhoto = { note: 'Broken footpath', street: 'Jalan Scott', existing: [], photo: 'data:image/jpeg;base64,AAAA' };
+  assert.equal(checkTriage(triageOutput({ photo_relevant: 'no' }), withPhoto).photo_relevant, 'no');
+  assert.equal(checkTriage(triageOutput({ photo_relevant: 'maybe' }), withPhoto).photo_relevant, 'yes');
+  assert.equal(checkTriage(triageOutput({ photo_relevant: 'no' }), { ...withPhoto, photo: null }).photo_relevant, null);
+});

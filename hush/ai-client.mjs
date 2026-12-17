@@ -1,11 +1,12 @@
-// Browser client for the Hush AI endpoints (Amazon Bedrock behind /api/ai/*).
+// Browser client for the Hush AI endpoints (/api/ai/*).
 const config = () => (typeof window !== 'undefined' && window.HUSH_CONFIG) || {};
 
 export function aiAvailable() {
   return typeof config().aiApiBase === 'string';
 }
 
-// The server tries Claude Haiku 5.5, then Claude Haiku 4.5, within about 24 seconds.
+// The server tries its main model, then a fallback, within about 24 seconds.
+// Errors carry the server's code when it sends one (for example photo_unrelated).
 export async function callAi(path, body, { timeoutMs = 28000 } = {}) {
   if (!aiAvailable()) throw new Error('AI is unavailable locally.');
   const abort = new AbortController();
@@ -30,6 +31,8 @@ export async function callAi(path, body, { timeoutMs = 28000 } = {}) {
     error.status = response.status;
     // 422 with held: a safety check kept the text away from the AI. Not an outage.
     error.held = response.status === 422 && data?.held === true;
+    // A machine-readable reason when the server sends one (for example photo_unrelated).
+    error.code = data?.code;
     return error;
   };
   if (response.status === 429) throw fail('Too many AI requests. Wait a moment and try again.');

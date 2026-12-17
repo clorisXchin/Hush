@@ -5,8 +5,11 @@ import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres } from './v2-street-priority.mjs';
-import { aiAvailable, callAi, formatGeneratedAt } from './ai-client.mjs';
+import { aiAvailable, callAi } from './ai-client.mjs';
 import { createWorkspace } from './v2-workspace.mjs';
+import { siteFromMap } from './v2-site.mjs';
+import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
+import { renderProposalCard, saveDraft, loadStreetProposal, walkersDay } from './v2-proposal-card.mjs';
 import { mapConcerns } from './v2-report-references.mjs';
 import { activityIssues, nextActivity } from './v2-activity.mjs';
 import { walkingDestinations } from './v2-destinations.mjs';
@@ -603,7 +606,12 @@ function roadLengthMetres(road) {
   return Math.round(total);
 }
 
-// Street data sent to Amazon Bedrock for the proposal draft. Only values the app already
+// The latest AI proposal draft per street, kept so a saved plan carries its summary.
+const latestDrafts = new Map();
+// Buildings, mapped trees, crossings and roads, for the problem and shade figures in the proposal card.
+let planningSite = null;
+
+// Street data sent to the AI for the proposal draft. Only values the app already
 // shows are included: no photos, reporter names or report coordinates.
 function proposalRequest(road, selectedOption) {
   const hour = Number(timeSlider.value);
@@ -644,6 +652,37 @@ function proposalRequest(road, selectedOption) {
     ...(typeof road.id === 'string' && road.id.length <= 60 ? { segment: { id: road.id, length_m: roadLengthMetres(road) } } : {}),
     inputs: proposalInputs({ reportCount: Object.values(counts).reduce((sum, count) => sum + count, 0) }),
   };
+}
+
+function aiElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+// Shows a saved proposal version in a container, and redraws it with the newest version after a save.
+function showSavedProposal(container, road, proposal, version) {
+  renderProposalCard(container, { proposal, version, site: planningSite, budget: selectedBudget,
+    onSaved: async number => {
+      const latest = await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}?version=${number}`);
+      if (selectedRoad === road) showSavedProposal(container, road, latest.proposal, latest.selected);
+    } });
+}
+
+// The street panel's proposal section: the street's saved proposal, with Ask for changes and Save as PDF.
+// A new proposal is drafted from the budget plans (Draft proposal or Set budget for changes).
+function createProposalSection(road) {
+  const section = aiElement('section', 'street-ai');
+  section.setAttribute('aria-label', 'Street proposal');
+  const result = aiElement('div', 'street-ai-result');
+  result.setAttribute('aria-live', 'polite');
+  section.append(result);
+  if (!aiAvailable() || !planningSite) return section;
+  loadStreetProposal(road.name).then(found => {
+    if (found && selectedRoad === road) showSavedProposal(result, road, found.proposal, found.version);
+  }).catch(() => { /* the budget plans still work */ });
+  return section;
 }
 
 function showStreet(road, position = streetMidpoint([road]) || road.coordinates[Math.floor(road.coordinates.length / 2)]) {
@@ -720,7 +759,7 @@ function showStreet(road, position = streetMidpoint([road]) || road.coordinates[
     budgetButton.addEventListener('click', () => openBudgetDialog());
     streetDetail.append(formulaHour, formula);
     if (report) streetDetail.append(reportCard);
-    streetDetail.append(budgetButton);
+    streetDetail.append(createProposalSection(road), budgetButton);
     updateStreetPriority();
   } else {
     const details = document.createElement('small');
@@ -969,6 +1008,7 @@ async function loadMap() {
       throw new Error(`Map data request failed (${response.status}, ${priorityResponse.status}, ${routesResponse.status})`);
     const [data, areaData, walkRoutes] = await Promise.all([response.json(), priorityResponse.json(), routesResponse.json()]);
     const [[west, south], [east, north]] = pilotAreaBounds;
+    planningSite = siteFromMap(data);
     shadowBuildings = data.buildings.filter(building => building.coordinates.some(([lng, lat]) =>
       lng >= west && lng <= east && lat >= south && lat <= north));
     const routeWayIds = new Set(walkRoutes.routes.flatMap(route => route.wayIds));
@@ -1102,7 +1142,12 @@ async function loadMap() {
     map.addLayer({ id: 'selected-road-line', type: 'line', source: 'selected-road',
       paint: { 'line-color': '#b55332', 'line-width': 6, 'line-opacity': 1 } });
     workspace = createWorkspace({ map, roads: priorityRoads, activitySupport,
-      onReportsChange: updateBrowserReportSignals, onOpen: () => {
+      onReportsChange: updateBrowserReportSignals, onOpenStreet: roadId => {
+        const road = priorityRoadById.get(roadId);
+        if (!road) return;
+        showStreet(road);
+        streetDetail.querySelector('.street-ai')?.scrollIntoView({ block: 'start' });
+      }, onOpen: () => {
       if (!streetDetail.hidden) hideStreetDetail(false);
     }, onEditPlan: roadId => {
       const road = priorityRoadById.get(roadId);
@@ -1146,6 +1191,10 @@ async function loadMap() {
     renderPriority();
     renderSkyTone();
     mapStatus.hidden = true;
+    // ?street=<name or id> opens that street's details (links from the proposals list and the 3D view).
+    const linked = portal === 'brickfields' && pageParams.get('street');
+    const linkedRoad = linked && (priorityRoadById.get(linked) || priorityRoads.find(road => road.name === linked));
+    if (linkedRoad) { showStreet(linkedRoad); map.jumpTo({ center: streetMidpoint([linkedRoad]) || linkedRoad.coordinates[0], zoom: 17 }); }
     await initSatellite(walkableRoads);
   } catch (error) {
     console.error(error);
@@ -1283,19 +1332,58 @@ function startProposalDraft() {
     status: aiAvailable() ? 'loading' : 'unavailable' };
   renderProposalArea();
   if (proposalRun.status === 'unavailable') return;
-  callAi('proposal', request).then(data => {
+  callAi('proposal', request).then(async data => {
     if (proposalRun?.id !== id) return;
-    Object.assign(proposalRun, { status: 'done', proposal: data.result, modelName: data.model_name, generatedAt: data.generated_at });
+    Object.assign(proposalRun, { status: 'done', proposal: data.result, generatedAt: data.generated_at });
+    latestDrafts.set(road.name, data.result);
+    if (planningSite) await saveProposalRun(proposalRun);
   }).catch(error => {
     if (proposalRun?.id !== id) return;
     Object.assign(proposalRun, { status: 'error', error: error.message });
   }).finally(() => { if (proposalRun?.id === id) renderProposalArea(); });
 }
 
+// Saves the draft as the street's shared proposal (a new version if the street has one). A staff code is
+// asked for when the site needs one. On success the run shows the saved card instead of the unsaved draft.
+async function saveProposalRun(run) {
+  const inputs = streetInputs(run.road);
+  try {
+    const saved = await saveDraft(run.road, run.proposal, run.budget,
+      walkersDay(hour => priorityFactors(run.road, hour, inputs).walkerCount), run.request.inputs);
+    Object.assign(run, { saved, saveError: null, needsCode: false });
+  } catch (error) {
+    Object.assign(run, { saveError: error.message, needsCode: error instanceof StaffCodeNeeded });
+  }
+}
+
 function renderProposalArea() {
   if (!proposalArea) return;
   const run = proposalRun;
   if (!run || run.road !== selectedRoad) { proposalArea.replaceChildren(); return; }
+  if (run.saved) {
+    showSavedProposal(proposalArea, run.road, run.saved.proposal, run.saved.version);
+    return;
+  }
+  if (run.status === 'done' && run.saveError !== undefined && run.saveError !== null) {
+    const note = aiElement('div', 'street-ai-save-note');
+    note.setAttribute('role', 'alert');
+    if (run.needsCode) {
+      note.append(aiElement('p', '', 'This draft is not saved yet. Enter the staff access code to save it as the street’s proposal.'));
+      const input = aiElement('input', 'workspace-field');
+      input.type = 'password'; input.autocomplete = 'off'; input.setAttribute('aria-label', 'Staff access code');
+      const go = aiElement('button', 'workspace-primary', 'Save proposal');
+      go.type = 'button';
+      go.addEventListener('click', async () => {
+        if (!input.value.trim()) { input.focus(); return; }
+        setStaffCode(input.value.trim());
+        await saveProposalRun(run);
+        renderProposalArea();
+      });
+      note.append(input, go);
+    } else note.append(aiElement('p', '', `This draft is not saved: ${run.saveError}`));
+    proposalArea.replaceChildren(note);
+    return;
+  }
   const focusedChat = document.activeElement?.id === 'proposal-chat-input';
   proposalArea.innerHTML = proposalAreaHtml(run, {
     selectedPlan: fixedPlanForBudget(selectedPlanId, selectedBudget),
@@ -1647,11 +1735,15 @@ document.getElementById('budget-result-save').addEventListener('click', () => {
   try {
     const plan = fixedPlanForBudget(selectedPlanId, selectedBudget);
     if (!plan) throw Error('Choose a plan that fits this budget.');
-    const saved = workspace.savePlan(selectedRoad, selectedBudget, plan);
+    const saved = workspace.savePlan(selectedRoad, selectedBudget, plan, latestDrafts.get(selectedRoad.name));
     budgetResult.hidden = true;
+    const description = document.getElementById('proposal-saved-description');
     document.getElementById('proposal-saved-title').textContent = `Proposal #${saved.number} saved`;
-    document.getElementById('proposal-saved-description').textContent =
-      `${saved.label} for ${saved.roadName} is saved in Proposed changes on this browser.`;
+    description.textContent = saved.sharing
+      ? `Sharing ${saved.label} for ${saved.roadName} with the council team…`
+      : `${saved.label} for ${saved.roadName} is saved in Proposed changes on this browser.`;
+    saved.sharing?.then(() => { description.textContent = `${saved.label} for ${saved.roadName} is saved and shared. Review it in Proposals.`; },
+      error => { description.textContent = `Saved on this browser, but sharing failed: ${error.message}`; });
     proposalSavedDialog.showModal();
     document.getElementById('proposal-saved-view').focus();
   } catch (issue) {

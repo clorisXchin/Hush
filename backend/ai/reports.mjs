@@ -111,6 +111,27 @@ export async function putDigestCache(fingerprint, response) {
     Item: { id: DIGEST_CACHE_ID, scope: 'cache', fingerprint, response: JSON.stringify(response) } }));
 }
 
+export const STATUSES = ['Received', 'Seen', 'Planned', 'Built'];
+
+// Staff change to a report's status and reply. Only resident reports can be changed (not cache items).
+export async function updateReport(id, { status, reply }) {
+  const sets = ['updated_at = :now'];
+  const values = { ':now': new Date().toISOString(), ':report': 'report' };
+  if (status !== undefined) { sets.push('#status = :status'); values[':status'] = status; }
+  if (reply !== undefined) { sets.push('#reply = :reply'); values[':reply'] = reply; }
+  try {
+    const result = await db.send(new UpdateCommand({ TableName: TABLE, Key: { id },
+      UpdateExpression: `SET ${sets.join(', ')}`,
+      ConditionExpression: 'attribute_exists(id) AND #scope = :report',
+      ExpressionAttributeNames: { '#scope': 'scope', '#status': 'status', '#reply': 'reply' },
+      ExpressionAttributeValues: values, ReturnValues: 'ALL_NEW' }));
+    return result.Attributes;
+  } catch (error) {
+    if (error?.name === 'ConditionalCheckFailedException') throw new RequestError('Report not found', 404);
+    throw error;
+  }
+}
+
 export const newReportId = () => randomUUID();
 
 // Stores the photo first, so a saved report never points at a missing photo.

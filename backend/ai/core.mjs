@@ -312,6 +312,8 @@ export function checkTriage(output, request) {
     reply: value.reply.trim(),
     // Photo findings only when a photo was actually sent.
     photo_summary: request.photo && shortText(value.photo_summary, 300) ? value.photo_summary.trim() : null,
+    // Whether the photo shows a street scene at all. Missing or unknown counts as "yes" (not refused).
+    photo_relevant: request.photo ? (value.photo_relevant === 'no' ? 'no' : 'yes') : null,
     // "Matches" compares the photo with the note, so it needs a note.
     photo_matches: request.photo && request.note && ['yes', 'no', 'unclear'].includes(value.photo_matches) ? value.photo_matches : null,
   };

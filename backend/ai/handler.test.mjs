@@ -35,6 +35,11 @@ function fakeStore(overrides = {}) {
       reports.set(id, item); store.saved.push(item); return item;
     },
     async saveTriage(id, triage) { const item = { ...reports.get(id), triage }; reports.set(id, item); return item; },
+    async updateReport(id, changes) {
+      const item = reports.get(id);
+      if (!item) { const { RequestError } = await import('./core.mjs'); throw new RequestError('Report not found', 404); }
+      Object.assign(item, changes); return item;
+    },
     async getDigestCache() { return null; },
     async putDigestCache() {},
     async addSupport(id, browserId) {
@@ -253,4 +258,119 @@ test('directions: without a key the default routing call answers 503 and spends 
   const response = await handler(post('POST /api/directions', WALK));
   assert.equal(response.statusCode, 503);
   assert.equal(store.slots.size, 0);
+});
+
+test('health: reports what is configured, never calls a model, and says when the table is down', async () => {
+  const { handler, calls } = build();
+  const ok = await handler({ routeKey: 'GET /api/ai/health' });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual([json(ok).ok, json(ok).checks.reports_table, json(ok).checks.primary_model], [true, 'ok', 'configured']);
+  assert.equal(calls.gateway + calls.fallback, 0);
+  const down = build({ store: fakeStore({ async getDigestCache() { throw new Error('boom'); } }) });
+  const bad = await down.handler({ routeKey: 'GET /api/ai/health' });
+  assert.deepEqual([bad.statusCode, json(bad).ok, json(bad).checks.reports_table], [503, false, 'error']);
+  assert.equal(/boom|arn:|secret/i.test(bad.body), false);
+});
+
+// Staff status and reply changes: no accounts, one access code sent in x-staff-code.
+const patch = (id, body, code) => ({ routeKey: 'PATCH /api/reports/{id}', pathParameters: { id },
+  headers: code === undefined ? {} : { 'x-staff-code': code }, body: JSON.stringify(body) });
+async function withReport(config) {
+  const built = build({ config });
+  const created = await built.handler(post('POST /api/reports', report()));
+  return { ...built, id: json(created).report.id };
+}
+
+test('staff changes are switched off when no access code is configured', async () => {
+  const { handler, id } = await withReport({ staffCode: '' });
+  const response = await handler(patch(id, { status: 'Planned' }, 'anything'));
+  assert.equal(response.statusCode, 403);
+});
+
+test('a missing or wrong staff code is refused and nothing changes; repeated misses are limited', async () => {
+  const { handler, store, id } = await withReport({ staffCode: 'open-sesame', staffMissesPerHour: 2 });
+  assert.equal((await handler(patch(id, { status: 'Planned' }))).statusCode, 401);
+  assert.equal((await handler(patch(id, { status: 'Planned' }, 'nope'))).statusCode, 401);
+  assert.equal((await handler(patch(id, { status: 'Planned' }, 'nope'))).statusCode, 429);
+  assert.equal(store.reports.get(id).status, 'Received');
+});
+
+test('with the right code, staff set the status and reply, and the resident sees both', async () => {
+  const { handler, id } = await withReport({ staffCode: 'open-sesame' });
+  const response = await handler(patch(id, { status: 'Planned', reply: 'We will add a shade sail. Call 012-345 6789' }, 'open-sesame'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual([json(response).report.status, json(response).report.reply.includes('shade sail')], ['Planned', true]);
+  assert.equal(/012-345 6789/.test(response.body), false);
+  const seen = await handler({ routeKey: 'GET /api/reports/{id}', pathParameters: { id } });
+  assert.equal(json(seen).report.status, 'Planned');
+});
+
+test('staff changes accept only a valid status and a reply of at most 800 characters, and no other fields', async () => {
+  const { handler, id } = await withReport({ staffCode: 'open-sesame' });
+  const bad = body => handler(patch(id, body, 'open-sesame'));
+  assert.equal((await bad({ status: 'Done' })).statusCode, 400);
+  assert.equal((await bad({ reply: 'a'.repeat(801) })).statusCode, 400);
+  assert.equal((await bad({ note: 'edited' })).statusCode, 400);
+  assert.equal((await bad({})).statusCode, 400);
+  assert.equal((await handler(patch('missing-id', { status: 'Seen' }, 'open-sesame'))).statusCode, 404);
+});
+
+test('demo mode: with staffOpen on, status and reply change with no code; health says so', async () => {
+  const { handler, id } = await withReport({ staffCode: '', staffOpen: true });
+  const response = await handler(patch(id, { status: 'Planned', reply: 'We will add shade.' }));
+  assert.equal(response.statusCode, 200);
+  assert.equal(json(response).report.status, 'Planned');
+  const bad = await handler(patch(id, { status: 'Done' }));
+  assert.equal(bad.statusCode, 400);
+});
+
+test('a production stack ignores the demo switch: staff changes still need the code', async () => {
+  const saved = { ...process.env };
+  process.env.DEPLOY_STAGE = 'production';
+  process.env.STAFF_OPEN = 'on';
+  process.env.STAFF_CODE = 'open-sesame';
+  try {
+    const { createHandler: fresh } = await import(`./index.mjs?production=${Date.now()}`);
+    const handler = fresh({ store: fakeStore(), guard: passGuard, photos: passPhotos });
+    const health = json(await handler({ routeKey: 'GET /api/ai/health' }));
+    assert.deepEqual([health.checks.staff_editing, health.checks.deploy_stage], ['code', 'production']);
+    assert.equal((await handler(patch('any', { status: 'Seen' }))).statusCode, 401);
+  } finally {
+    for (const key of ['DEPLOY_STAGE', 'STAFF_OPEN', 'STAFF_CODE']) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+  }
+});
+
+// Photos that show no street (a pet, a meme) are refused before anything is stored, whether
+// Rekognition's labels or the AI check finds it.
+const UNRELATED_TRIAGE = () => ({ text: JSON.stringify({ ...JSON.parse(OK_TRIAGE), photo_relevant: 'no', photo_summary: 'A cat with meme text.', photo_matches: 'no' }), usage: {}, stopReason: 'end_turn' });
+test('a photo Rekognition finds unrelated is refused with its own message and nothing is saved', async () => {
+  const photos = { async check() { return { ok: false, checked: true, reason: 'unrelated' }; } };
+  const { handler, store, calls } = build({ photos });
+  const response = await handler(post('POST /api/reports', report({ photo: JPEG_URL })));
+  assert.equal(response.statusCode, 422);
+  assert.equal(json(response).code, 'photo_unrelated');
+  assert.match(json(response).error, /doesn't show a street or footpath/);
+  assert.equal(store.saved.length, 0);
+  assert.equal(calls.gateway, 0);
+  const triage = await handler(post('POST /api/ai/triage', { note: 'Broken footpath', street: 'Jalan Scott', photo: JPEG_URL }));
+  assert.deepEqual([triage.statusCode, json(triage).code], [422, 'photo_unrelated']);
+});
+test('a photo the AI finds unrelated is refused on the check and on saving, and nothing is saved', async () => {
+  const { handler, store } = build({ gateway: UNRELATED_TRIAGE });
+  const triage = await handler(post('POST /api/ai/triage', { note: 'Broken footpath', street: 'Jalan Scott', photo: JPEG_URL }));
+  assert.deepEqual([triage.statusCode, json(triage).code], [422, 'photo_unrelated']);
+  const saved = await handler(post('POST /api/reports', report({ photo: JPEG_URL })));
+  assert.deepEqual([saved.statusCode, json(saved).code], [422, 'photo_unrelated']);
+  assert.equal(store.saved.length, 0);
+});
+test('a street photo, or a report without a photo, is not refused', async () => {
+  const { handler } = build({ gateway: () => ({ text: JSON.stringify({ ...JSON.parse(OK_TRIAGE), photo_relevant: 'yes' }), usage: {}, stopReason: 'end_turn' }) });
+  assert.equal((await handler(post('POST /api/reports', report({ photo: JPEG_URL })))).statusCode, 201);
+  const noPhoto = build({ gateway: UNRELATED_TRIAGE });
+  assert.equal((await noPhoto.handler(post('POST /api/reports', report()))).statusCode, 201);
+});
+test('an unsafe photo keeps the general message', async () => {
+  const photos = { async check() { return { ok: false, checked: true, reason: 'unsafe' }; } };
+  const response = await build({ photos }).handler(post('POST /api/reports', report({ photo: JPEG_URL })));
+  assert.deepEqual([response.statusCode, json(response).error], [422, 'This photo cannot be used. Choose a different photo.']);
 });

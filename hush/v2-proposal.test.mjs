@@ -54,7 +54,7 @@ test('AI and officer text is escaped, never inserted as HTML', () => {
 });
 
 test('loading, error and unavailable states each say the plans still work', () => {
-  assert.match(proposalAreaHtml(run({ status: 'loading' })), /role="status">Amazon Bedrock is drafting the proposal for Plan C/);
+  assert.match(proposalAreaHtml(run({ status: 'loading' })), /role="status">Generating your proposal for Plan C/);
   const error = proposalAreaHtml(run({ status: 'error', error: 'AI is busy.' }));
   assert.match(error, /role="alert">AI is busy\. The plans above still work without AI/);
   assert.match(error, /data-proposal-action="retry"/);
@@ -103,7 +103,7 @@ test('the planner has the top-bar button and no draft button left in the street 
   assert.match(page, /id="draft-proposal-tab"[^>]*>[\s\S]*?Draft proposal<\/button>/);
   assert.match(page, /id="budget-result-proposal"/);
   assert.match(page, /id="proposal-print"/);
-  assert.ok(!script.includes('createProposalSection'));
+  // The street panel shows the street's saved proposal card, but drafting starts only from the top bar or budget flow.
   assert.ok(!script.includes("'Draft proposal'"));
 });
 

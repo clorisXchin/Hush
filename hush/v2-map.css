@@ -354,6 +354,7 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 
 /* AI proposal draft (Amazon Bedrock) in the street panel */
 .street-ai{display:grid;gap:7px;padding:12px;border:1px solid #cbd8cf;border-radius:12px;background:#fff;color:#173029}
+.street-ai:has(.street-ai-result:empty){display:none}
 .street-ai-button{width:100%;min-height:42px;border:1px solid #0b715c;border-radius:9px;background:#fff;color:#0b715c;font-weight:700}
 .street-ai-button:hover:not(:disabled){background:#eef6f2}
 .street-ai-button:disabled{opacity:.55;cursor:not-allowed}
@@ -485,3 +486,56 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
   .proposal-print .proposal-badge{background:none!important;color:#000!important;border:1pt solid #777}
   @page{size:A4;margin:16mm}
 }
+/* Shared proposals: review, AI-assisted change preview and version history. */
+a.proposal-link.workspace-secondary{display:inline-flex;align-items:center;text-decoration:none;color:#173029;font-weight:700}
+.proposal-title{margin:6px 0 0;font-size:18px}
+.proposal-fields,.proposal-diff{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.proposal-fields th,.proposal-fields td,.proposal-diff th,.proposal-diff td{padding:6px 8px;border-bottom:1px solid #e3e8e2;text-align:left;vertical-align:top}
+.proposal-fields th,.proposal-diff tr:first-child th{color:#52665b;font-weight:600}
+.proposal-fields td{font-weight:700}
+.proposal-fields tr.is-changed,.proposal-diff tr.is-changed{background:#fff4d6}
+.proposal-diff td:last-child{font-weight:800;color:#0b5a48}
+ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
+.proposal-concern{margin:6px 0;padding:8px 10px;border-radius:8px;background:#fff6e8;border:1px solid #f0cf9c;font-size:12.5px}
+.proposal-summary{margin:8px 0;font-size:13px}
+.proposal-summary summary{cursor:pointer;font-weight:700}
+.proposal-ask,.proposal-history{margin-top:16px;padding-top:12px;border-top:1px solid #d8ded7}
+.proposal-ask h4,.proposal-history h4{margin:0 0 8px;font-size:14px}
+.proposal-examples{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.proposal-example{padding:6px 9px;border:1px solid #cfdcd3;border-radius:999px;background:#f6f9f5;font:inherit;font-size:11.5px;color:#173029;cursor:pointer;text-align:left}
+.proposal-example:hover{background:#e9f2ec}
+.proposal-preview{margin:12px 0;padding:12px;border:2px dashed #d08a1f;border-radius:10px;background:#fffdf7}
+.proposal-preview-title{margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a5a12}
+.proposal-version{padding:10px 0;border-bottom:1px solid #e3e8e2;font-size:12.5px}
+.proposal-version p{margin:4px 0}
+.proposal-instruction{font-style:italic;color:#2d4a40}
+.proposal-open-banner{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#fdecea;border:1px solid #e7a9a1;color:#7a231a;font-size:12.5px;font-weight:700}
+
+/* Proposal card (saved draft): problems and fixes, what changes after, ask for changes. */
+.proposal-problems{display:grid;gap:8px}
+.proposal-problem{width:100%;border-collapse:collapse;border:1px solid #e1e7e1;border-radius:8px;background:#f8faf7;font-size:12px}
+.proposal-problem caption{padding:6px 2px;text-align:left;font-weight:800;color:#173029}
+.proposal-problem th,.proposal-problem td{padding:5px 8px;border-top:1px solid #e3e8e2;text-align:left;vertical-align:top}
+.proposal-problem th{width:34%;color:#52665b;font-weight:700}
+.proposal-benefits{margin:0;display:grid;gap:5px}
+.proposal-benefits>div{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 8px;border:1px solid #e1e7e1;border-radius:8px;background:#f8faf7}
+.proposal-benefits dt{font-weight:700}.proposal-benefits dd{margin:0;font-weight:800;text-align:right}
+.proposal-benefits dd.proposal-basis{grid-column:1/-1;text-align:left;font-weight:400;color:#52665b;font-size:11px}
+.proposal-total{font-weight:700;color:#173029}
+.street-ai-draft .proposal-chat{margin-top:8px;padding-top:10px;border-top:1px solid #d8ded7;display:grid;gap:4px}
+.street-ai-draft .proposal-chat h4{margin:0;font-size:14px}
+.street-ai-draft .proposal-chat .workspace-label{margin:6px 0}
+.proposal-chat-log{display:grid;gap:5px;max-height:220px;overflow:auto}
+.proposal-chat-log p{margin:0;padding:6px 9px;border-radius:9px;font-size:12px}
+.proposal-chat-you{justify-self:end;max-width:85%;background:#0b715c;color:#fff}
+.proposal-chat-reply{justify-self:start;max-width:90%;background:#eef3ee;color:#173029}
+.proposal-chat-note{justify-self:center;color:#52665b;font-size:11.5px!important;background:none}
+.proposal-diff tr.is-removed td:last-child{color:#8c3126}
+.proposal-name{font-weight:600;font-size:11px}
+.street-ai-save-note{display:grid;gap:6px;padding:9px 10px;border-radius:8px;background:#fff7e6;color:#7a5200;font-size:12px}
+.street-ai-save-note p{margin:0}
+/* The saved proposal card inside the budget plans (after Draft proposal) and in the street panel. */
+.budget-result-proposal .street-ai-draft{margin-top:26px;padding:18px;border:1px solid #cbd8cf;border-radius:14px;background:#fff;font-size:13.5px}
+.street-ai-draft .proposal-section{margin:6px 0}
+.street-ai-draft .proposal-section h4{margin:0 0 6px;text-transform:none;letter-spacing:0}
+.proposal-card-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}

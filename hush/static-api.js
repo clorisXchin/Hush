@@ -39,7 +39,8 @@
     // On the deployed site (aiApiBase set), resident reports are shared through API Gateway,
     // Lambda and DynamoDB. Locally they stay in this browser.
     const base = window.HUSH_CONFIG?.aiApiBase;
-    if (typeof base === 'string' && url.pathname.startsWith('/api/reports')) {
+    // Shared proposals and their versions live only on the server.
+    if (typeof base === 'string' && (url.pathname.startsWith('/api/reports') || url.pathname.startsWith('/api/proposals'))) {
       const target = `${base.replace(/\/$/, '')}${url.pathname}${url.search}`;
       if (/\/me-too$/.test(url.pathname)) {
         let browserId = localStorage.getItem('hush-browser-id');

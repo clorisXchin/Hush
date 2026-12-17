@@ -2,13 +2,22 @@ import { pilotAreaBounds, streetGeometry } from './v2-street-priority.mjs';
 import { legacyReports, plannedReportUpdates } from './v2-report-references.mjs';
 import { defaultBudget, planForBudget, fixedPlanOptions } from './v2-street-plan.mjs';
 import { aiTags, arrangeReports, isSorted, renderDigest, renderSortControls, sortReportWithAi } from './v2-report-ai.mjs';
+import { createProposalReview } from './v2-proposal-review.mjs';
+import { proposalCorridor } from './v2-proposal-card.mjs';
+import { staffRequest } from './v2-staff.mjs';
 
 const planKey = 'hush-brickfields-plans-v1';
 const legacyReportKey = 'hush-brickfields-report-updates-v1';
 const residentSupportKey = 'hush-brickfields-resident-support-v1';
 const seededPlanKey = 'hush-brickfields-plan-seeded-v1';
 const statuses = ['Received', 'Seen', 'Planned', 'Built'];
-// Deployed site: reports are shared through AWS, and staff status/reply changes wait for sign-in.
+// Staff access code for the shared site: typed once, kept in this browser, sent with each status or reply change.
+const staffCodeKey = 'hush-staff-code';
+// Staff editing is tried with no code first (the demo mode needs none). Only if the server answers 401 does the
+// planner ask for the staff access code.
+let staffNeedsCode = false;
+const getStaffCode = () => { try { return localStorage.getItem(staffCodeKey) || ''; } catch { return ''; } };
+// Deployed site: reports are shared through AWS, and staff status/reply changes need the staff access code.
 const sharedReports = typeof globalThis.window?.HUSH_CONFIG?.aiApiBase === 'string';
 const kinds = { hot: 'Too hot / no shade', cross: 'Unsafe crossing', dark: 'Poor street lighting', broken: 'Damaged footpath', broken_path: 'Damaged footpath', other: 'Other street concern' };
 // A photo is either a data URL kept in this browser or a shared /report-photos/<id>.jpg path.
@@ -68,7 +77,7 @@ export function buildSavedPlan(road, budget, plan, previous) {
   };
 }
 
-export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReportsChange, activitySupport = new Map() }) {
+export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onOpenStreet, onReportsChange, activitySupport = new Map() }) {
   const panel = document.getElementById('workspace-panel');
   const content = document.getElementById('workspace-panel-content');
   const title = document.getElementById('workspace-panel-title');
@@ -77,6 +86,8 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
   const changesCount = document.getElementById('changes-count');
   const reportsCount = document.getElementById('reports-count');
   let plans = [];
+  // Created after `render` exists below; only on the shared (deployed) site.
+  let review = null;
   let reports = [];
   let reportsState = 'loading';
   let reportsError = '';
@@ -230,14 +241,21 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
         return;
       }
       const response = await fetch(`/api/reports/${encodeURIComponent(report.id)}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(sharedReports ? { 'x-staff-code': getStaffCode() } : {}) },
         body: JSON.stringify({ status, reply }),
       });
-      const body = await response.json();
+      const body = await response.json().catch(() => ({}));
+      if (sharedReports && response.status === 401) {
+        localStorage.removeItem(staffCodeKey);
+        staffNeedsCode = true;
+        render();
+        throw Error('Staff access code needed. Enter it above, then save again.');
+      }
       if (!response.ok) throw Error(body.error || 'Could not save this report');
       await refreshReports();
       render();
-      message('Report updated in this browser.');
+      message(sharedReports ? 'Report updated. The resident can see the new status and reply in the Hush app.' : 'Report updated in this browser.');
     } catch (error) {
       saveButton.disabled = false;
       message(error.message, true);
@@ -263,7 +281,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     }
     content.append(node('p', 'workspace-report-note', report.note || 'No details added.'));
     if (report.triage?.english_summary) {
-      content.append(node('p', 'workspace-muted', `AI summary (${report.triage.model_name || 'Claude'}): ${report.triage.english_summary}`));
+      content.append(node('p', 'workspace-muted', `Summary: ${report.triage.english_summary}`));
       if (report.triage.photo_summary) content.append(node('p', 'workspace-muted', `AI photo check: ${report.triage.photo_summary}${
         report.triage.photo_matches === 'no' ? ' The photo does not appear to show the reported problem.'
           : report.triage.photo_matches === 'unclear' ? ' The photo is unclear.' : ''}`));
@@ -288,9 +306,24 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
       : `${report.me_too_count || 0} neighbours added support · ${report.source || 'Web form'}`));
     if (report.coordinates) content.append(button(report.legacy ? 'View street on map' : 'View on map',
       () => focus(report.coordinates), 'workspace-secondary'));
-    if (sharedReports) {
-      content.append(node('p', 'workspace-report-staff', `Status: ${report.status}`),
-        node('p', 'workspace-muted', 'Staff sign-in coming soon. Status and replies can be changed after council staff sign in.'));
+    if (sharedReports && report.legacy) {
+      content.append(node('p', 'workspace-report-staff', `Status: ${report.status}`));
+      return;
+    }
+    if (sharedReports && staffNeedsCode && !getStaffCode()) {
+      content.append(node('p', 'workspace-report-staff', `Status: ${report.status}`));
+      const codeLabel = node('label', 'workspace-label', 'Staff access code');
+      const code = node('input', 'workspace-field');
+      code.type = 'password';
+      code.autocomplete = 'off';
+      codeLabel.append(code);
+      const unlock = button('Unlock staff editing', () => {
+        if (!code.value.trim()) return message('Enter the staff access code.', true);
+        localStorage.setItem(staffCodeKey, code.value.trim());
+        render();
+      }, 'workspace-primary');
+      content.append(codeLabel, unlock, node('p', 'workspace-muted',
+        'Council staff enter the access code once. This browser remembers it, so residents cannot change statuses or replies.'));
       return;
     }
     const statusLabel = node('label', 'workspace-label', 'Status');
@@ -312,7 +345,11 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     content.append(statusLabel, replyLabel, save);
     content.append(node('p', 'workspace-muted', report.legacy
       ? 'Status and team note are stored in this browser.'
-      : 'Status and reply are stored in this browser. Residents using another device cannot see them.'));
+      : sharedReports ? 'Residents see the status and reply in the Hush app.'
+        : 'Status and reply are stored in this browser. Residents using another device cannot see them.'));
+    if (sharedReports && !report.legacy && getStaffCode()) content.append(button('Forget the staff access code on this browser', () => {
+      localStorage.removeItem(staffCodeKey); staffNeedsCode = true; render();
+    }, 'workspace-secondary'));
   }
   function renderReports() {
     const report = reports.find(item => item.id === selectedReport);
@@ -430,6 +467,8 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     }, 'workspace-primary'));
   }
   function renderChanges() {
+    // Shared site: proposals live on the server so the council and the implementation team see the same versions.
+    if (review) return review.render(content);
     const selected = plans.flatMap(plan => plan.items.map(item => ({ plan, item })))
       .find(entry => `${entry.plan.id}:${entry.item.id}` === selectedChange);
     if (selected) return renderChangeDetail(selected.plan, selected.item);
@@ -470,12 +509,12 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     if (!active) return;
     const report = active === 'reports' && selectedReport
       ? reports.find(item => item.id === selectedReport) : null;
-    title.textContent = active === 'changes' ? 'Proposed changes' : report?.road_name || 'Reports';
+    title.textContent = active === 'changes' ? (review ? 'Proposals' : 'Proposed changes') : report?.road_name || 'Reports';
     content.replaceChildren();
     if (active === 'changes') renderChanges();
     else renderReports();
   }
-  function savePlan(road, budget, plan) {
+  function savePlan(road, budget, plan, draft = null) {
     if (!plan.included.length) throw Error('Increase the budget to include a complete package.');
     const previousIndex = plans.findIndex(item => item.roadName === road.name);
     const previous = plans[previousIndex];
@@ -487,7 +526,16 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
     markStreetReportsPlanned(road.name);
     selectedChange = null;
     setPanel(null);
-    return { number: proposalNumber, label: plan.label, roadName: road.name };
+    const sharing = review ? shareProposal(road, budget, plan) : null;
+    return { number: proposalNumber, label: plan.label, roadName: road.name, sharing };
+  }
+  // Saves the plan to the street's shared proposal: version 1 for a new street, otherwise a new version
+  // of the same proposal. The draft text already saved with the proposal is kept.
+  async function shareProposal(road, budget, plan) {
+    const result = await staffRequest('/api/proposals', { method: 'POST', body: { street: road.name, road_id: String(road.id),
+      corridor: proposalCorridor(road), option_id: plan.id, budget_rm: budget } });
+    review.refresh();
+    return result;
   }
   function syncGoogle(nextMap) {
     googleMap = nextMap;
@@ -555,6 +603,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onReports
   });
   window.addEventListener('focus', refreshReports);
   setInterval(refreshReports, 20_000);
+  review = sharedReports ? createProposalReview({ rerender: () => { if (active === 'changes') render(); }, message, openStreet: onOpenStreet }) : null;
   try { seedPilotPlan(); } catch (error) { console.warn('Could not add the seeded Brickfields plan:', error); }
   loadPlans();
   refreshReports();

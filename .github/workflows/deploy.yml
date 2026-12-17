@@ -40,6 +40,8 @@ jobs:
           node --check ../backend/ai/index.mjs
           node --check ../backend/ai/gateway.mjs
           node --check ../backend/ai/reports.mjs
+          node --check ../backend/ai/proposals.mjs
+          node --check ../backend/ai/intervention.mjs
           node --check ../backend/ai/guardrails.mjs
           node --check ../backend/ai/moderation.mjs
           node --check ../backend/ai/directions.mjs
@@ -65,12 +67,19 @@ jobs:
           # Walking directions. The key is a repository secret; without it the Lambda answers that directions are not set up.
           ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
           ORS_DAILY_LIMIT: ${{ vars.ORS_DAILY_LIMIT }}
+          # Staff editing. STAFF_CODE is a repository secret; empty switches staff changes off.
+          # Repository variable STAFF_OPEN=on switches on the no-code demo mode; DEPLOY_STAGE=production makes it ineffective.
+          STAFF_CODE: ${{ secrets.STAFF_CODE }}
+          STAFF_OPEN: ${{ vars.STAFF_OPEN || 'off' }}
+          DEPLOY_STAGE: ${{ vars.DEPLOY_STAGE || 'demo' }}
         run: |
           overrides=("GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID")
           if [ -n "$ALERT_EMAIL" ]; then overrides+=("AlertEmail=$ALERT_EMAIL"); fi
           if [ -n "$AI_DAILY_LIMIT" ]; then overrides+=("AiDailyLimit=$AI_DAILY_LIMIT"); fi
           if [ -n "$ORS_API_KEY" ]; then overrides+=("OrsApiKey=$ORS_API_KEY"); fi
           if [ -n "$ORS_DAILY_LIMIT" ]; then overrides+=("OrsDailyLimit=$ORS_DAILY_LIMIT"); fi
+          if [ -n "$STAFF_CODE" ]; then overrides+=("StaffCode=$STAFF_CODE"); fi
+          overrides+=("StaffOpen=$STAFF_OPEN" "DeployStage=$DEPLOY_STAGE")
           sam deploy \
             --template-file infra/template.yaml \
             --stack-name "$STACK_NAME" \

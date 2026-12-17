@@ -51,6 +51,8 @@ node scripts/build-brickfields.mjs
 - The map is recoloured to a Google Maps-like palette. It has no traffic colours, because Hush has no traffic data.
 - Positions stay in the browser and are not sent anywhere. Routes are worked out on your device.
 
+**Proposal figures.** Footpath repair is priced at an **assumed RM150 per m²** (2 m wide), because no council rate was available. Replace `UNIT.path_repair_rm_per_m2` in `backend/ai/intervention.mjs` with the council's rate. "People who walk here a day" in a proposal is the planner's own hourly walker estimate summed over 8:00 to 17:00, not a count. Walkway shade in proposals is an estimate for 21 March at 9:00, 12:00 and 15:00, not a temperature.
+
 **Estimates, not measurements.** Street priority, walker numbers, shade share, fix costs and impact are planning inputs. The seeded resident reports on six real Brickfields streets are sample activity. None of these have been checked on site.
 
 **MyJalan layer** (`v2-myjalan.mjs`). The totals come from [KKR MyJalan statistics](https://www.kkr.gov.my/en/myjalan-complaint-statistics) for 1 Aug 2023 to 31 Oct 2026: 73,926 complaints in total, 68% referred to other agencies, and 96.82% of KKR-road complaints resolved. The 360 pin locations are generated to match those proportions, because KKR doesn't publish complaint coordinates.
@@ -64,14 +66,14 @@ flowchart LR
   B[Browser] -->|HTTPS| CF[CloudFront<br/>security headers]
   CF -->|/ static files| S3[(S3 site bucket)]
   CF -->|/report-photos/*| S3P[(S3 photos bucket, private)]
-  CF -->|/api/ai/*, /api/reports*, /api/directions| API[HTTP API<br/>throttled]
+  CF -->|/api/ai/*, /api/reports*, /api/proposals*, /api/directions| API[HTTP API<br/>throttled]
   API --> L[Lambda alias live<br/>nodejs22.x arm64]
   L --> G[Bedrock Guardrails<br/>ApplyGuardrail]
   L --> R[Rekognition<br/>photo moderation]
   L --> GW[CendekiAwan gateway<br/>Claude Haiku 5.5]
   L -.fallback.-> BR[Bedrock Converse<br/>Claude Haiku 4.5]
   L -.optional, not used by the app.-> ORS[openrouteservice<br/>/api/directions]
-  L --> D[(DynamoDB reports<br/>PITR, TTL counters)]
+  L --> D[(DynamoDB reports and proposal versions<br/>PITR, TTL counters)]
   L --> S3P
   L --> CW[CloudWatch logs 7 days<br/>alarms] --> SNS[SNS email]
   BUD[AWS Budgets USD 20] --> EM[Email]
@@ -109,7 +111,11 @@ Lambda accepts only listed fields, applies the 800-character note limit, removes
 
 The regex redaction in `core.mjs` still runs first (email, phone, IC, and now card numbers, also in street names and the report source), so Malaysian IC numbers and contact details are removed even if the guardrail is down. If a guardrail call fails, text carries on with the regex-redacted note. Logs record only the stage and policy names, never report text. CloudWatch alarms (to the `hush-alerts` SNS topic, optional `AlertEmail` parameter) cover guardrail failures, bursts of interventions and Lambda errors.
 
-Guardrail definition changes need a new version: edit the `Description` of `GuardrailVersion` in the template. **Photos** are screened by Amazon Rekognition `DetectModerationLabels` (`backend/ai/moderation.mjs`), not by the guardrail, because ap-southeast-5 has no image filters and `ApplyGuardrail` refuses image blocks. A photo that shows explicit content, nudity, violence, visually disturbing content, hate symbols or rude gestures (confidence 80 or more) is refused with a 422 and never stored. If Rekognition fails, the photo is refused too, so an unscreened photo is never stored. It is on through `PHOTO_MODERATION=on`, set in the template. It does not detect faces or number plates; the form still only asks residents to avoid them.
+Guardrail definition changes need a new version: edit the `Description` of `GuardrailVersion` in the template. **Photos** are screened by Amazon Rekognition `DetectModerationLabels` (`backend/ai/moderation.mjs`), not by the guardrail, because ap-southeast-5 has no image filters and `ApplyGuardrail` refuses image blocks. A photo that shows explicit content, nudity, violence, visually disturbing content, hate symbols or rude gestures (confidence 80 or more) is refused with a 422 and never stored. If Rekognition fails, the photo is refused too, so an unscreened photo is never stored. It is on through `PHOTO_MODERATION=on`, set in the template. It does not detect faces or number plates; the form still only asks residents to avoid them. **Unrelated photos** (a pet, a meme, a screenshot, food, a selfie) are refused too, with 422 `photo_unrelated` and nothing stored, in two layers:
+1. Rekognition `DetectLabels`, run alongside moderation, refuses a photo whose labels include no street scene. The street-scene labels are listed in `STREET_LABELS` and also cover damage close-ups such as concrete, rubble and puddles. If this call fails, the photo is not refused for it; moderation still fails closed. Set `PHOTO_RELEVANCE=off` to switch this layer off.
+2. The AI triage returns `photo_relevant`; "no" refuses the photo both on **Check my report with AI** and when the report is saved.
+
+The resident app then shows the reason with a **Remove photo** button. A street photo that shows a different problem from the note is not refused; it is flagged as before.
 
 **Tested on the sandbox account (16 Dec 2026)** with a throwaway guardrail built from the template's policies, since deleted: 29 live `ApplyGuardrail` cases, read with the real `readGuardrail` code.
 - Passed as expected (27 of 29): normal Malay and English notes, a traffic near-miss, an angry but legitimate note, a note mentioning the council budget, street names that are people's names; hate, insults, sexual content, a violence threat and misconduct refused; English prompt attacks, weather, discount and politics held; IC (with and without dashes), card number and expiry, phone, email, password and PIN masked; grounded summary passed, invented facts and an irrelevant answer failed the grounding check.
@@ -126,9 +132,13 @@ On the deployed site, resident reports are shared through CloudFront → API Gat
 - **New report** (`POST /api/reports`, throttled to 2 per second, burst 5): same limits as the local version (Brickfields bounds, 800-character note). Lambda removes email addresses, phone numbers and Malaysian IC numbers from the note before saving, then runs AI triage against that street's existing reports in DynamoDB and saves the result (category, keywords, urgency and its reason, language, English summary, likely duplicate, reply, model). If the AI fails or takes over 15 seconds, the report is still saved with the resident's chosen type and triage marked unavailable. No names, contact details or IP addresses are stored.
 - **Me too** (`POST /api/reports/{id}/me-too`): an atomic count, one per browser (a random browser id kept in localStorage and checked by DynamoDB).
 - **Draft proposal** reads the street's report counts and notes from DynamoDB, not from the browser.
-- **Photos** (optional, Take photo or Choose photo). The resident app shrinks a photo to at most 1,000 px and re-encodes it as JPEG under about 380 KB, then sends it with the report. Lambda accepts only JPEG, removes all metadata segments (EXIF, including GPS position, camera and time, and comments), stores it in a private S3 bucket (`PhotosBucket`, separate from the site bucket so deploys never delete photos) as `report-photos/<report id>.jpg`, and saves only that key in DynamoDB. CloudFront serves it at `/report-photos/<report id>.jpg` to the resident's report view and the planner. Photos are not sent to the AI. The form asks residents to avoid faces and car plates.
-- **Not in this release:** staff sign-in. Status and reply changes return 403 on the deployed site and the planner shows "Staff sign-in coming soon".
+- **Photos** (optional, Take photo or Choose photo). The resident app shrinks a photo to at most 1,000 px and re-encodes it as JPEG under about 380 KB, then sends it with the report. Lambda accepts only JPEG, removes all metadata segments (EXIF, including GPS position, camera and time, and comments), stores it in a private S3 bucket (`PhotosBucket`, separate from the site bucket so deploys never delete photos) as `report-photos/<report id>.jpg`, and saves only that key in DynamoDB. CloudFront serves it at `/report-photos/<report id>.jpg` to the resident's report view and the planner. A photo attached to a report is sent with the note to the AI check and screened by Rekognition; proposal drafts and digests never use photos. The form asks residents to avoid faces and car plates, and its **How your report is used** notice says what is sent where.
+- **Staff access code, not staff accounts.** Council staff change a report's status and reply with `PATCH /api/reports/{id}`, which needs the header `x-staff-code` to match the `STAFF_CODE` repository secret (passed to the stack as the `StaffCode` parameter). The planner asks for the code once and remembers it in that browser. With no code set, changes return 403. Wrong codes are limited to 20 an hour across the site and the route is throttled. For a pitch, the repository variable `STAFF_OPEN=on` lets anyone make staff changes with no code (the planner then never asks, and shows a red notice that editing is open); `/api/ai/health` reports `staff_editing: open_demo` while it is on. It only takes effect on a stack deployed with `DeployStage=demo`, the default; set the repository variable `DEPLOY_STAGE=production` and the Lambda ignores `STAFF_OPEN`, so open editing cannot be switched on there by mistake. The same check guards shared proposals. The code is one shared code, not per-person accounts, so it does not say who made a change; it is the simplest control that keeps residents out, and real staff accounts (for example Amazon Cognito) are the next step before a council uses it.
 - **Seed data:** `hush/scripts/seed-reports.mjs` writes the seven seeded street concerns. The deploy workflow runs it only when the table is empty, and each write is conditional on the id, so a new sandbox gets the same starting data. Seeded concerns are sample planning activity, not verified field reports.
+
+## Shared proposals and the implementation view
+
+Pressing **Draft proposal** on a Brickfields street saves the AI draft as that street's shared proposal (DynamoDB, append-only versions; one proposal per street, and drafting again adds a version). Code finds the street's problems (stretches with little estimated shade, footpath damage from `broken` reports), places new trees, shade sails and footpath repairs clear of buildings, crossings, roads and the walking line, and writes a problem-to-fix table for each. Council staff ask for changes in plain words in the same card. The AI returns item-level operations (move these trees to S3–S5, replace the sail with trees, add a repair…). Code carries them out and shows a preview (items added, moved and removed, cost, shade before and after, new or resolved issues), and nothing is saved until staff accept it. Publishing is a separate step. The implementation view (`map-3d.html`, linked as **Implementation view** in the planner header) lists published proposals and shows any saved version in 3D. Existing trees are muted, and new trees and sails carry a ring and a NEW tag. Before/After toggles a damaged footpath to a repaired one, and screens wider than 768 px add a side-by-side swipe. A "What changes after" panel lists the benefits with what each is based on. Details, limits and the test report: [docs/proposals-and-3d.md](docs/proposals-and-3d.md).
 
 ## Deploy to AWS
 
@@ -155,7 +165,7 @@ Every deploy publishes a numbered Lambda version behind the alias `live`, and th
 |---|---|
 | Monthly budget (AWS Budgets, `BudgetUsd`) | USD 20, email at 50% and 75% of actual spend, credits not netted off |
 | AI calls per day, all routes (`AI_DAILY_LIMIT`) | 400, then 503 "The AI has reached its limit for today" (reports still save) |
-| Tokens per answer | triage 1,500, digest 1,500, proposal 2,000 |
+| Tokens per answer | triage 1,500, digest 1,500, proposal 2,000, proposal change 1,500 (at most 12 operations) |
 | `/api/directions` (`ORS_DAILY_LIMIT`, optional endpoint) | 1,500 uncached calls a day, then 503 "Walking directions have reached their limit for today"; cached answers do not count |
 | API throttle | 5 requests per second, burst 10, lower on the AI and directions routes (directions: 1 per second, burst 3) |
 | "Me too" | one per browser, 20 per report per hour |
@@ -173,7 +183,9 @@ cd hush
 node serve.mjs . 8765
 ```
 
-Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Plans and the budget flow always stay in the browser. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
+Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Locally, plans and the budget flow stay in the browser. On the deployed site a saved plan is also shared as a proposal.
+
+To try the shared proposals, AI changes and the implementation view without AWS, run `node hush/scripts/dev-api.mjs` and open `http://127.0.0.1:8790/v2-map.html?portal=brickfields&street=Jalan%20Berhala` (or `Jalan%20Scott`). It runs the real Lambda handler with an in-memory table, seeds the app's street reports and two proposals through the real routes (Jalan Scott: little shade; Jalan Berhala: little shade and a reported damaged footpath), and uses a **scripted** stand-in for the model that only understands the example requests, so it tests the screens, not the AI. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
 
 ## License
 

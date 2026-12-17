@@ -619,8 +619,8 @@ async function runAiCheck(){const d=S.draft;if(!d||!aiClient||(d.triage&&d.triag
  d.triage={state:'loading'};updateAiBox();
  try{const existing=await existingForStreet(road);
   const data=await aiClient.callAi('triage',{note,street:road,...(photo?{photo}:{}),...(SHARED?{}:{existing})});
-  if(S.draft!==d)return;d.triage={state:'done',result:data.result,model:data.model_name,note,photo};
- }catch(err){if(S.draft!==d)return;d.triage={state:'error',error:err.message};}
+  if(S.draft!==d)return;d.triage={state:'done',result:data.result,note,photo};
+ }catch(err){if(S.draft!==d)return;d.triage={state:'error',error:err.message,code:err.code};}
  updateAiBox();}
 function aiBoxHtml(){const d=S.draft;if(!d)return'';
  if(!SHARED)return'<p class="note-foot">The AI check runs on the deployed site. Your report can still be sent without it.</p>';
@@ -629,9 +629,10 @@ function aiBoxHtml(){const d=S.draft;if(!d)return'';
  const ready=(d.note.trim().length>=3||!!d.photo)&&!!d.road;
  let body='';
  if(loading)body='<p class="note-foot" role="status">Checking your report…</p>';
+ else if(t&&t.state==='error'&&t.code==='photo_unrelated')body=`<p class="route-error" role="alert">${esc(t.error)}</p><button type="button" class="pill" data-act="removePhoto">Remove photo</button>`;
  else if(t&&t.state==='error')body=`<p class="route-error" role="alert">${esc(t.error)}</p>`;
  else if(current){const r=t.result,differs=KIND[r.category]&&r.category!==d.kind;
-  body=`<div class="ai-card"><small>AI check${t.model?` · ${esc(t.model)}`:''}</small><p><b>For the council:</b> ${esc(r.english_summary)}</p>${r.photo_summary?`<p><b>In your photo:</b> ${esc(r.photo_summary)}</p>`:''}${differs?`<p>This sounds like “${esc(KIND[r.category].l)}”. <button type="button" class="link-btn" data-ai-kind="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></p>`:''}${r.possible_duplicate_of?'<p>This may already be reported on this street.</p>':''}<p class="note-foot">The check is written by AI and can be wrong. Read it before you submit.</p></div>`;}
+  body=`<div class="ai-card"><small>Report check</small><p><b>For the council:</b> ${esc(r.english_summary)}</p>${r.photo_summary?`<p><b>In your photo:</b> ${esc(r.photo_summary)}</p>`:''}${differs?`<p>This sounds like “${esc(KIND[r.category].l)}”. <button type="button" class="link-btn" data-ai-kind="${esc(r.category)}">Change to ${esc(KIND[r.category].l)}</button></p>`:''}${r.possible_duplicate_of?'<p>This may already be reported on this street.</p>':''}<p class="note-foot">The check is written by AI and can be wrong. Read it before you submit.</p></div>`;}
  return `${body}<button type="button" class="pill" data-act="aiCheck" ${ready&&!loading?'':'disabled'}>${current?'Check again':'Check with AI'}</button>`;}
 function updateAiBox(){const el=$('#ai-box');if(el)el.innerHTML=aiBoxHtml();}
 async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)return;
@@ -639,6 +640,8 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
  try{const res=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({kind:d.kind,coordinates:d.coordinates,road_name:d.road,note:d.note.trim(),photo:d.photo||null,source:'Maps app'})});
   const body=await res.json().catch(()=>({}));
+  // A photo that shows no street is refused before anything is saved: show the reason with Remove photo.
+  if(body.code==='photo_unrelated'){d.triage={state:'error',error:body.error,code:body.code};S.sending=false;render();return;}
   if(!res.ok||!body.report)throw Error(body.error||'Could not send the report. Try again.');
   const r=body.report;
   const rec={id:r.id,kind:r.kind,road:r.road_name||d.road,note:d.note.trim(),createdAt:r.created_at||new Date().toISOString(),

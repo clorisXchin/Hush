@@ -2,13 +2,24 @@ import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import * as THREE from 'three';
 import { budgetMin, budgetMax, defaultBudget, planForBudget, fixedPlanForBudget } from './v2-street-plan.mjs';
 import { featuredStreetName } from './v2-street-priority.mjs';
+import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.mjs';
+import { HOURS, findConflicts, shadeAnalysis, shadeByHour } from './v2-shade.mjs';
+import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems } from './v2-site.mjs';
 
 const $ = id => document.getElementById(id);
 const center = [101.6862, 3.1312];
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/bright';
 const previewMode = new URLSearchParams(location.search).get('preview') === 'featured';
 const requestedBudget = Number(new URLSearchParams(location.search).get('budget'));
 const previewBudget = Number.isFinite(requestedBudget) && requestedBudget >= budgetMin && requestedBudget <= budgetMax ? requestedBudget : defaultBudget;
 const requestedPlan = new URLSearchParams(location.search).get('plan');
+// Implementation view: one saved proposal version, opened from the council's proposal list.
+const proposalId = new URLSearchParams(location.search).get('proposal');
+const proposalVersion = new URLSearchParams(location.search).get('version');
+// On the shared site, the 3D page without a proposal lists the published proposals; a page with no server
+// keeps showing the items saved in this browser by the 2D editor.
+const sharedSite = typeof window.HUSH_CONFIG?.aiApiBase === 'string';
+const listMode = !proposalId && !previewMode && sharedSite;
 const names = { tree: 'Tree', sail: 'Shade sail', crossing: 'Raised crossing', light: 'Street light' };
 const colors = { tree: '#287a51', sail: '#cc813d', crossing: '#b65745', light: '#416d9a' };
 const status = message => { $('status').textContent = message; $('status').hidden = false; };
@@ -21,6 +32,7 @@ let buildings = [];
 let previewRoad;
 let map;
 let objects;
+let compare = null;
 
 function objectFor(item) {
   const group = new THREE.Group();
@@ -32,10 +44,11 @@ function objectFor(item) {
     return part;
   };
   if (item.kind === 'tree') {
-    const trunk = mesh(new THREE.CylinderGeometry(.19, .27, 3.1, 8), '#795f42', 0, 0, 1.55);
+    // Existing (mapped) trees are muted grey-green; new trees are bright green, so the two never look alike.
+    const trunk = mesh(new THREE.CylinderGeometry(.19, .27, 3.1, 8), item.existing ? '#8b7d6b' : '#795f42', 0, 0, 1.55);
     trunk.rotation.x = Math.PI / 2;
     for (const [x, y, z, radius] of [[0, 0, 4.0, 1.7], [-.8, .3, 3.5, 1.25], [.8, -.2, 3.6, 1.25]]) {
-      mesh(new THREE.IcosahedronGeometry(radius, 1), '#378b58', x, y, z);
+      mesh(new THREE.IcosahedronGeometry(radius, 1), item.existing ? '#7f9a83' : '#2fbf5b', x, y, z);
     }
   } else if (item.kind === 'sail') {
     for (const [x, y] of [[-3, -2], [3, -2], [0, 3]]) {
@@ -55,6 +68,8 @@ function objectFor(item) {
     mesh(new THREE.BoxGeometry(1.5, .42, .2), '#f8e6a4', .7, 0, 5.95);
   }
   if (item.kind === 'tree' && item.maturity === 'young') group.scale.setScalar(.65);
+  if (item.kind === 'tree' && item.maturity === 'mature') group.scale.setScalar(1.9);
+  if (Number.isFinite(item.bearing)) group.rotation.z = -item.bearing * Math.PI / 180;
   return group;
 }
 
@@ -71,7 +86,7 @@ function inBuilding(point) {
   });
 }
 
-function makeObjectsLayer() {
+function makeObjectsLayer(initial = () => proposals) {
   const origin = maplibregl.MercatorCoordinate.fromLngLat(center, 0);
   const scale = origin.meterInMercatorCoordinateUnits();
   return {
@@ -103,7 +118,7 @@ function makeObjectsLayer() {
         }
         currentMap.triggerRepaint();
       };
-      this.setItems(proposals);
+      this.setItems(initial());
     },
     render(gl, options) {
       const transform = new THREE.Matrix4().makeTranslation(origin.x, origin.y, origin.z)
@@ -125,10 +140,11 @@ async function api(path) {
 function renderRecords() {
   const points = proposals.filter(item => names[item.kind] && Array.isArray(item.coordinates));
   map.getSource('fixes').setData(collection(points.map(item => feature(item.id,
-    { type: 'Point', coordinates: item.coordinates }, { kind: item.kind, status: item.status || 'proposed' }))));
+    { type: 'Point', coordinates: item.coordinates }, { kind: item.kind, status: item.status || 'proposed', existing: Boolean(item.existing) }))));
   map.getSource('reports').setData(collection(reports.filter(item => Array.isArray(item.coordinates)).map(item => feature(item.id,
     { type: 'Point', coordinates: item.coordinates }, { kind: item.kind, status: item.status, road: item.road_name || 'Brickfields' }))));
   objects?.setItems(proposals);
+  compare?.sync();
 }
 
 async function refreshRecords() {
@@ -178,6 +194,20 @@ async function init() {
   const data = await response.json();
   buildings = data.buildings;
   let cameraCenter = [101.6855, 3.1305];
+  let simulation = null;
+  if (proposalId) {
+    status('Loading proposal…');
+    document.querySelectorAll('.legacy-action').forEach(link => { link.hidden = true; });
+    $('returnToV2').hidden = false;
+    try {
+      const query = proposalVersion ? `?version=${encodeURIComponent(proposalVersion)}` : '';
+      simulation = await api(`/api/proposals/${encodeURIComponent(proposalId)}${query}`);
+      cameraCenter = pointAlong(simulation.selected.plan.corridor, .5).coordinates;
+    } catch (error) {
+      console.error(error);
+      status('This proposal could not be loaded. Check the link, or open it again from Proposals.');
+    }
+  }
   if (previewMode) {
     const length = road => road.coordinates.slice(1).reduce((sum, point, index) =>
       sum + Math.hypot(point[0] - road.coordinates[index][0], point[1] - road.coordinates[index][1]), 0);
@@ -195,10 +225,11 @@ async function init() {
       }
     });
   }
+  if (listMode) { $('returnToV2').hidden = false; document.querySelectorAll('.legacy-action').forEach(link => { link.hidden = true; }); }
   map = new maplibregl.Map({
-    container: 'map', style: 'https://tiles.openfreemap.org/styles/bright',
-    center: cameraCenter, zoom: previewMode ? 18.6 : 16.8,
-    pitch: previewMode ? 0 : 62, bearing: previewMode ? 0 : -22, maxPitch: 80,
+    container: 'map', style: MAP_STYLE,
+    center: cameraCenter, zoom: simulation ? 18.3 : previewMode ? 18.6 : 16.8,
+    pitch: simulation ? 55 : previewMode ? 0 : 62, bearing: previewMode ? 0 : -22, maxPitch: 80,
     canvasContextAttributes: { antialias: true },
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
@@ -241,6 +272,7 @@ async function init() {
   map.on('click', 'fix-hit', event => {
     const item = proposals.find(fix => fix.id === event.features?.[0]?.id);
     if (!item) return;
+    if (item.detail) { showDetail(item.title || names[item.kind], item.detail); return; }
     showDetail(names[item.kind], inBuilding(item.coordinates) ? 'Location overlaps a mapped building footprint. Check placement on the 2D map.'
       : `${item.status || 'Proposed'} · ${Number(item.coordinates[1]).toFixed(5)}, ${Number(item.coordinates[0]).toFixed(5)}`);
   });
@@ -253,6 +285,9 @@ async function init() {
     map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
   }
+  if (simulation) { startSimulation(simulation, data, firstLabel); return; }
+  if (proposalId) return;
+  if (listMode) { await startList(); return; }
   await refreshRecords();
   if (previewMode) {
     map.easeTo({ pitch: 62, bearing: -24,
@@ -261,6 +296,344 @@ async function init() {
     window.addEventListener('storage', event => { if (event.key === 'hush-team-local-v2') refreshRecords(); });
     window.addEventListener('focus', refreshRecords);
     setInterval(refreshRecords, 20_000);
+  }
+}
+
+// ---- Implementation view ------------------------------------------------------------------------
+// Everything drawn here comes from the saved proposal version: the new trees, sails and footpath repairs,
+// their positions, the estimated shade, the problems they answer and the possible issues. Before shows the
+// street as it is (mapped trees, damaged footpath); After adds the saved proposal. The camera is shared.
+const SEVERITY_COLOURS = { high: '#b3261e', medium: '#d08a1f', low: '#6b8f7b', info: '#9aa7a1' };
+const SOURCES = { ai_generated: 'created with AI draft', plan: 'created from street plan', ai_refined: 'changed with AI', restored: 'restored' };
+const pct = value => value === null || value === undefined ? '–' : `${Math.round(value)}%`;
+const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
+const ring = points => ({ type: 'Polygon', coordinates: [[...points, points[0]]] });
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+function existingTreeItems(data) {
+  return data.trees.map((point, index) => ({ id: `mapped-${index}`, kind: 'tree', existing: true, coordinates: point,
+    title: 'Existing tree', detail: 'Mapped from OpenStreetMap. Shown in both Before and After.' }));
+}
+
+function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
+  const plan = selected.plan;
+  const scene = sceneFromPlan(plan);
+  const site = localSite(siteFromMap(data), plan.corridor);
+  const state = { scenario: 'proposed', hour: 12, shade: true, trees: true, sails: true, issues: true };
+  const inputs = { plan, buildings: data.buildings, mappedTrees: data.trees };
+  const hourly = shadeByHour(inputs);
+  const table = shadeTable(plan, site, HOURS);
+  const issues = findConflicts({ plan, buildings: data.buildings, crossings: data.crossings,
+    otherRoads: data.roads.filter(road => !road.walkable) });
+  const existingTrees = existingTreeItems(data);
+  const newTrees = scene.trees.map(tree => ({ ...tree, title: `New tree ${tree.id}`,
+    detail: `${tree.species}, ${tree.maturity} (assumed ${tree.height_m} m tall, crown ${tree.radius_m * 2} m wide), ${Math.abs(tree.offset_m)} m from the walkway centreline. Shown in After only.` }));
+  const newSails = scene.sails.map(sail => ({ ...sail, title: `New shade sail ${sail.id}`,
+    detail: `${sail.width_m} m × ${sail.length_m} m at about ${sail.height_m} m high, ${Math.abs(sail.offset_m)} m from the walkway centreline. Shown in After only.` }));
+  const sets = { existingTrees, trees: newTrees, sails: newSails };
+
+  // The mapped trees are drawn as muted 3D models instead of dots here.
+  map.setLayoutProperty('mapped-trees', 'visibility', 'none');
+  map.addSource('sim-corridor', { type: 'geojson', data: feature('corridor', { type: 'LineString', coordinates: plan.corridor }) });
+  map.addLayer({ id: 'sim-corridor', type: 'line', source: 'sim-corridor', paint: {
+    'line-color': '#17332c', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-opacity': .7 } }, beforeLayer);
+  map.addSource('sim-repairs', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-repairs', type: 'fill', source: 'sim-repairs', paint: {
+    'fill-color': ['match', ['get', 'state'], 'damaged', '#9a4a2c', '#7d8fa3'], 'fill-opacity': ['match', ['get', 'state'], 'damaged', .55, .8] } }, beforeLayer);
+  map.addLayer({ id: 'sim-repairs-edge', type: 'line', source: 'sim-repairs', paint: {
+    'line-color': ['match', ['get', 'state'], 'damaged', '#6e2a14', '#4c5d70'], 'line-width': 2,
+    'line-dasharray': ['match', ['get', 'state'], 'damaged', ['literal', [1.5, 1]], ['literal', [1, 0]]] } }, beforeLayer);
+  map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
+    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', 'proposed-sail', '#c77b2e', '#666'],
+    'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
+  map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4],
+    'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+  map.addSource('sim-issues', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-issues', type: 'circle', source: 'sim-issues', paint: {
+    'circle-radius': 11, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 3,
+    'circle-stroke-color': ['get', 'colour'] } });
+  // A ring on the ground and a NEW tag mark every new tree and sail, so even small young trees stand out.
+  map.addLayer({ id: 'sim-items', type: 'circle', source: 'fixes', filter: ['!=', ['get', 'existing'], true], paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 16, 5, 19, 11], 'circle-color': 'rgba(255,255,255,.55)',
+    'circle-stroke-width': 3, 'circle-stroke-color': ['match', ['get', 'kind'], 'sail', '#cc813d', '#0f8f86'] } }, 'fix-hit');
+  map.addLayer({ id: 'sim-new', type: 'symbol', source: 'fixes', filter: ['!=', ['get', 'existing'], true], minzoom: 17, layout: {
+    'text-field': 'NEW', 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, -1.7], 'text-allow-overlap': true },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': '#0f8f86', 'text-halo-width': 2.2 } });
+  map.addLayer({ id: 'sim-repair-label', type: 'symbol', source: 'sim-repairs', minzoom: 16.5, layout: {
+    'text-field': ['get', 'label'], 'text-size': 12, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
+    paint: { 'text-color': '#17332c', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } });
+  map.on('click', 'sim-issues', event => {
+    const issue = issues.find(item => item.id === event.features?.[0]?.properties?.id);
+    if (issue) showDetail(issue.title, issue.detail);
+  });
+  map.on('click', 'sim-repairs', event => {
+    const repair = scene.repairs.find(item => item.id === event.features?.[0]?.properties?.id);
+    if (!repair) return;
+    const length = Math.round(Math.abs(repair.to_m - repair.from_m));
+    showDetail(state.scenario === 'proposed' ? `Repaired footpath ${repair.id}` : 'Damaged footpath (reported)',
+      state.scenario === 'proposed' ? `${length} m replaced with a continuous, level surface, from ${Math.round(repair.from_m)} m to ${Math.round(repair.to_m)} m along the street.`
+        : `${length} m of footpath reported as damaged, from ${Math.round(repair.from_m)} m to ${Math.round(repair.to_m)} m along the street. Switch to After to see the repair.`);
+  });
+
+  $('legend').innerHTML = '<span><i class="dot existing"></i>Existing tree</span><span><i class="dot new-tree"></i>New tree</span>'
+    + '<span><i class="dot sail"></i>New shade sail</span><span><i class="swatch damaged"></i>Damaged path (Before)</span>'
+    + '<span><i class="swatch repaired"></i>Repaired path (After)</span><span><i class="dot shaded"></i>Walkway in shade</span>'
+    + '<span><i class="dot sunny"></i>Walkway in sun</span><span><i class="dot issue"></i>Possible issue</span>';
+  $('sim').hidden = false;
+  $('sim-title').textContent = plan.street;
+  $('returnToV2').href = `./v2-map.html?portal=brickfields&street=${encodeURIComponent(proposal.road_id || plan.street)}`;
+  $('returnToV2').textContent = 'Open in planner';
+  const published = proposal.published_version === selected.version;
+  $('sim-version').textContent = `Version ${selected.version} of ${proposal.current_version} · ${published ? 'Published' : 'Not published yet'}`;
+  const select = $('sim-version-select');
+  for (const version of [...versions].reverse()) {
+    const option = document.createElement('option');
+    option.value = String(version.version);
+    option.textContent = `Version ${version.version}${version.version === proposal.published_version ? ' (published)' : ''} · ${SOURCES[version.source] || version.source}`;
+    select.append(option);
+  }
+  select.value = String(selected.version);
+  select.addEventListener('change', () => {
+    const url = new URL(location.href);
+    url.searchParams.set('version', select.value);
+    location.assign(url.href);
+  });
+  $('sim-trees-label').textContent = `New trees (${scene.trees.length})`;
+  $('sim-sails-label').textContent = `New shade sails (${scene.sails.length})`;
+  const planRows = [
+    ['New trees', `${scene.trees.length}${scene.trees[0] ? ` · ${scene.trees[0].maturity}` : ''}`],
+    ['New shade sails', String(scene.sails.length)],
+    ['Footpath repairs', scene.repairs.length ? scene.repairs.map(item => `${Math.round(Math.abs(item.to_m - item.from_m))} m`).join(', ') : 'None'],
+    ['Budget', money(plan.budget_rm)], ['Estimated cost', money(plan.cost_rm)],
+    ['Timeline', plan.timeline_months ? `${plan.timeline_months} months` : 'Not set'],
+    ['Priority area', plan.priority_area || 'Not set'],
+    ...plan.accessibility_notes.map(note => ['Accessibility', note]),
+  ];
+  $('sim-plan').replaceChildren(...planRows.map(([label, value]) => {
+    const item = el('li');
+    item.append(el('span', '', label), el('b', '', value));
+    return item;
+  }));
+  const issueList = $('sim-issue-list');
+  if (!issues.length) issueList.append(el('li', '', 'No issues found by the geometry checks.'));
+  for (const issue of issues) {
+    const item = el('li');
+    const open = el('button', issue.severity);
+    open.type = 'button';
+    open.append(el('b', '', issue.title), el('small', '', issue.detail));
+    open.addEventListener('click', () => { setScenario('proposed'); map.flyTo({ center: issue.coordinates, zoom: 19 }); showDetail(issue.title, issue.detail); });
+    item.append(open);
+    issueList.append(item);
+  }
+
+  // Problems and fixes: the same tables as the proposal card, written from the numbers.
+  const { total } = corridorGeometry(plan.corridor);
+  const problems = $('sim-problems');
+  const explained = explainProblems(plan, site, table);
+  if (!explained.length) problems.append(el('p', 'sim-muted', 'No low-shade stretch or damaged footpath was found on this street.'));
+  for (const item of explained) {
+    const box = el('section', `sim-problem is-${item.type}`);
+    box.append(el('h3', '', `${item.problem_id} · ${item.rows.problem}`));
+    const list = el('dl');
+    for (const [key, label] of [['location', 'Location'], ['impact', 'Impact'], ['solution', 'Proposed solution'], ['how', 'How it fixes it'], ['outcome', 'Expected outcome']]) {
+      list.append(el('dt', '', label), el('dd', '', item.rows[key]));
+    }
+    const show = el('button', 'sim-show', 'Show on map');
+    show.type = 'button';
+    show.addEventListener('click', () => {
+      setScenario('proposed');
+      const middle = pointAlong(plan.corridor, total ? (item.from_m + item.to_m) / 2 / total : .5).coordinates;
+      map.flyTo({ center: middle, zoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
+    });
+    box.append(list, show);
+    problems.append(box);
+  }
+
+  const chart = $('sim-chart');
+  // Bars are scaled to the highest value of the day so small differences stay visible.
+  const top = Math.max(10, ...hourly.flatMap(row => [row.existing ?? 0, row.proposed ?? 0]));
+  chart.setAttribute('data-top', `${Math.round(top)}%`);
+  for (const row of hourly) {
+    const column = el('div');
+    column.title = `${row.hour}:00 · before ${pct(row.existing)}, after ${pct(row.proposed)}`;
+    column.innerHTML = `<i class="before" style="height:${(row.existing ?? 0) / top * 100}%"></i><i class="after" style="height:${(row.proposed ?? 0) / top * 100}%"></i><small>${row.hour}</small>`;
+    column.addEventListener('click', () => { state.hour = row.hour; $('sim-hour').value = String(row.hour); update(); });
+    chart.append(column);
+  }
+
+  function repairFeatures(scenario) {
+    return scene.repairs.map(repair => feature(repair.id, ring(repair.band), { id: repair.id, state: scenario === 'proposed' ? 'repaired' : 'damaged',
+      label: scenario === 'proposed' ? `Repaired, ${Math.round(Math.abs(repair.to_m - repair.from_m))} m` : 'Damaged footpath' }));
+  }
+  function shadeFeatures(scenario) {
+    const shade = shadeAnalysis({ ...inputs, hour: state.hour, scenario });
+    const shapes = state.shade ? shade.shapes.filter(shape => (state.trees || shape.type !== 'proposed-tree') && (state.sails || shape.type !== 'proposed-sail')) : [];
+    return { shade, shapes: collection(shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))),
+      walk: collection(state.shade ? (shade.samples || []).map((sample, index) => feature(index, { type: 'Point', coordinates: sample.coordinates }, { shaded: sample.shaded })) : []) };
+  }
+  // Swipe compare draws Before on a second map; this keeps both in step.
+  const view = { scene, sets, state, repairFeatures, shadeFeatures, issues };
+
+  function renderBenefits() {
+    const box = $('sim-benefits');
+    box.replaceChildren();
+    if (state.scenario !== 'proposed' && !compare?.active) { box.append(el('p', 'sim-muted', 'Switch to After to see what changes.')); return; }
+    for (const line of benefitsOf(plan, site, state.hour, table)) {
+      const item = el('div', 'sim-benefit');
+      item.append(el('span', '', line.label), el('strong', '', line.value), el('small', '', line.basis));
+      box.append(item);
+    }
+  }
+  function setScenario(scenario) { state.scenario = scenario; update(); }
+  function update() {
+    const proposed = state.scenario === 'proposed' || Boolean(compare?.active);
+    $('sim-existing').setAttribute('aria-pressed', String(!proposed));
+    $('sim-proposed').setAttribute('aria-pressed', String(proposed));
+    $('sim-hour-label').textContent = `${String(state.hour).padStart(2, '0')}:00`;
+    [...chart.children].forEach((column, index) => column.classList.toggle('is-now', HOURS[index] === state.hour));
+    const scenario = proposed ? 'proposed' : 'existing';
+    const drawn = shadeFeatures(scenario);
+    const row = hourly.find(item => item.hour === state.hour);
+    $('sim-before').textContent = pct(row?.existing);
+    $('sim-after').textContent = pct(row?.proposed);
+    map.getSource('sim-shade').setData(drawn.shapes);
+    map.getSource('sim-walk').setData(drawn.walk);
+    map.getSource('sim-repairs').setData(collection(repairFeatures(scenario)));
+    map.getSource('sim-issues').setData(collection(proposed && state.issues ? issues.filter(issue => issue.severity !== 'info').map(issue =>
+      feature(issue.id, { type: 'Point', coordinates: issue.coordinates }, { id: issue.id, colour: SEVERITY_COLOURS[issue.severity] })) : []));
+    proposals = viewItems(scenario, sets, state);
+    renderRecords();
+    renderBenefits();
+    if (drawn.shade.percent === null) status(drawn.shade.reason); else $('status').hidden = true;
+  }
+  $('sim-existing').addEventListener('click', () => { compare?.stop(); setScenario('existing'); });
+  $('sim-proposed').addEventListener('click', () => { compare?.stop(); setScenario('proposed'); });
+  $('sim-hour').addEventListener('input', event => { state.hour = Number(event.target.value); update(); });
+  for (const key of ['shade', 'trees', 'sails', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
+  view.update = update;
+  setupCompare(view);
+  update();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) map.easeTo({ bearing: -30, duration: 900 });
+}
+
+// Swipe compare (wider screens): a second map with the Before view sits under the main map, synced to
+// its camera; the divider clips the main (After) map so Before shows on the left. Set up in step order:
+// the second map loads only when compare is first switched on.
+function setupCompare(view) {
+  const toggle = $('sim-compare');
+  if (!toggle) return;
+  const wide = matchMedia('(min-width: 769px)');
+  const syncVisibility = () => { toggle.hidden = !wide.matches; if (!wide.matches && compare?.active) compare.stop(); };
+  wide.addEventListener('change', syncVisibility);
+  syncVisibility();
+  toggle.addEventListener('click', () => (compare?.active ? compare.stop() : start()));
+  let before = null, beforeObjects = null, position = .5;
+  const holder = $('compare'), divider = $('compare-divider'), main = $('map');
+  const show = visible => { holder.hidden = !visible; divider.hidden = !visible; };
+  const clip = () => {
+    const width = holder.clientWidth;
+    main.style.clipPath = `inset(0 0 0 ${Math.round(position * width)}px)`;
+    divider.style.left = `${position * 100}%`;
+    divider.setAttribute('aria-valuenow', String(Math.round(position * 100)));
+  };
+  const follow = () => before?.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  function drawBefore() {
+    if (!before?.getSource('b-shade')) return;
+    const drawn = view.shadeFeatures('existing');
+    before.getSource('b-shade').setData(drawn.shapes);
+    before.getSource('b-walk').setData(drawn.walk);
+    before.getSource('b-repairs').setData(collection(view.repairFeatures('existing')));
+    beforeObjects?.setItems(viewItems('existing', view.sets));
+  }
+  async function start() {
+    show(true);
+    if (!before) {
+      before = new maplibregl.Map({ container: 'map-before', style: MAP_STYLE, interactive: false, attributionControl: false,
+        center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), maxPitch: 80,
+        canvasContextAttributes: { antialias: true } });
+      await before.once('load');
+      const label = before.getStyle().layers.find(layer => layer.type === 'symbol')?.id;
+      before.addSource('b-buildings', { type: 'geojson', data: map.getSource('mapped-buildings').serialize().data });
+      before.addLayer({ id: 'b-buildings', type: 'fill-extrusion', source: 'b-buildings', paint: {
+        'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'height'], 4, '#d8d9cd', 40, '#bcc3b6', 150, '#9aa7a1'],
+        'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': .9 } }, label);
+      before.addSource('b-walks', { type: 'geojson', data: map.getSource('walks').serialize().data });
+      before.addLayer({ id: 'b-walks', type: 'line', source: 'b-walks', paint: {
+        'line-color': '#287a51', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 18, 6], 'line-opacity': .85 } });
+      before.addSource('b-repairs', { type: 'geojson', data: collection([]) });
+      before.addLayer({ id: 'b-repairs', type: 'fill', source: 'b-repairs', paint: { 'fill-color': '#9a4a2c', 'fill-opacity': .55 } }, label);
+      before.addLayer({ id: 'b-repairs-edge', type: 'line', source: 'b-repairs', paint: { 'line-color': '#6e2a14', 'line-width': 2, 'line-dasharray': [1.5, 1] } }, label);
+      before.addSource('b-shade', { type: 'geojson', data: collection([]) });
+      before.addLayer({ id: 'b-shade', type: 'fill', source: 'b-shade', paint: {
+        'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', '#666'],
+        'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, label);
+      before.addSource('b-walk', { type: 'geojson', data: collection([]) });
+      before.addLayer({ id: 'b-walk', type: 'circle', source: 'b-walk', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4], 'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+      beforeObjects = makeObjectsLayer(() => viewItems('existing', view.sets));
+      before.addLayer(beforeObjects, label);
+      map.on('move', follow);
+    }
+    compare.active = true;
+    toggle.setAttribute('aria-pressed', 'true');
+    toggle.textContent = 'Stop comparing';
+    before.resize(); follow(); drawBefore(); clip();
+    view.update();
+  }
+  let dragging = false;
+  const moveTo = clientX => { const box = holder.getBoundingClientRect(); position = Math.min(.95, Math.max(.05, (clientX - box.left) / box.width)); clip(); };
+  divider.addEventListener('pointerdown', event => { dragging = true; divider.setPointerCapture(event.pointerId); });
+  divider.addEventListener('pointermove', event => { if (dragging) moveTo(event.clientX); });
+  divider.addEventListener('pointerup', () => { dragging = false; });
+  divider.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { position = Math.min(.95, Math.max(.05, position + (event.key === 'ArrowLeft' ? -.05 : .05))); clip(); event.preventDefault(); }
+  });
+  window.addEventListener('resize', () => { if (compare?.active) clip(); });
+  compare = {
+    active: false,
+    sync: () => { if (compare?.active) drawBefore(); },
+    stop() {
+      if (!compare.active) return;
+      compare.active = false;
+      show(false);
+      main.style.clipPath = '';
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.textContent = 'Compare side by side';
+      view.update();
+    },
+  };
+}
+
+// Without a proposal in the link: the published proposals, for the implementation team.
+async function startList() {
+  const box = $('list');
+  box.hidden = false;
+  $('legend').hidden = true;
+  const list = $('list-items');
+  try {
+    const { proposals: all } = await api('/api/proposals');
+    const published = all.filter(item => item.published_version);
+    $('status').hidden = true;
+    if (!published.length) { list.append(el('li', 'sim-muted', 'No proposal has been published yet. The council publishes a version when it is ready for implementation.')); return; }
+    for (const item of published) {
+      const row = el('li');
+      const link = el('a', 'list-link');
+      link.href = `./map-3d.html?proposal=${encodeURIComponent(item.id)}&version=${item.published_version}`;
+      link.append(el('strong', '', item.street), el('small', '', `Published version ${item.published_version}${item.current_version > item.published_version ? ` · newer draft: version ${item.current_version}` : ''}`));
+      row.append(link);
+      list.append(row);
+    }
+  } catch (error) {
+    console.error(error);
+    status('Published proposals could not load. Refresh the page to try again.');
   }
 }
 

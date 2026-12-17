@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/*, /api/reports* and
-  /api/directions to an HTTP API and a Lambda function that calls Amazon Bedrock (with Guardrails),
-  Amazon Rekognition and openrouteservice (walking directions). Resident reports are shared in
-  DynamoDB; report photos go to a private S3 bucket.
+  Hush on AWS. S3 + CloudFront host the static site. CloudFront sends /api/ai/*, /api/reports*,
+  /api/proposals* and /api/directions to an HTTP API and a Lambda function that calls Amazon Bedrock
+  (with Guardrails), Amazon Rekognition and openrouteservice (walking directions). Resident reports and
+  council proposals are shared in DynamoDB; report photos go to a private S3 bucket.
 
 Parameters:
   GatewayModel:
@@ -51,6 +51,21 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional. Email address for CloudWatch alarm notifications (confirm the subscription email).
+  StaffCode:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Staff access code for changing report status and replies. Empty switches those changes off.
+  StaffOpen:
+    Type: String
+    Default: 'off'
+    AllowedValues: ['off', 'on']
+    Description: Demo switch. on lets anyone make staff changes with no code. Ignored when DeployStage is production.
+  DeployStage:
+    Type: String
+    Default: demo
+    AllowedValues: [demo, production]
+    Description: production ignores StaffOpen, so staff changes always need the access code.
   LocalDevOrigins:
     Type: CommaDelimitedList
     Default: http://127.0.0.1:8765,http://localhost:8765
@@ -365,6 +380,24 @@ Resources:
         'POST /api/ai/report-digest':
           ThrottlingRateLimit: 1
           ThrottlingBurstLimit: 2
+        'PATCH /api/reports/{id}':
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+        'POST /api/proposals':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+        'POST /api/proposals/{id}/refine':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+        'POST /api/proposals/{id}/versions':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+        'POST /api/proposals/{id}/restore':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+        'POST /api/proposals/{id}/publish':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
         # Each report is sorted by the AI at most once.
         'POST /api/reports/{id}/triage':
           ThrottlingRateLimit: 2
@@ -377,7 +410,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: !Ref LocalDevOrigins
         AllowMethods: [GET, POST, PATCH]
-        AllowHeaders: [content-type]
+        AllowHeaders: [content-type, x-staff-code]
         MaxAge: 600
 
   AiFunction:
@@ -387,7 +420,8 @@ Resources:
       Handler: index.handler
       Runtime: nodejs22.x
       Architectures: [arm64]
-      MemorySize: 256
+      # 512 MB for more CPU: proposal changes place trees and estimate shade on the server (docs/proposals-and-3d.md).
+      MemorySize: 512
       Timeout: 25
       # Every deploy publishes a numbered version behind the alias "live", so rollback is one command (README).
       AutoPublishAlias: live
@@ -405,6 +439,9 @@ Resources:
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
           GUARDRAIL_GROUNDING_MODE: !Ref GuardrailGroundingMode
           PHOTO_MODERATION: 'on'
+          STAFF_CODE: !Ref StaffCode
+          STAFF_OPEN: !Ref StaffOpen
+          DEPLOY_STAGE: !Ref DeployStage
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -429,7 +466,7 @@ Resources:
             # Rekognition does not support resource-level permissions for this action.
             - Sid: ModeratePhotos
               Effect: Allow
-              Action: rekognition:DetectModerationLabels
+              Action: [rekognition:DetectModerationLabels, rekognition:DetectLabels]
               Resource: '*'
             - Sid: InvokeFallbackInferenceProfile
               Effect: Allow
@@ -442,6 +479,9 @@ Resources:
                 - !Sub 'arn:aws:bedrock:*::foundation-model/${FallbackFoundationModelId}'
                 - !Sub 'arn:aws:bedrock:::foundation-model/${FallbackFoundationModelId}'
       Events:
+        Health:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: /api/ai/health, Method: GET }
         Triage:
           Type: HttpApi
           Properties:
@@ -487,6 +527,27 @@ Resources:
         WalkingDirections:
           Type: HttpApi
           Properties: { ApiId: !Ref AiApi, Path: /api/directions, Method: POST }
+        ProposalCreate:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals', Method: POST }
+        ProposalList:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals', Method: GET }
+        ProposalGet:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals/{id}', Method: GET }
+        ProposalRefine:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals/{id}/refine', Method: POST }
+        ProposalSave:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals/{id}/versions', Method: POST }
+        ProposalRestore:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals/{id}/restore', Method: POST }
+        ProposalPublish:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AiApi, Path: '/api/proposals/{id}/publish', Method: POST }
 
   AiFunctionLogs:
     Type: AWS::Logs::LogGroup
@@ -569,6 +630,7 @@ Resources:
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
             ResponseHeadersPolicyId: !Ref SecurityHeaders
           - PathPattern: /api/directions
+          - PathPattern: /api/proposals*
             TargetOriginId: ai-api
             ViewerProtocolPolicy: https-only
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]

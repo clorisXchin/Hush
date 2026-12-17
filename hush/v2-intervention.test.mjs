@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.mjs';
+import { shadeAnalysis, shadeByHour, findConflicts, HOURS } from './v2-shade.mjs';
+import { fixedPlanOptions } from './v2-street-plan.mjs';
+// The backend rules are pure, so the same file that saves proposals is used to build the test plans.
+import { buildPlan, validateCreate, validatePatch, applyPatch, UNIT, OPTIONS } from '../backend/ai/intervention.mjs';
+import { siteFromMap } from './v2-site.mjs';
+
+const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.meta.url)));
+const CORRIDOR = [[101.685, 3.130], [101.690, 3.130]];
+// The made-up street has nothing around it; the real-street test uses the Brickfields map.
+const EMPTY = { buildings: [], mappedTrees: [], crossings: [], otherRoads: [] };
+const plan = (extra = {}, corridor = CORRIDOR, option = 'c') =>
+  buildPlan(validateCreate({ street: 'Test', road_id: 'x', corridor, option_id: option, budget_rm: 15000, ...extra }), 'prop-00000000-0000-0000-0000-000000000000', { site: EMPTY, reports: [] });
+// Old whole-plan changes, read as operations as the server does.
+const change = (base, raw) => applyPatch(base, validatePatch(raw, base).patch, EMPTY).plan;
+
+test('the backend prices and plan options equal the planner packages', () => {
+  for (const option of fixedPlanOptions) {
+    const rules = OPTIONS[option.id];
+    assert.equal(rules.label, option.label);
+    const trees = option.items.find(item => item.id === 'trees'), sails = option.items.find(item => item.id === 'sail');
+    assert.equal(rules.trees, trees?.count ?? 0);
+    assert.equal(rules.sails, sails?.count ?? 0);
+    assert.equal(plan({}, CORRIDOR, option.id).cost_rm, option.cost, option.id);
+  }
+  assert.equal(UNIT.tree_rm, 500);
+});
+
+test('points along a street keep their order and sit to the side by the offset', () => {
+  const centre = pointAlong(CORRIDOR, .5, 0), left = pointAlong(CORRIDOR, .5, 3);
+  assert.ok(Math.abs(centre.coordinates[0] - 101.6875) < 1e-6);
+  assert.ok(Math.abs((left.coordinates[1] - centre.coordinates[1]) * 110574 - 3) < .05);
+  assert.ok(pointAlong(CORRIDOR, .2).coordinates[0] < pointAlong(CORRIDOR, .8).coordinates[0]);
+  assert.ok(corridorGeometry(CORRIDOR).total > 500);
+});
+
+test('the scene has exactly the trees and sails of the plan, so 12 trees draw 12 trees', () => {
+  assert.deepEqual([sceneFromPlan(plan()).trees.length, sceneFromPlan(plan()).sails.length], [8, 1]);
+  const twelve = change(plan(), { tree_count: 12 });
+  assert.equal(sceneFromPlan(twelve).trees.length, 12);
+  assert.equal(sceneFromPlan(change(twelve, { tree_count: 3 })).trees.length, 3);
+});
+
+test('proposed shade is never lower than existing and grows with more mature trees', () => {
+  const base = plan({}, CORRIDOR, 'a');
+  const existing = shadeAnalysis({ plan: base, hour: 12, scenario: 'existing' }).percent;
+  const proposed = shadeAnalysis({ plan: base, hour: 12, scenario: 'proposed' }).percent;
+  const many = shadeAnalysis({ plan: change(base, { tree_count: 30, tree_maturity: 'mature' }), hour: 12, scenario: 'proposed' }).percent;
+  assert.equal(existing, 0);
+  assert.ok(proposed >= existing);
+  assert.ok(many > proposed, `${many} > ${proposed}`);
+});
+
+test('a building shadow shades the walkway and the sail shades it too', () => {
+  const north = pointAlong(CORRIDOR, .5, 12).coordinates;
+  const building = { id: 'b', height: 30, coordinates: [[north[0] - .00005, north[1] - .00005], [north[0] + .00005, north[1] - .00005], [north[0] + .00005, north[1] + .00005], [north[0] - .00005, north[1] + .00005], [north[0] - .00005, north[1] - .00005]] };
+  const sailOnly = plan({}, CORRIDOR, 'b');
+  const without = shadeAnalysis({ plan: sailOnly, hour: 9, scenario: 'existing' }).percent;
+  const withSail = shadeAnalysis({ plan: sailOnly, hour: 12, scenario: 'proposed' }).percent;
+  assert.equal(without, 0);
+  assert.ok(withSail > 0);
+  assert.ok(Array.isArray(shadeAnalysis({ plan: sailOnly, buildings: [building], hour: 9 }).shapes));
+});
+
+test('a low sun gives no estimate rather than a wrong one', () => {
+  const result = shadeAnalysis({ plan: plan(), hour: 19, scenario: 'proposed' });
+  assert.equal(result.percent, null);
+  assert.ok(result.reason);
+});
+
+test('conflicts: a tree inside a building, a tree on the walkway line, a crossing and a road', () => {
+  const one = change(plan({}, CORRIDOR, 'a'), { tree_count: 1 });
+  // Checks run on the tree where code placed it.
+  const at = pointAlong(CORRIDOR, one.trees[0].along, one.trees[0].offset_m).coordinates;
+  const building = { id: 'b', height: 10, coordinates: [[at[0] - .00004, at[1] - .00004], [at[0] + .00004, at[1] - .00004], [at[0] + .00004, at[1] + .00004], [at[0] - .00004, at[1] + .00004], [at[0] - .00004, at[1] - .00004]] };
+  assert.ok(findConflicts({ plan: one, buildings: [building] }).some(item => item.type === 'building_overlap' && item.severity === 'high'));
+  const onWalkway = { ...one, trees: one.trees.map(tree => ({ ...tree, offset_m: .5 })) };
+  assert.ok(findConflicts({ plan: onWalkway }).some(item => item.type === 'walkway_obstruction'));
+  assert.equal(findConflicts({ plan: one }).some(item => item.type === 'walkway_obstruction'), false);
+  const crossing = at;
+  assert.ok(findConflicts({ plan: one, crossings: [crossing] }).some(item => item.type === 'crossing_clearance'));
+  const road = { coordinates: [[crossing[0] - .001, crossing[1] + .00002], [crossing[0] + .001, crossing[1] + .00002]] };
+  assert.ok(findConflicts({ plan: one, otherRoads: [road] }).some(item => item.type === 'road_access'));
+});
+
+test('a thin plan reports that much of the walkway stays in sun; trees add a maintenance note', () => {
+  const found = findConflicts({ plan: plan({}, CORRIDOR, 'a') });
+  assert.ok(found.some(item => item.type === 'still_exposed'));
+  assert.ok(found.some(item => item.type === 'maintenance'));
+  assert.deepEqual(found.map(item => item.severity), [...found.map(item => item.severity)].sort((a, b) => ['info', 'low', 'medium', 'high'].indexOf(b) - ['info', 'low', 'medium', 'high'].indexOf(a)));
+});
+
+test('on the real Brickfields data a plan can be shaded and checked without errors', () => {
+  const road = map.roads.filter(item => item.name === 'Jalan Scott' && item.walkable)[0];
+  const corridor = road.coordinates.slice(0, 120);
+  const real = buildPlan(validateCreate({ street: road.name, road_id: road.id, corridor, option_id: 'c', budget_rm: 15000 }), 'prop-00000000-0000-0000-0000-000000000000', { site: siteFromMap(map), reports: [] });
+  const hourly = shadeByHour({ plan: real, buildings: map.buildings, mappedTrees: map.trees });
+  assert.equal(hourly.length, HOURS.length);
+  for (const row of hourly) assert.ok(row.proposed >= row.existing, JSON.stringify(row));
+  const noon = hourly.find(row => row.hour === 12);
+  assert.ok(Number.isFinite(noon.existing) && Number.isFinite(noon.proposed));
+  const conflicts = findConflicts({ plan: real, buildings: map.buildings, crossings: map.crossings, otherRoads: map.roads.filter(item => !item.walkable).slice(0, 400) });
+  assert.ok(Array.isArray(conflicts));
+});

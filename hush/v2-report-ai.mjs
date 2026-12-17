@@ -3,7 +3,7 @@
 //    can sort by urgency and filter by keyword. Reports saved without them can be sorted once.
 // 2. Report digest: an AI summary of the newest shared reports, grouped into patterns that cite
 //    their source reports. It is read-only and never changes a report.
-import { aiAvailable, callAi, formatGeneratedAt } from './ai-client.mjs';
+import { aiAvailable, callAi } from './ai-client.mjs';
 
 export const URGENCY_LEVELS = ['high', 'medium', 'low'];
 const URGENCY_RANK = { high: 0, medium: 1, low: 2 };
@@ -141,9 +141,9 @@ export function renderDigest(container, { reports, shared, state, setState, open
   const row = node('div', 'workspace-digest-actions');
   row.append(action);
   section.append(row);
-  section.append(node('p', 'workspace-digest-disclosure', 'Report notes, street names, problem types, dates and support counts are sent to '
-    + 'Amazon Bedrock (Claude) to write the digest. Photos, names, replies and locations are not sent, and emails, phone and IC numbers are removed first.'));
-  if (state.status === 'loading') section.append(node('p', 'workspace-muted', 'Asking the AI. This takes up to 25 seconds.'));
+  section.append(node('p', 'workspace-digest-disclosure', 'Uses report notes, street names, problem types, dates and support counts. '
+    + 'Photos, reporter names, replies and locations are not used, and emails, phone and IC numbers are removed first.'));
+  if (state.status === 'loading') section.append(node('p', 'workspace-muted', 'Summarising the reports…'));
   if (state.status === 'error') section.append(node('p', 'workspace-error', state.error));
   if (state.status === 'ok') section.append(digestResult(state.data, { reports, openReport, clear: () => setState({ status: 'idle' }) }));
   container.append(section);
@@ -154,10 +154,10 @@ function digestResult(data, { reports, openReport, clear }) {
   const known = new Set(reports.map(report => report.id));
   const box = node('div', 'workspace-digest-result');
   box.setAttribute('role', 'region');
-  box.setAttribute('aria-label', 'AI-generated report digest');
+  box.setAttribute('aria-label', 'Report summary');
   const count = data.reports_included;
   box.append(node('p', 'workspace-digest-badge',
-    `AI-generated · ${formatGeneratedAt(data.generated_at)} · ${count} report${count === 1 ? '' : 's'} · not an official update`));
+    `AI summary of ${count} report${count === 1 ? '' : 's'} · not an official update`));
   box.append(node('p', 'workspace-digest-overview', result.overview));
   if (result.insufficient_information) box.append(node('p', 'workspace-muted', 'Not enough information to find patterns.'));
   if (result.patterns.length) {
@@ -184,7 +184,7 @@ function digestResult(data, { reports, openReport, clear }) {
     box.append(list);
   }
   if (result.limitations) box.append(node('p', 'workspace-muted', `Limitations: ${result.limitations}`));
-  box.append(node('p', 'workspace-muted', `Written by ${data.model_name}${data.cached ? ' (saved digest: the reports have not changed since)' : ''}. `
+  box.append(node('p', 'workspace-muted', `${data.cached ? 'The reports have not changed since this summary was written. ' : ''}`
     + 'Patterns describe what residents reported and do not change any report.'));
   box.append(button('Clear digest', clear, 'workspace-secondary'));
   return box;

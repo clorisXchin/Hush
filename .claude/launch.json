@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "hush-local-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["hush/scripts/dev-api.mjs", "8790"],
+      "port": 8790
+    }
+  ]
+}
