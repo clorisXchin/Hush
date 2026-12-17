@@ -18,6 +18,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 @media (max-width:500px){body{background:#fff}.phone{width:100vw;height:100dvh;border-radius:0;box-shadow:none;transform:none!important}}
 #map{position:absolute;inset:0;z-index:0}
 .gm-pin{background:none;border:0}
+.route-tag{background:none;border:0}
+.route-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 9px;border-radius:10px;background:#fff;color:#202124;font:600 12px/1.3 Roboto,Arial,sans-serif;box-shadow:0 1px 4px rgba(32,33,36,.28);opacity:.8}
+.route-label.on{opacity:1;box-shadow:0 0 0 2px #1a73e8,0 1px 4px rgba(32,33,36,.28)}
+.route-label.above{transform:translate(-50%,calc(-100% - 10px))}
+.route-label.below{transform:translate(-50%,10px)}
+.route-label small{display:block;font-weight:400;font-size:11px;color:#5f6368}
 .leaflet-control-attribution{font-size:9px}
 .status{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
 .sicons{display:flex;gap:6px;align-items:center}
@@ -257,6 +263,25 @@ let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
   html:`<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big?'#c5221f':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>`});}
+// Shaded stretches use the blue and sunny stretches the orange from the navigation screen. Shaded stretches are drawn thicker.
+const SHADE_WEIGHT={shade:10,sun:5};
+// Splits a route into runs of shaded and sunny stretches. A run can start partway along the route (startAt, startPt).
+function shadeRuns(coords,shade,startAt=0,startPt=null){
+ const runs=[];
+ for(let k=startAt;k<coords.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
+  const from=k===startAt&&startPt?startPt:coords[k];
+  if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
+  runs.at(-1).pts.push(coords[k+1]);}
+ return runs;}
+function drawShadedRoute(route,selected){
+ for(const run of shadeRuns(route.coordinates,route.segmentShade||[]))
+  routeLines.push(L.polyline(run.pts.map(ll),{color:SHADE_COLOUR[run.kind],weight:SHADE_WEIGHT[run.kind],opacity:selected?1:.45,lineCap:'round',lineJoin:'round'}).addTo(map));}
+// Route name, distance, time and shade, placed at the midpoint of the route. side ('above' or 'below') sets where the box sits relative to that point.
+function routeMidpoint(route){const cum=routeCum(route);return pointAt(route,cum,cum.at(-1)/2).point;}
+function routeLabelMarker(route,selected,side='above'){
+ return L.marker(ll(routeMidpoint(route)),{interactive:false,keyboard:false,
+  icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],
+   html:`<div class="route-label ${selected?'on ':''}${side}"><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min · ${route.shadePercent}% shaded</small></div>`})});}
 function syncMap(){
  markers.forEach(m=>m.remove());markers=[];
  if(youDot){youDot.remove();youDot=null;}
@@ -271,8 +296,11 @@ function syncMap(){
  if(!(s==='nav'&&walk))youDot=L.circleMarker(ll(S.pos),{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);
  if(s==='route'||(s==='nav'&&!walk)){const p=byId(S.destId);
   if(p){const real=walkRoutes(p),sel=real.find(r=>r.id===S.mode);
-   if(sel){for(const r of real)if(r!==sel)routeLines.push(L.polyline(r.coordinates.map(ll),{color:'#9aa0a6',weight:5,opacity:.9}).addTo(map));
-    routeLines.push(L.polyline(sel.coordinates.map(ll),{color:'#1a73e8',weight:7,opacity:1}).addTo(map));}
+   if(sel){
+    for(const r of real)if(r!==sel)drawShadedRoute(r,false);
+    drawShadedRoute(sel,true);
+    const northmost=[...real].sort((a,b)=>routeMidpoint(b)[1]-routeMidpoint(a)[1])[0];
+    for(const r of real)routeLines.push(routeLabelMarker(r,r===sel,r===northmost?'above':'below').addTo(map));}
    else routeLines.push(L.polyline([ll(S.pos),ll(p.c)],{color:'#1a73e8',weight:6,opacity:.9,dashArray:'0.1 9',lineCap:'round'}).addTo(map));}}
 }
 function centreAbove(latlng,zoom,px){const p=map.project(latlng,zoom).add(L.point(0,px));return map.unproject(p,zoom);}
@@ -524,7 +552,7 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
 const WALK_M_PER_MIN=80;
 const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e'};
-let walk=null,walkTimer=null,walkMarker=null,walkLayers=[];
+let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[];
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
  while(i<cum.length-1&&cum[i]<d)i++;
@@ -545,10 +573,12 @@ function startWalk(route){stopWalk();
  walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
   playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false};
  walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon(),interactive:false,keyboard:false}).addTo(map);
+ walkLabel=routeLabelMarker(route,true).addTo(map);
  walkTimer=setInterval(walkTick,250);}
 function stopWalk(){if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
  walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
+ if(walkLabel){walkLabel.remove();walkLabel=null;}
  walkLayers.forEach(l=>l.remove());walkLayers=[];}
 function walkTick(){if(!walk||walk.arrived)return;
  if(walk.gps){if(walk.gpsTarget!=null)walk.dist+=(walk.gpsTarget-walk.dist)*0.3;}
@@ -571,14 +601,10 @@ function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk
  setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
 // Grey for the part already walked, then blue or orange for the shaded and sunny stretches ahead.
 function drawWalkLayers(at){walkLayers.forEach(l=>l.remove());walkLayers=[];
- const {route}=walk,c=route.coordinates,shade=route.segmentShade||[];
- walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:7,opacity:.9}).addTo(map));
- const runs=[];
- for(let k=Math.max(0,at.index-1);k<c.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
-  const from=k===at.index-1?at.point:c[k];
-  if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
-  runs.at(-1).pts.push(c[k+1]);}
- for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:7,opacity:1}).addTo(map));}
+ const {route}=walk,c=route.coordinates;
+ walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));
+ for(const r of shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point))
+  walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
 function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;
  if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
