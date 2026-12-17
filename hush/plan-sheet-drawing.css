@@ -37,6 +37,8 @@
 .sheet .m-ribbon-casing{fill:none;stroke:var(--sh-bg);stroke-linecap:round;stroke-linejoin:round}
 .sheet .m-ribbon{fill:none;stroke:var(--sh-line);stroke-linecap:round;stroke-linejoin:round}
 .sheet .m-repair{stroke:var(--sh-acc);stroke-width:1.2;stroke-dasharray:4 2}
+.sheet .m-roof{fill:rgba(234,243,251,.28);stroke:var(--sh-ink);stroke-width:1.2;stroke-dasharray:1 0;opacity:.9}
+.sheet .m-shelter{fill:rgba(234,243,251,.45);stroke:var(--sh-ink);stroke-width:1.4}
 .sheet .m-hatch{stroke:var(--sh-acc);stroke-width:1.2}
 .sheet .m-mapped{fill:var(--sh-fill);stroke:var(--sh-soft);stroke-width:1}
 .sheet .m-cross rect{fill:var(--sh-bg);stroke:var(--sh-soft);stroke-width:1.2}

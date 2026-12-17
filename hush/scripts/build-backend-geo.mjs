@@ -17,6 +17,7 @@ export function trimmedMap() {
     trees: data.trees.map(point),
     crossings: data.crossings.map(item => point(item.coordinates ?? item)),
     otherRoads: data.roads.filter(road => !road.walkable).map(road => ({ coordinates: road.coordinates.map(point) })),
+    stops: data.stops.filter(stop => stop.kind === 'bus').map(stop => ({ id: stop.id, name: stop.name, coordinates: point(stop.coordinates), shelter: stop.shelter ?? null })),
   };
 }
 

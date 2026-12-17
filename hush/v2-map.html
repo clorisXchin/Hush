@@ -80,10 +80,10 @@
       <h2 id="budget-title">Set a budget</h2>
       <p class="budget-description">Choose the available budget for this street.</p>
       <label class="budget-label" for="budget-amount">Budget amount</label>
-      <div class="budget-input-wrap"><span>RM</span><input id="budget-amount" type="number" inputmode="numeric" min="1000" max="25000" step="1" required></div>
-      <input id="budget-slider" type="range" min="1000" max="25000" step="500" aria-label="Budget amount">
-      <div class="budget-range"><span>RM1,000</span><span>RM25,000</span></div>
-      <p id="budget-error" class="budget-error" role="alert" hidden>Enter an amount from RM1,000 to RM25,000.</p>
+      <div class="budget-input-wrap"><span>RM</span><input id="budget-amount" type="number" inputmode="numeric" min="10000" max="100000" step="1" required></div>
+      <input id="budget-slider" type="range" min="10000" max="100000" step="500" aria-label="Budget amount">
+      <div class="budget-range"><span>RM10,000</span><span>RM100,000</span></div>
+      <p id="budget-error" class="budget-error" role="alert" hidden>Enter an amount from RM10,000 to RM100,000.</p>
       <div class="budget-actions"><button type="button" class="budget-cancel" data-close-budget>Cancel</button><button type="submit" class="budget-save">Proceed</button></div>
     </form>
   </dialog>

@@ -10,6 +10,10 @@ export const CROWN = {
   mature: { height_m: 9, radius_m: 4 },
 };
 export const MAPPED_TREE = { height_m: 7, radius_m: 3 };
+// Assumed sizes of the built items. A bus stop shelter is a roof over a waiting area beside the walkway; a covered walkway is a
+// roof directly over the walking line. Planning assumptions, to be replaced by the council's own designs.
+export const SHELTER = { length_m: 4, depth_m: 1.8, height_m: 2.6 };
+export const WALKWAY = { width_m: 3, height_m: 2.8 };
 // A tree part way between planted (0) and fully grown (1): the crown grows in a straight line between the two assumed
 // sizes. Used by views that let the viewer slide the tree's age; saved plans only say young or mature.
 export const crownAt = growth => {
@@ -76,12 +80,12 @@ export function projectOnto(corridor, lngLat) {
   return { ...best, along: total ? best.metres / total : 0, total_m: total };
 }
 
-// A footpath repair is drawn as a band along the walking line between two distances.
-export function repairBand(corridor, repair) {
+// A stretch of the walking line (a footpath repair, a covered walkway) is drawn as a band between two distances.
+export function bandAlong(corridor, item, defaultWidth = 2) {
   const { total } = corridorGeometry(corridor);
-  const from = Math.max(0, Math.min(repair.from_m, repair.to_m)), to = Math.min(total, Math.max(repair.from_m, repair.to_m));
+  const from = Math.max(0, Math.min(item.from_m, item.to_m)), to = Math.min(total, Math.max(item.from_m, item.to_m));
   const steps = Math.max(2, Math.ceil((to - from) / 2));
-  const half = (repair.width_m || 2) / 2;
+  const half = (item.width_m || defaultWidth) / 2;
   const at = (metres, side) => pointAlong(corridor, total ? metres / total : 0, side * half).coordinates;
   const left = [], right = [];
   for (let i = 0; i <= steps; i++) {
@@ -91,7 +95,21 @@ export function repairBand(corridor, repair) {
   }
   return [...left, ...right.reverse()];
 }
-
+export const repairBand = (corridor, repair) => bandAlong(corridor, repair, 2);
+// Points down the walking line between two distances, about `step` metres apart (for drawing a roof over it in 3D).
+export function linePoints(corridor, fromM, toM, step = 2) {
+  const { total } = corridorGeometry(corridor);
+  const from = Math.max(0, Math.min(fromM, toM)), to = Math.min(total, Math.max(fromM, toM));
+  const count = Math.max(1, Math.ceil((to - from) / step));
+  return Array.from({ length: count + 1 }, (_, i) => pointAlong(corridor, total ? (from + (to - from) * i / count) / total : 0, 0).coordinates);
+}
+// The roof of a bus stop shelter as a rectangle in local metres: its long side runs along the street (`bearing`, degrees clockwise from north).
+export function shelterRing(xy, bearing, size = SHELTER) {
+  const b = bearing * Math.PI / 180, along = [Math.sin(b), Math.cos(b)], across = [-Math.cos(b), Math.sin(b)];
+  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, c]) => [
+    xy[0] + along[0] * a * size.length_m / 2 + across[0] * c * size.depth_m / 2,
+    xy[1] + along[1] * a * size.length_m / 2 + across[1] * c * size.depth_m / 2]);
+}
 // The drawable objects of a plan. `status` is 'proposed' so the views can tell them from existing ones.
 export function sceneFromPlan(plan) {
   const trees = plan.trees.map(tree => {
@@ -107,5 +125,17 @@ export function sceneFromPlan(plan) {
     return { id: repair.id, kind: 'repair', status: 'proposed', from_m: repair.from_m, to_m: repair.to_m, width_m: repair.width_m || 2,
       coordinates: middle.coordinates, xy: middle.xy, band: repairBand(plan.corridor, repair), addresses: repair.addresses || [] };
   });
-  return { trees, repairs };
+  const shelters = (plan.shelters || []).map(shelter => {
+    const where = pointAlong(plan.corridor, shelter.along, shelter.offset_m);
+    return { id: shelter.id, kind: 'shelter', status: 'proposed', stop_name: shelter.stop_name || null, coordinates: where.coordinates, xy: where.xy,
+      bearing: where.bearing, offset_m: shelter.offset_m, along: shelter.along, ring: shelterRing(where.xy, where.bearing), ...SHELTER };
+  });
+  const walkways = (plan.walkways || []).map(walkway => {
+    const { total } = corridorGeometry(plan.corridor);
+    const middle = pointAlong(plan.corridor, total ? (walkway.from_m + walkway.to_m) / 2 / total : .5, 0);
+    return { id: walkway.id, kind: 'walkway', status: 'proposed', from_m: walkway.from_m, to_m: walkway.to_m, width_m: walkway.width_m || WALKWAY.width_m,
+      coordinates: middle.coordinates, xy: middle.xy, band: bandAlong(plan.corridor, walkway, WALKWAY.width_m), path: linePoints(plan.corridor, walkway.from_m, walkway.to_m),
+      height_m: WALKWAY.height_m, addresses: walkway.addresses || [] };
+  });
+  return { trees, repairs, shelters, walkways };
 }

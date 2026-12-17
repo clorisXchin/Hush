@@ -16,14 +16,29 @@ const planFor = (street, option = 'c', reports = []) => buildPlan(validateCreate
 const shadeOf = plan => { const local = localSite(site, plan.corridor); return shadeCases(plan, { buildings: local.buildings, mappedTrees: local.mappedTrees }); };
 const berhala = planFor(BERHALA, 'c', [BROKEN]);
 const page = (plan, extra = {}) => sheetPages(sheetModel(plan, map, extra));
-test('the schedule lists every tree and repair with its chainage and allowance, and adds up to the plan cost', () => {
+test('the schedule lists every tree, repair and covered walkway with its chainage and allowance, and adds up to the plan cost', () => {
   assert.equal(berhala.trees.length, 8);
   assert.equal(berhala.repairs.length, 1);
+  assert.equal(berhala.walkways.length, 1);
   const model = sheetModel(berhala, map);
-  assert.deepEqual(model.rows.map(row => row.mark), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'R1']);
+  assert.deepEqual(model.rows.map(row => row.mark), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'R1', 'W1']);
   assert.equal(model.rows.reduce((sum, row) => sum + row.cost_rm, 0), berhala.cost_rm);
   for (const tree of model.trees) assert.equal(tree.chainage_m, Math.round(tree.along * model.total_m));
-  assert.equal(model.rows.at(-1).chainage_m, Math.round(berhala.repairs[0].from_m));
+  assert.equal(model.rows.find(row => row.mark === 'R1').chainage_m, Math.round(berhala.repairs[0].from_m));
+  assert.equal(model.rows.find(row => row.mark === 'W1').chainage_m, Math.round(berhala.walkways[0].from_m));
+});
+test('a bus stop shelter is in the schedule with its stop, and the sheet draws it and the covered walkway to scale', () => {
+  const tun = planFor(map.roads.find(item => item.id === 'way/656394645'), 'c');
+  assert.equal(tun.shelters.length, 1);
+  const model = sheetModel(tun, map);
+  const row = model.rows.find(item => item.mark === 'B1');
+  assert.deepEqual([row.item, row.cost_rm], ['Bus stop shelter, Hotel Prescott', 20000]);
+  assert.equal(model.rows.reduce((sum, item) => sum + item.cost_rm, 0), tun.cost_rm);
+  const [first] = sheetPages(model);
+  assert.ok(first.includes('class="m-shelter"') && first.includes('class="m-roof"'));
+  for (const text of ['B1 · bus stop shelter', 'W1 · 24 m covered', '24 m covered walkway, 1 bus stop shelter', 'Covered walkway, 24 m × 3.0 m', 'Bus stop shelter, Hotel Prescott', '5. Roofs:']) assert.ok(first.includes(text), text);
+  const without = sheetPages(sheetModel({ ...tun, shelters: [], walkways: [] }, map))[0];
+  assert.ok(!without.includes('Roofs:') && !without.includes('m-shelter'));
 });
 test('every tree is either in an enlarged detail or tagged on the key plan, and at most two details are drawn', () => {
   const model = sheetModel(berhala, map);
@@ -46,9 +61,9 @@ test('details group trees that stand close together, and trees far apart are not
 test('page 1 carries the street, the plan, every mark, the distances between trees, the total and the status', () => {
   const [first, ...more] = page(berhala, { version: 2, published: true, shade: shadeOf(berhala) });
   assert.equal(more.length, 0);
-  for (const text of ['Jalan Berhala: Plan C', 'KEY PLAN', 'DETAIL A', 'Draft for site review', 'Not for construction', 'Version 2 · Published', 'OpenStreetMap contributors', 'RM10,000', '1 of 1',
-    'Footpath repair, 20 m', '8 trees, 1 footpath repair']) assert.ok(first.includes(text), text);
-  for (const mark of ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'R1']) assert.ok(first.includes(`<td>${mark}</td>`), `schedule row ${mark}`);
+  for (const text of ['Jalan Berhala: Plan C', 'KEY PLAN', 'DETAIL A', 'Draft for site review', 'Not for construction', 'Version 2 · Published', 'OpenStreetMap contributors', 'RM70,000', '1 of 1',
+    'Footpath repair, 20 m', 'Covered walkway, 24 m', '8 trees, 24 m covered walkway, 1 footpath repair']) assert.ok(first.includes(text), text);
+  for (const mark of ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'R1', 'W1']) assert.ok(first.includes(`<td>${mark}</td>`), `schedule row ${mark}`);
   const model = sheetModel(berhala, map);
   for (const win of model.windows) win.trees.slice(1).forEach((tree, i) => {
     const gap = ((tree.along - win.trees[i].along) * model.total_m).toFixed(1);
@@ -78,7 +93,7 @@ test('the sheet is always the blueprint: there is no paper look and no way to sw
 });
 test('a long schedule continues on more sheets, and the total is printed once, on the last', () => {
   const trees = Array.from({ length: 45 }, (_, i) => ({ id: `t${i + 1}`, species: 'Bunga Tanjung', along: (i + .5) / 45, offset_m: 3, maturity: 'young', addresses: [] }));
-  const long = { ...berhala, trees, repairs: [], problems: [], cost_breakdown: [{ item: '45 street trees', cost_rm: 22500 }], cost_rm: 22500 };
+  const long = { ...berhala, trees, repairs: [], walkways: [], shelters: [], problems: [], cost_breakdown: [{ item: '45 street trees', cost_rm: 22500 }], cost_rm: 22500 };
   const pages = page(long);
   assert.equal(pages.length, 3);
   assert.deepEqual(pages.map(html => (html.match(/<td>T\d+<\/td>/g) || []).length), [10, 28, 7]);
@@ -89,7 +104,7 @@ test('a long schedule continues on more sheets, and the total is printed once, o
   assert.equal(new Set(marks).size, 45, 'each tree is on exactly one sheet');
 });
 test('a plan with no trees, or with only a repair, still draws a sheet', () => {
-  const bare = { ...berhala, trees: [], cost_breakdown: berhala.cost_breakdown.filter(line => /Footpath repair/.test(line.item)) };
+  const bare = { ...berhala, trees: [], walkways: [], shelters: [], cost_breakdown: berhala.cost_breakdown.filter(line => /Footpath repair/.test(line.item)) };
   bare.cost_rm = bare.cost_breakdown.reduce((sum, line) => sum + line.cost_rm, 0);
   const [html] = page(bare);
   assert.ok(html.includes('KEY PLAN') && !html.includes('DETAIL A') && html.includes('R1'));

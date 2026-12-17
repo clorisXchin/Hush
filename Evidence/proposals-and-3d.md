@@ -20,12 +20,25 @@ The plan holds:
 - **problems** found by code (section 2);
 - **new trees** (`along` 0 to 1 along the walkway, `offset_m` from its centre line, species, young or mature, `addresses` = problem ids);
 - **footpath repairs** (`from_m`, `to_m`, 2 m wide, `addresses`);
+- **covered walkways** (`from_m`, `to_m`, 3 m wide, `addresses` = heat problems it overlaps) and **bus stop shelters** (`along`, `offset_m`, the mapped stop's id and name); `unplaced` lists what a street could not take. Versions saved before these existed have neither list and still load;
 - budget, cost breakdown, timeline, priority area, accessibility notes;
 - the AI draft text (why, option assessments, recommendation, steps, KPIs, checks);
 - `walkers_day_estimate`: the planner's own hourly walker estimate summed over 8:00 to 17:00. It is a planning estimate, not a count.
 
 **Costs are computed by code, never by the model:**
-- RM500 a tree. Plans A, B and C are two, four and eight trees (RM1,000, RM2,000 and RM4,000); a test checks it.
+- RM500 a tree. Plans A, B and C each mix trees, a covered walkway and, from Plan B, a bus stop shelter (`OPTIONS` in `hush/v2-plan-build.mjs`; a test checks the planner cards against it):
+
+  | Plan | Trees | Covered walkway | Bus stop shelter | Cost |
+  |---|---|---|---|---|
+  | A | 2 | 6 m | none | RM16,000 |
+  | B | 4 | 12 m | 1 | RM52,000 |
+  | C | 8 | 24 m | 1 | RM84,000 |
+
+  The budget form runs from RM10,000 to RM100,000 (default RM60,000, which affords Plan B).
+- **Bus stop shelter, assumed RM20,000.** No council rate was available. A Transport Ministry statement, reported by [Newswav](https://newswav.com/article/prasarana-proposes-rm6-5-million-upgrade-for-bus-stops-and-walkways-across-A2605_J4I5oi), put a bus stop at RM15,000 to RM30,000 to build or upgrade. `UNIT.shelter_rm`.
+- **Covered walkway, assumed RM2,500 a metre.** The RM55 million, 22 km Kuala Lumpur covered walkway programme averages RM2,500 a metre, as [reported by MSN](https://www.msn.com/en-my/news/other/watchdogs-urge-practical-checks-before-kl-s-rm55-million-walkway-rollout/ar-AA2hhSzz). `UNIT.walkway_rm_per_m`.
+- **Where a shelter goes.** At a mapped bus stop within 30 m of the walkway where OpenStreetMap shows no shelter (`shelter=no` or no tag; 30 of 41 mapped stops already have one). It stands 2.5 to 4.5 m from the walking line on the stop's side, clear of buildings, roads, mapped trees and new trees. If no such stop exists, the plan is saved without it and `plan.unplaced` says why; the cost follows what was placed.
+- **Where a covered walkway goes.** On the sunniest stretch (lowest estimated shade over 9:00, 12:00 and 15:00, found with 6 m windows so a longer roof grows around the same middle); where several are about equally sunny, the one nearest the shelter. It is 3 m wide. The roof counts as shade whenever the sun is up; a low sun slanting under the eaves is not modelled. A shelter is not part of the walkway shade figure.
 - Footpath repair: **RM150 per m², an assumed rate** (no council rate was available). It is one constant, `UNIT.path_repair_rm_per_m2` in `backend/ai/intervention.mjs`, and the cost line says "assumed".
 
 **Versions are append-only.**
@@ -68,6 +81,7 @@ The **Ask for changes** box sits at the bottom of the "AI draft for council revi
 2. **What the model gets.** The model receives the plan's items, problems and walkway segments with their estimated shade. It gets no coordinates and no costs to recompute. The instruction is passed as data. `REFINE_SYSTEM_PROMPT` (prompt version 2026-12-17b) allows at most 12 **operations**:
    - Trees: `add_trees`, `remove_trees`, `move_trees`, `set_trees`.
    - Repairs: `add_repair`, `remove_repair`.
+   - Shelters and walkways: `remove_shelter`, `remove_walkway` (they can be removed, not added or moved).
    - Plan fields: `set_budget`, `set_timeline_months`, `set_priority_area`, `add_accessibility_note`.
    - Text: `set_recommendation`, `set_steps`, `set_kpis`.
 
@@ -111,7 +125,7 @@ What it shows:
   - A **Shade** switch, and two bars: the walkway in shade before, and with these trees at this time and growth. When the sun is too low, it says so instead of giving a figure. The camera frames the busiest group of trees; pan along the street for the rest.
 - **Same trees as a saved proposal.** The positions come from `hush/v2-plan-build.mjs`, the placement code the server runs when a plan is saved. A copy lives in `backend/ai/geo/` and a test fails if the copy is out of date. `hush/v2-plan-layout.mjs` uses the same street line as the proposal card, and a test checks that the dialog's trees equal the trees a saved proposal gets on three real streets.
 - **Short streets.** If a street has room for fewer trees than the plan calls for (73 of 346 named walkable streets cannot fit all eight), the panel says how many fit and what that costs, and the drawings show those trees only. The card above is still priced for the full plan. A street with no room, or outside the pilot area, gets a plain message instead of a drawing.
-- **Plans nest.** Plan A's two trees are the first two of Plan C, so choosing a bigger plan only adds trees.
+- **Plans nest.** Plan A's two trees are the first two of Plan C, so choosing a bigger plan only adds trees. The shelter is the same in B and C, and the covered walkway grows around the same middle.
 
 **Plan sheet** (`hush/plan-sheet.html?proposal=<id>&version=<n>`, linked from the proposal card, the proposal detail, each version in the history and the implementation view). One saved version drawn as a page for the work crew, from `hush/v2-plan-sheet.mjs`:
 - A key plan of the street with the mapped buildings, roads, crossings and trees, the new trees to scale (solid circle as planted, dashed circle the assumed full-size crown), footpath repairs hatched, and a scale bar and north arrow.

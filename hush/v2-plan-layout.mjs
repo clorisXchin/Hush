@@ -13,15 +13,30 @@ export function proposalCorridor(road) {
 const LAYOUT_ID = 'prop-00000000-0000-0000-0000-000000000000';
 // The plan for one option on one street, or why there is none.
 //   { ok: false, reason: 'outside' }  the street is not in the pilot area (fewer than two points inside it)
-//   { ok: false, reason: 'no-room' }  no spot passes the placement rules
-//   { ok: true, plan, wanted, fits }  `fits` trees found room out of the `wanted` the option calls for
-// `site` is the map data as siteFromMap() makes it. `reports` are left out: the three plans are tree plans.
+//   { ok: false, reason: 'no-room' }  nothing the option calls for can be placed on this street
+//   { ok: true, plan, wanted, fits, shelters, walkway_m, unplaced }
+//       `fits` trees found room out of the `wanted` the option calls for; `shelters` and `walkway_m` say the same for bus stop
+//       shelters and metres of covered walkway ({ wanted, fits }); `unplaced` lists what could not be placed and why.
+// `site` is the map data as siteFromMap() makes it. `reports` are left out: the three plans are trees, a covered walkway and a bus stop shelter.
 export function planLayout(road, optionId, site, { budget = 15000 } = {}) {
   const option = OPTIONS[optionId];
   if (!option) throw Error(`Unknown plan ${optionId}`);
   const corridor = proposalCorridor(road).map(([lng, lat]) => [Number(lng.toFixed(6)), Number(lat.toFixed(6))]);
   if (corridor.length < 2 || !site) return { ok: false, reason: 'outside' };
   const plan = buildPlan({ street: road.name, road_id: String(road.id), corridor, option_id: optionId, budget_rm: Math.round(budget), report_ids: [] }, LAYOUT_ID, { site, reports: [] });
-  if (!plan.trees.length) return { ok: false, reason: 'no-room' };
-  return { ok: true, plan, wanted: option.trees, fits: plan.trees.length };
+  const roofed = (plan.walkways || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0);
+  if (!plan.trees.length && !plan.shelters.length && !roofed) return { ok: false, reason: 'no-room' };
+  return { ok: true, plan, wanted: option.trees, fits: plan.trees.length,
+    shelters: { wanted: option.shelters || 0, fits: plan.shelters.length }, walkway_m: { wanted: option.walkway_m || 0, fits: Math.round(roofed) },
+    unplaced: plan.unplaced || [] };
+}
+// What a street cannot take of the plan the card is priced for, in words: `parts` ("5 of the 8 trees", "no bus stop shelter") and
+// `reasons` (why a shelter or a walkway was left out). Both are empty when everything fits.
+export function shortfall(layout) {
+  const parts = [layout.fits < layout.wanted && `${layout.fits} of the ${layout.wanted} trees`,
+    layout.walkway_m.fits < layout.walkway_m.wanted && `${layout.walkway_m.fits} m of the ${layout.walkway_m.wanted} m covered walkway`,
+    layout.shelters.fits < layout.shelters.wanted && 'no bus stop shelter'].filter(Boolean);
+  // A partly placed walkway is already counted in `parts`; its own reason would only repeat it.
+  const reasons = layout.unplaced.filter(item => item.kind === 'shelter' || !/^Only /.test(item.reason)).map(item => item.reason);
+  return { parts, reasons, text: parts.join(', ').replace(/, ([^,]*)$/, ' and $1') };
 }

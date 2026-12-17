@@ -6,7 +6,7 @@ import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.m
 import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
 import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
-import { planLayout } from './v2-plan-layout.mjs';
+import { planLayout, shortfall } from './v2-plan-layout.mjs';
 import { daylightAt, clockLook } from './v2-daylight.mjs';
 import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees } from './v2-preview-3d.mjs';
 
@@ -25,8 +25,8 @@ const proposalVersion = new URLSearchParams(location.search).get('version');
 // keeps showing the items saved in this browser by the 2D editor.
 const sharedSite = typeof window.HUSH_CONFIG?.aiApiBase === 'string';
 const listMode = !proposalId && !previewMode && sharedSite;
-const names = { tree: 'Tree', crossing: 'Raised crossing', light: 'Street light' };
-const colors = { tree: '#287a51', crossing: '#b65745', light: '#416d9a' };
+const names = { tree: 'Tree', crossing: 'Raised crossing', light: 'Street light', shelter: 'Bus stop shelter', walkway: 'Covered walkway' };
+const colors = { tree: '#287a51', crossing: '#b65745', light: '#416d9a', shelter: '#2f6db5', walkway: '#2f6db5' };
 const status = message => { $('status').textContent = message; $('status').hidden = false; };
 function showDetail(title, description) { status(`${title}: ${description}`); }
 const collection = features => ({ type: 'FeatureCollection', features });
@@ -58,6 +58,43 @@ function objectFor(item) {
   } else if (item.kind === 'crossing') {
     mesh(new THREE.BoxGeometry(7, 5, .25), '#8a9690', 0, 0, .13);
     for (let x = -2.6; x <= 2.6; x += 1.3) mesh(new THREE.BoxGeometry(.6, 4.2, .03), '#fff9e7', x, 0, .27);
+  } else if (item.kind === 'shelter') {
+    // A bus stop shelter: a flat roof on four posts over a bench, with a glass back on the side away from the walkway. Its long side
+    // runs along the street (local y); the group is turned to the street's bearing below. Sizes follow SHELTER (v2-intervention.mjs).
+    const half = { x: item.depth_m / 2, y: item.length_m / 2 };
+    // Left of the direction of travel is local -x. A shelter on the left (positive `offset_m`) has the walkway on its +x side, so its back is on -x.
+    const backX = item.offset_m > 0 ? -half.x : half.x, inward = backX < 0 ? 1 : -1;
+    mesh(new THREE.BoxGeometry(item.depth_m + .5, item.length_m + .5, .14), '#2f6db5', 0, 0, item.height_m);
+    for (const [x, y] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const post = mesh(new THREE.CylinderGeometry(.06, .06, item.height_m, 8), '#4a5d63', x * half.x, y * half.y, item.height_m / 2);
+      post.rotation.x = Math.PI / 2;
+    }
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(.04, item.length_m, item.height_m - .5),
+      new THREE.MeshStandardMaterial({ color: '#bfe3ee', transparent: true, opacity: .45, roughness: .2 }));
+    glass.position.set(backX, 0, .5 + (item.height_m - .5) / 2);
+    group.add(glass);
+    mesh(new THREE.BoxGeometry(.45, item.length_m - 1, .08), '#8b6b3e', backX + inward * .4, 0, .5);
+  } else if (item.kind === 'walkway') {
+    // A covered walkway: a roof slab over each stretch of the walking line, on posts every 3 m along both edges. The path is in
+    // longitude and latitude, so it is turned into metres around the item's own position first.
+    const toXY = point => [(point[0] - item.coordinates[0]) * 111320 * Math.cos(item.coordinates[1] * Math.PI / 180), (point[1] - item.coordinates[1]) * 110574];
+    const line = item.path.map(toXY);
+    let run = 0;
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i], length = Math.hypot(bx - ax, by - ay);
+      if (!length) continue;
+      const angle = Math.atan2(by - ay, bx - ax), nx = -(by - ay) / length, ny = (bx - ax) / length;
+      const slab = mesh(new THREE.BoxGeometry(length + .02, item.width_m + .4, .14), '#3f7fc4', (ax + bx) / 2, (ay + by) / 2, item.height_m);
+      slab.rotation.z = angle;
+      run += length;
+      if (run >= 3 || i === line.length - 1) {
+        run = 0;
+        for (const side of [-1, 1]) {
+          const post = mesh(new THREE.CylinderGeometry(.06, .06, item.height_m, 8), '#4a5d63', bx + nx * side * item.width_m / 2, by + ny * side * item.width_m / 2, item.height_m / 2);
+          post.rotation.x = Math.PI / 2;
+        }
+      }
+    }
   } else if (item.kind === 'light') {
     const pole = mesh(new THREE.CylinderGeometry(.08, .13, 6, 8), '#4a5d63', 0, 0, 3);
     pole.rotation.x = Math.PI / 2;
@@ -67,7 +104,7 @@ function objectFor(item) {
   if (item.kind === 'tree' && Number.isFinite(item.growth)) group.scale.setScalar(treeScale(item.growth));
   else if (item.kind === 'tree' && item.maturity === 'young') group.scale.setScalar(.65);
   else if (item.kind === 'tree' && item.maturity === 'mature') group.scale.setScalar(1.9);
-  if (Number.isFinite(item.bearing)) group.rotation.z = -item.bearing * Math.PI / 180;
+  if (Number.isFinite(item.bearing) && item.kind !== 'walkway') group.rotation.z = -item.bearing * Math.PI / 180;
   return group;
 }
 
@@ -280,7 +317,7 @@ async function init() {
 function addShadeLayers(beforeLayer) {
   map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
-    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', '#666'],
+    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', 'covered-walkway', '#2f6db5', 'shelter-roof', '#2f6db5', '#666'],
     'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
   map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
@@ -297,8 +334,8 @@ function startPreview(data, beforeLayer) {
   if (!fixed) { status('This plan does not fit the selected budget. Return to the map and choose another plan.'); return; }
   const layout = planLayout(previewRoad, planId, siteFromMap(data), { budget: previewBudget });
   if (!layout.ok) {
-    status(layout.reason === 'outside' ? 'This street is outside the Brickfields planning area, so its trees cannot be drawn.'
-      : 'No spot on this street passes the placement rules for trees, so there is nothing to preview.');
+    status(layout.reason === 'outside' ? 'This street is outside the Brickfields planning area, so this plan cannot be drawn.'
+      : 'Nothing in this plan can be placed on this street, so there is nothing to preview.');
     return;
   }
   const plan = layout.plan;
@@ -308,10 +345,14 @@ function startPreview(data, beforeLayer) {
   addShadeLayers(beforeLayer);
   // The night and sky overlays go inside the map, above the canvas and the trees but below its zoom buttons and credits.
   map.getCanvasContainer().append($('sky-wash'), $('night'));
-  $('legend').innerHTML = '<span><i class="dot new-tree"></i>New tree</span><span><i class="dot shaded"></i>Walkway in shade</span><span><i class="dot sunny"></i>Walkway in sun</span>';
+  $('legend').innerHTML = '<span><i class="dot new-tree"></i>New tree</span>'
+    + (scene.walkways.length ? '<span><i class="swatch roof"></i>Covered walkway</span>' : '') + (scene.shelters.length ? '<span><i class="swatch roof"></i>Bus stop shelter</span>' : '')
+    + '<span><i class="dot shaded"></i>Walkway in shade</span><span><i class="dot sunny"></i>Walkway in sun</span>';
   $('preview-title').textContent = plan.street;
-  $('preview-summary').textContent = `${fixed.label} · ${layout.fits} ${layout.fits === 1 ? 'tree' : 'trees'} · ${money(plan.cost_rm)}`
-    + (layout.fits < layout.wanted ? `. This street has room for ${layout.fits} of the ${layout.wanted} trees.` : '');
+  const roofed = Math.round(scene.walkways.reduce((sum, item) => sum + item.to_m - item.from_m, 0)), short = shortfall(layout);
+  $('preview-summary').textContent = [fixed.label, layout.fits ? `${layout.fits} ${layout.fits === 1 ? 'tree' : 'trees'}` : '', roofed ? `${roofed} m covered walkway` : '',
+    scene.shelters.length ? 'bus stop shelter' : '', money(plan.cost_rm)].filter(Boolean).join(' · ')
+    + (short.parts.length ? `. This street has room for ${short.text}.${short.reasons.length ? ` ${short.reasons.join(' ')}` : ''}` : '');
   $('preview').hidden = false;
   const growthInput = $('preview-growth'), timeInput = $('preview-time');
   Object.assign(growthInput, { min: GROWTH.min, max: GROWTH.max, step: GROWTH.step, value: GROWTH.start });
@@ -319,6 +360,13 @@ function startPreview(data, beforeLayer) {
   const trees = () => scene.trees.map(tree => ({ id: `preview-${tree.id}`, kind: 'tree', status: 'proposed', maturity: 'young', growth: state.growth,
     coordinates: tree.coordinates, title: `${tree.id.toUpperCase()} · ${tree.species}`,
     detail: `${placeText(plan, plan.trees.find(item => item.id === tree.id))}. ${growthText(state.growth).detail}.` }));
+  // The covered walkway and the bus stop shelter do not grow: they are drawn as built, whatever the growth slider says.
+  const structures = () => [
+    ...scene.walkways.map(walkway => ({ ...walkway, id: `preview-${walkway.id}`, title: `${walkway.id.toUpperCase()} · Covered walkway`,
+      detail: `${Math.round(walkway.to_m - walkway.from_m)} m under a roof, from ${Math.round(walkway.from_m)} m to ${Math.round(walkway.to_m)} m along the street. It counts as shade whenever the sun is up; a low sun can slant in under the eaves.` })),
+    ...scene.shelters.map(shelter => ({ ...shelter, id: `preview-${shelter.id}`, title: `${shelter.id.toUpperCase()} · Bus stop shelter${shelter.stop_name ? ` at ${shelter.stop_name}` : ''}`,
+      detail: `${placeText(plan, plan.shelters.find(item => item.id === shelter.id))}. A roof over the waiting area at a stop where the map shows no shelter. It needs the bus operator's agreement.` })),
+  ];
   function update() {
     const grown = growthText(state.growth);
     $('preview-growth-out').textContent = grown.word;
@@ -341,7 +389,7 @@ function startPreview(data, beforeLayer) {
     $('preview-clock-minute').setAttribute('transform', `rotate(${hands.minute} 20 20)`);
     $('preview-clock-hour').setAttribute('transform', `rotate(${hands.hour} 20 20)`);
     const view = previewShade(plan, site, state);
-    proposals = trees();
+    proposals = [...trees(), ...structures()];
     renderRecords();
     objects?.setSunHour?.(state.hour);
     map.getSource('sim-shade').setData(state.shade ? collection(view.shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))) : collection([]));
@@ -362,7 +410,13 @@ function startPreview(data, beforeLayer) {
   $('preview-shade').addEventListener('change', event => { state.shade = event.target.checked; update(); });
   update();
   // Frame the busiest group of trees, not the whole street, so they are big enough to see. Pan along to reach the rest.
-  const spots = focusTrees(scene.trees, corridorGeometry(plan.corridor).total).map(tree => tree.coordinates);
+  // Frame the new roofs first (covered walkway, shelter) with the trees within 45 m of them, so they are big enough to see; with no roofs,
+  // the busiest group of trees. Pan along the street to reach the rest.
+  const along = corridorGeometry(plan.corridor).total;
+  const roofs = [...scene.shelters, ...scene.walkways.map(walkway => ({ ...walkway, along: (walkway.from_m + walkway.to_m) / 2 / along }))];
+  const near = roofs.length ? scene.trees.filter(tree => roofs.some(roof => Math.abs(tree.along - roof.along) * along <= 45)) : [];
+  const spots = (roofs.length ? [...roofs, ...near] : focusTrees(scene.trees, along))
+    .flatMap(item => item.kind === 'walkway' ? [item.path[0], item.path.at(-1)] : [item.coordinates]);
   const lngs = spots.map(point => point[0]), lats = spots.map(point => point[1]);
   const phone = matchMedia('(max-width: 700px)').matches;
   map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
@@ -411,7 +465,14 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   const existingTrees = existingTreeItems(data);
   const treeItems = () => current().scene.trees.map(tree => ({ ...tree, title: `New tree ${tree.id}`,
     detail: `${tree.species}, ${tree.maturity === 'mature' ? 'grown' : 'young'} (assumed ${tree.height_m} m tall, crown ${tree.radius_m * 2} m wide), ${Math.abs(tree.offset_m)} m from the walkway centreline. Shown in After only.` }));
-  const sets = { existingTrees, trees: treeItems() };
+  // The covered walkways and bus stop shelters are the same in every tree size and show in After only.
+  const structureItems = () => [
+    ...scene.walkways.map(walkway => ({ ...walkway, title: `New covered walkway ${walkway.id}`,
+      detail: `${Math.round(walkway.to_m - walkway.from_m)} m under a roof, from ${Math.round(walkway.from_m)} m to ${Math.round(walkway.to_m)} m along the street. It counts as shade whenever the sun is up. Shown in After only.` })),
+    ...scene.shelters.map(shelter => ({ ...shelter, title: `New bus stop shelter ${shelter.id}${shelter.stop_name ? ` at ${shelter.stop_name}` : ''}`,
+      detail: `${placeText(plan, plan.shelters.find(item => item.id === shelter.id))}. A roof over the waiting area; it needs the bus operator's agreement. Shown in After only.` })),
+  ];
+  const sets = { existingTrees, trees: treeItems(), structures: structureItems() };
 
   // The mapped trees are drawn as muted 3D models instead of dots here.
   map.setLayoutProperty('mapped-trees', 'visibility', 'none');
@@ -453,6 +514,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   });
 
   $('legend').innerHTML = '<span><i class="dot existing"></i>Existing tree</span><span><i class="dot new-tree"></i>New tree</span>'
+    + (scene.walkways.length ? '<span><i class="swatch roof"></i>Covered walkway</span>' : '') + (scene.shelters.length ? '<span><i class="swatch roof"></i>Bus stop shelter</span>' : '')
     + '<span><i class="swatch damaged"></i>Damaged path (Before)</span>'
     + '<span><i class="swatch repaired"></i>Repaired path (After)</span><span><i class="dot shaded"></i>Walkway in shade</span>'
     + '<span><i class="dot sunny"></i>Walkway in sun</span><span><i class="dot issue"></i>Possible issue</span>';
@@ -472,6 +534,8 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   const planRows = [
     ['New trees', `${scene.trees.length}${scene.trees[0] ? ` · ${scene.trees[0].maturity}` : ''}`],
     ['Footpath repairs', scene.repairs.length ? scene.repairs.map(item => `${Math.round(Math.abs(item.to_m - item.from_m))} m`).join(', ') : 'None'],
+    ['Covered walkway', scene.walkways.length ? scene.walkways.map(item => `${Math.round(Math.abs(item.to_m - item.from_m))} m`).join(', ') : 'None'],
+    ['Bus stop shelter', scene.shelters.length ? scene.shelters.map(item => item.stop_name || 'Bus stop').join(', ') : 'None'],
     ['Budget', money(plan.budget_rm)], ['Estimated cost', money(plan.cost_rm)],
     ['Timeline', plan.timeline_months ? `${plan.timeline_months} months` : 'Not set'],
     ['Priority area', plan.priority_area || 'Not set'],

@@ -12,8 +12,10 @@ const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.met
 const CORRIDOR = [[101.685, 3.130], [101.690, 3.130]];
 // The made-up street has nothing around it; the real-street test uses the Brickfields map.
 const EMPTY = { buildings: [], mappedTrees: [], crossings: [], otherRoads: [] };
-const plan = (extra = {}, corridor = CORRIDOR, option = 'c') =>
-  buildPlan(validateCreate({ street: 'Test', road_id: 'x', corridor, option_id: option, budget_rm: 15000, ...extra }), 'prop-00000000-0000-0000-0000-000000000000', { site: EMPTY, reports: [] });
+// A bus stop with no mapped shelter beside the middle of the made-up street, so every plan can place everything it calls for.
+const WITH_STOP = { ...EMPTY, stops: [{ id: 'node/1', name: 'Test stop', coordinates: [101.6875, 3.13004], shelter: 'no' }] };
+const plan = (extra = {}, corridor = CORRIDOR, option = 'c', site = EMPTY) =>
+  buildPlan(validateCreate({ street: 'Test', road_id: 'x', corridor, option_id: option, budget_rm: 15000, ...extra }), 'prop-00000000-0000-0000-0000-000000000000', { site, reports: [] });
 // Old whole-plan changes, read as operations as the server does.
 const change = (base, raw) => applyPatch(base, validatePatch(raw, base).patch, EMPTY).plan;
 
@@ -23,10 +25,19 @@ test('the backend prices and plan options equal the planner packages', () => {
     assert.equal(rules.label, option.label);
     const trees = option.items.find(item => item.id === 'trees');
     assert.equal(rules.trees, trees?.count ?? 0);
-    assert.deepEqual(option.items.map(item => item.id), ['trees']);
-    assert.equal(plan({}, CORRIDOR, option.id).cost_rm, option.cost, option.id);
+    assert.equal(rules.walkway_m, option.items.find(item => item.id === 'walkway')?.length_m ?? 0);
+    assert.equal(rules.shelters, option.items.some(item => item.id === 'shelter') ? 1 : 0);
+    assert.deepEqual(option.items.map(item => item.id), ['trees', 'walkway', ...(rules.shelters ? ['shelter'] : [])]);
+    const saved = plan({}, CORRIDOR, option.id, WITH_STOP);
+    assert.equal(saved.cost_rm, option.cost, option.id);
+    assert.deepEqual([saved.trees.length, saved.shelters.length, saved.walkways.reduce((sum, item) => sum + item.to_m - item.from_m, 0)], [rules.trees, rules.shelters, rules.walkway_m]);
   }
-  assert.equal(UNIT.tree_rm, 500);
+  assert.deepEqual([UNIT.tree_rm, UNIT.shelter_rm, UNIT.walkway_rm_per_m], [500, 20000, 2500]);
+  // Without a bus stop the shelter is left out, and the plan costs and says so.
+  const noStop = plan({}, CORRIDOR, 'b');
+  assert.deepEqual([noStop.shelters.length, noStop.cost_rm, noStop.unplaced.map(item => item.kind)], [0, 32000, ['shelter']]);
+  // A stop that already has a mapped shelter is not given another.
+  assert.equal(plan({}, CORRIDOR, 'b', { ...EMPTY, stops: [{ ...WITH_STOP.stops[0], shelter: 'yes' }] }).shelters.length, 0);
 });
 
 test('points along a street keep their order and sit to the side by the offset', () => {

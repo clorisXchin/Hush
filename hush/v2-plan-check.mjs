@@ -4,11 +4,11 @@
 //   "Plan sheet": the blueprint a work crew builds from (key plan, enlarged details, schedule, title block).
 // Both are drawn from the positions the placement code chooses for this street (v2-plan-layout.mjs), the same
 // code a saved proposal uses. Nothing here changes the plan or saves anything.
-import { planLayout } from './v2-plan-layout.mjs';
+import { planLayout, shortfall } from './v2-plan-layout.mjs';
 import { localSite } from './v2-site.mjs';
 import { streetContext, money, pct, hourText, f0 } from './v2-street-drawing.mjs';
 import { shadeCases, shadeBars } from './v2-shade-compare.mjs';
-import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
+import { shadeViewSVG, shadeChartSVG, shadeLegendFor } from './v2-shade-view.mjs';
 import { sheetModel, sheetPages, SHEET_W, SHEET_H } from './v2-plan-sheet.mjs';
 import { HOURS } from './v2-shade.mjs';
 const node = (tag, className, text) => {
@@ -64,7 +64,7 @@ export function createPlanCheck(container) {
     if (!layout.ok) {
       message('Check the shade, today and grown', layout.reason === 'outside'
         ? 'The shade check and the plan sheet are drawn for streets in the Brickfields planning area. This street is outside it.'
-        : `No spot on this street passes the placement rules for trees (clear of buildings, crossings, roads and mapped trees), so ${plan.label} cannot be drawn here.`);
+        : `Nothing in ${plan.label} can be placed on this street: no spot passes the placement rules for trees (clear of buildings, crossings, roads and mapped trees), and it is too short for a covered walkway. ${plan.label} cannot be drawn here.`);
       return;
     }
     const grow = entry.cases.canGrow;
@@ -75,15 +75,19 @@ export function createPlanCheck(container) {
     const heading = node('h3', '', 'Check the shade, today and grown');
     heading.id = 'plan-check-title';
     const trees = layout.fits;
-    const lead = node('p', 'plan-check-lead', `${plan.label} on ${road.name}: ${trees} young tree${trees === 1 ? '' : 's'} at the spots the placement rules allow, starting where the walkway has least shade.`);
+    const built = [trees && `${trees} young tree${trees === 1 ? '' : 's'}`, layout.walkway_m.fits && `a ${layout.walkway_m.fits} m covered walkway`,
+      layout.shelters.fits && `a bus stop shelter${layout.plan.shelters[0]?.stop_name ? ` at ${layout.plan.shelters[0].stop_name}` : ''}`].filter(Boolean);
+    const lead = node('p', 'plan-check-lead', `${plan.label} on ${road.name}: ${built.join(', ').replace(/, ([^,]*)$/, ' and $1')}, at the spots the placement rules allow. Trees and the covered walkway start where the walkway has least shade.`);
     check.append(heading, lead);
-    if (layout.fits < layout.wanted) {
-      check.append(node('p', 'plan-check-notice', `This street has room for ${layout.fits} of the ${layout.wanted} trees in ${plan.label}. The drawings show the ${layout.fits} that fit, at ${money(layout.plan.cost_rm)}. The card above is priced for ${layout.wanted}.`));
+    // What does not fit on this street: the drawings show what fits, the card above is priced for the whole plan.
+    const short = shortfall(layout);
+    if (short.parts.length) {
+      check.append(node('p', 'plan-check-notice', `This street has room for ${short.text} in ${plan.label}.${short.reasons.length ? ` ${short.reasons.join(' ')}` : ''} The drawings show what fits, at ${money(layout.plan.cost_rm)}. The card above is priced for the whole plan.`));
     }
     const grid = node('div', 'plan-check-grid');
     const mapBox = node('div', 'plan-check-map');
     const legend = node('ul', 'plan-check-legend');
-    for (const [className, text] of shadeLegendItems) { const item = node('li'); item.append(node('i', className), document.createTextNode(text)); legend.append(item); }
+    for (const [className, text] of shadeLegendFor(layout.plan)) { const item = node('li'); item.append(node('i', className), document.createTextNode(text)); legend.append(item); }
     const side = node('div', 'plan-check-side');
     // controls
     const hourBox = node('div', 'plan-check-hour');

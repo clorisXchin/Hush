@@ -31,16 +31,31 @@ export function sheetModel(plan, data = {}, { version = null, published = false,
     return { id: repair.id, mark: repair.id.toUpperCase(), from_m: from, to_m: to, length_m: Math.round(to - from), width_m: repair.width_m,
       ring: repair.band.map(toXY), middle: pointAlong(plan.corridor, total ? (from + to) / 2 / total : .5, 0).xy, cost_rm: line?.cost_rm ?? 0 };
   });
+  // A covered walkway is a roof over the walking line, drawn to scale; a bus stop shelter is a roof beside it, at a mapped stop.
+  const walkways = scene.walkways.map(walkway => {
+    const line = (plan.cost_breakdown || []).find(item => item.item.includes(`Covered walkway ${walkway.id}:`));
+    const from = Math.min(walkway.from_m, walkway.to_m), to = Math.max(walkway.from_m, walkway.to_m);
+    return { id: walkway.id, mark: walkway.id.toUpperCase(), from_m: from, to_m: to, length_m: Math.round(to - from), width_m: walkway.width_m,
+      ring: walkway.band.map(toXY), middle: pointAlong(plan.corridor, total ? (from + to) / 2 / total : .5, 0).xy, cost_rm: line?.cost_rm ?? 0 };
+  });
+  const shelters = scene.shelters.map(shelter => {
+    const source = plan.shelters.find(item => item.id === shelter.id);
+    const line = (plan.cost_breakdown || []).find(item => item.item.includes(`Bus stop shelter ${shelter.id} `));
+    return { id: shelter.id, mark: shelter.id.toUpperCase(), stop_name: shelter.stop_name, ring: shelter.ring, xy: shelter.xy, along: shelter.along, chainage_m: Math.round(shelter.along * total),
+      offset_m: shelter.offset_m, place: placeText(plan, source), cost_rm: line?.cost_rm ?? 0 };
+  });
   const rows = [
     ...trees.map(tree => ({ mark: tree.mark, item: `${tree.species}, ${tree.maturity === 'mature' ? 'grown' : 'young'}`, place: tree.place.replace(', 3 m from the walking line', ''), chainage_m: tree.chainage_m, cost_rm: tree.cost_rm })),
     ...repairs.map(repair => ({ mark: repair.mark, item: `Footpath repair, ${repair.length_m} m × ${f1(repair.width_m)} m`, place: `${f0(repair.from_m)} to ${f0(repair.to_m)} m along`, chainage_m: Math.round(repair.from_m), cost_rm: repair.cost_rm })),
+    ...walkways.map(walkway => ({ mark: walkway.mark, item: `Covered walkway, ${walkway.length_m} m × ${f1(walkway.width_m)} m`, place: `${f0(walkway.from_m)} to ${f0(walkway.to_m)} m along`, chainage_m: Math.round(walkway.from_m), cost_rm: walkway.cost_rm })),
+    ...shelters.map(shelter => ({ mark: shelter.mark, item: `Bus stop shelter${shelter.stop_name ? `, ${shelter.stop_name}` : ''}`, place: shelter.place, chainage_m: shelter.chainage_m, cost_rm: shelter.cost_rm })),
   ];
   const windows = detailWindows(trees, total, walk);
   const shown = new Set(windows.flatMap(item => item.trees.map(tree => tree.id)));
   return {
     street: plan.street, total_m: total, walk, version, published, printedAt,
     plan_label: `Plan ${String(plan.option_id || '').toUpperCase()}`.trim(), cost_rm: plan.cost_rm, budget_rm: plan.budget_rm,
-    start_text: startText(plan), trees, repairs, rows, windows, tagged: trees.filter(tree => !shown.has(tree.id)),
+    start_text: startText(plan), trees, repairs, walkways, shelters, rows, windows, tagged: trees.filter(tree => !shown.has(tree.id)),
     context: { buildings: around.buildings, mappedTrees: around.mappedTrees, crossings: around.crossings, roads: around.roads },
     shade: shade ? shadeRows(shade) : null,
     problems: (plan.problems || []).map(problem => ({ id: problem.id, type: problem.type })),
@@ -76,6 +91,11 @@ function mapSVG(model, v, { street = true, north = false, tags = false, windows 
   for (const building of model.context.buildings) out.push(`<polygon class="m-bldg" points="${poly(v, building.ring)}"/>`);
   out.push(`<defs><pattern id="hatch${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" class="m-hatch"/></pattern></defs>`);
   for (const repair of model.repairs) out.push(`<polygon class="m-repair" points="${poly(v, repair.ring)}" style="fill:url(#hatch${id})"/>`);
+  for (const walkway of model.walkways) out.push(`<polygon class="m-roof" data-id="${esc(walkway.id)}" points="${poly(v, walkway.ring)}"/>`);
+  for (const shelter of model.shelters) {
+    const [x, y] = v.p(shelter.xy);
+    out.push(`<g class="m-item" data-id="${esc(shelter.id)}"><polygon class="m-shelter" points="${poly(v, shelter.ring)}"/><path class="sym-x" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" d="M-4 -4L4 4M4 -4L-4 4"/></g>`);
+  }
   const ribbon = Math.max(3, v.m(4));
   out.push(`<polyline class="m-ribbon-casing" points="${poly(v, model.walk)}" style="stroke-width:${ribbon + 3}px"/>`);
   out.push(`<polyline class="m-ribbon" points="${poly(v, model.walk)}" style="stroke-width:1.6px"/>`);
@@ -96,6 +116,14 @@ function mapSVG(model, v, { street = true, north = false, tags = false, windows 
     for (const repair of model.repairs) {
       const [x, y] = v.p(repair.middle);
       out.push(`<text class="tag acc" x="${(x + 8).toFixed(1)}" y="${(y - 12).toFixed(1)}">${esc(repair.mark)} · ${repair.length_m} m</text>`);
+    }
+    for (const walkway of model.walkways) {
+      const [x, y] = v.p(walkway.middle);
+      out.push(`<text class="tag acc" x="${(x + 8).toFixed(1)}" y="${(y + 20).toFixed(1)}">${esc(walkway.mark)} · ${walkway.length_m} m covered</text>`);
+    }
+    for (const shelter of model.shelters) {
+      const [x, y] = v.p(shelter.xy);
+      out.push(`<text class="tag acc" x="${(x + 10).toFixed(1)}" y="${(y - 8).toFixed(1)}">${esc(shelter.mark)} · bus stop shelter</text>`);
     }
     for (const win of windows) {
       const [x0, y0] = v.p([win.box[0], win.box[3]]), [x1, y1] = v.p([win.box[2], win.box[1]]);
@@ -178,8 +206,9 @@ function shadeBox(model, top) {
 function titleBlock(model, page, pages) {
   const measured = model.start_text.replace(/^Distances are measured from the /, '').replace(/ \(.*$/, '');
   const version = model.version ? `Version ${model.version}${model.published ? ' · Published' : ' · Not published'}` : 'Not saved as a proposal yet';
-  const trees = model.trees.length, repairs = model.repairs.length;
-  const works = [trees ? `${trees} tree${trees === 1 ? '' : 's'}` : '', repairs ? `${repairs} footpath repair${repairs === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'No works';
+  const trees = model.trees.length, repairs = model.repairs.length, roofed = model.walkways.reduce((sum, walkway) => sum + walkway.length_m, 0), shelters = model.shelters.length;
+  const works = [trees ? `${trees} tree${trees === 1 ? '' : 's'}` : '', roofed ? `${roofed} m covered walkway` : '', shelters ? `${shelters} bus stop shelter${shelters === 1 ? '' : 's'}` : '',
+    repairs ? `${repairs} footpath repair${repairs === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'No works';
   return `<div class="sh-title">
       <div><small>Project</small><b>${esc(model.street)}</b><br>${esc(works)}</div>
       <div><small>Plan</small><b>${esc(model.plan_label)}</b> · ${money(model.cost_rm)}<br>${esc(version)}</div>
@@ -192,7 +221,9 @@ function titleBlock(model, page, pages) {
 function notes(model) {
   return `<div class="sh-notes"><b>Notes.</b> 1. Positions follow the saved proposal and the mapped data. Verge width, utilities and root space need a site check before work. `
     + `2. Allowances are planning figures, not quotations. 3. Solid circle: tree as planted. Dashed circle: assumed full-size crown, ${CROWN.mature.radius_m * 2} m wide. `
-    + `4. Distances are in metres, along and across the mapped walking line. Chainage is measured from the start of the street.</div>`;
+    + `4. Distances are in metres, along and across the mapped walking line. Chainage is measured from the start of the street.`
+    + (model.walkways.length || model.shelters.length ? ` 5. Roofs: outlined strip is a covered walkway, filled rectangle a bus stop shelter. Check services, drainage, ownership and the bus operator first.` : '')
+    + `</div>`;
 }
 const head = (model, subtitle) => `<div class="sh-head"><h4>${esc(model.street)}: ${esc(model.plan_label)}</h4><span>${esc(subtitle)} · draft for site review</span></div>`;
 // All pages of the sheet. Page 1 has the drawings; a long schedule continues on the pages after it.
@@ -205,7 +236,7 @@ export function sheetPages(model) {
   const first = [];
   const winH = model.shade ? 420 : 526, windows = model.windows;
   const keyW = windows.length ? 576 : 1070, keyH = 380;
-  const keyBox = bboxOf([...model.walk, ...model.trees.map(tree => tree.xy), ...model.repairs.flatMap(repair => repair.ring)]);
+  const keyBox = bboxOf([...model.walk, ...model.trees.map(tree => tree.xy), ...model.repairs.flatMap(repair => repair.ring), ...model.walkways.flatMap(walkway => walkway.ring), ...model.shelters.flatMap(shelter => shelter.ring)]);
   const keyView = makeView(keyW, keyH, keyBox, 30);
   first.push(view(26, 62, keyW, keyH, 'KEY PLAN', mapSVG(model, keyView, { north: true, tags: true, windows })));
   if (windows.length) {

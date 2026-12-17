@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { proposalAreaHtml, proposalPrintHtml, proposalInputs, chatHistory, costTableHtml } from './v2-proposal.mjs';
 import { fixedPlanForBudget } from './v2-street-plan.mjs';
 
-const plan = fixedPlanForBudget('c', 13000);  // the budget is RM13,000; the plan costs RM4,000
+const plan = fixedPlanForBudget('c', 100000);  // the budget is RM100,000; the plan costs RM84,000
 const proposal = {
   label: 'AI draft for council review',
   decision: { action: 'Review Plan C for funding.', responsible_unit: 'pending: to be confirmed by council' },
@@ -16,7 +16,7 @@ const proposal = {
   warnings: ['Mentions 12 months, which is not in the street data. Check before use.'],
 };
 const run = (extra = {}) => ({
-  status: 'done', plan, budget: 13000, street: 'Jalan Thambipillay', proposal, modelName: 'Claude Haiku 4.5',
+  status: 'done', plan, budget: 100000, street: 'Jalan Thambipillay', proposal, modelName: 'Claude Haiku 4.5',
   request: { segment: { id: 'way/177262722', length_m: 410 }, inputs: proposalInputs({ reportCount: 3 }) },
   rank: { rank: 1, total: 281, hour: '12:00 PM', score: '0.75' }, chat: [], undo: [], ...extra,
 });
@@ -33,9 +33,13 @@ test('the proposal has all six sections, the AI label and the draft footnote', (
 });
 
 test('cost lines and the total come from the plan, not the AI', () => {
-  const html = costTableHtml(plan, 13000);
+  const html = costTableHtml(plan, 100000);
   assert.match(html, /8 young street trees/);
-  assert.match(html, /RM13,000/);
+  assert.match(html, /24 m covered walkway/);
+  assert.match(html, /1 bus stop shelter/);
+  assert.match(html, /Assumed RM2,500 a metre/);
+  assert.match(html, /RM84,000/);
+  assert.match(html, /RM100,000/);
   assert.match(html, /not contractor quotations/);
 });
 
@@ -62,7 +66,7 @@ test('loading, error and unavailable states each say the plans still work', () =
 });
 
 test('choosing another plan offers to update the proposal', () => {
-  const other = fixedPlanForBudget('b', 13000);
+  const other = fixedPlanForBudget('b', 100000);
   assert.match(proposalAreaHtml(run(), { selectedPlan: other }), /Update proposal for Plan B/);
   assert.ok(!proposalAreaHtml(run(), { selectedPlan: plan }).includes('Update proposal'));
 });

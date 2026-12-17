@@ -3,7 +3,7 @@
 // of each problem and its fix. Pure functions shared by the browser and the Lambda (a copy is kept in
 // backend/ai/geo/, checked by a test). Shade figures are estimates from building footprints, mapped
 // trees and assumed crown sizes; they are not temperature measurements.
-import { corridorGeometry, pointAlong, projector, projectOnto, sceneFromPlan, CROWN, MAPPED_TREE } from './v2-intervention.mjs';
+import { corridorGeometry, pointAlong, projector, projectOnto, sceneFromPlan, shelterRing, CROWN, MAPPED_TREE } from './v2-intervention.mjs';
 import { shadeAnalysis, WALKWAY_CLEAR_M } from './v2-shade.mjs';
 
 export const SEGMENT_TARGET_M = 20;
@@ -41,6 +41,9 @@ export function siteFromMap(data) {
     mappedTrees: data.trees,
     crossings: data.crossings.map(item => item.coordinates ?? item),
     otherRoads: data.otherRoads ?? data.roads.filter(road => !road.walkable).map(road => ({ coordinates: road.coordinates })),
+    // Bus stops, with whether a shelter is mapped there ('yes', 'no', or null when the map says nothing).
+    stops: (data.stops || []).filter(stop => stop.kind === undefined || stop.kind === 'bus')
+      .map(stop => ({ id: stop.id, name: stop.name, coordinates: stop.coordinates, shelter: stop.shelter ?? null })),
   };
 }
 
@@ -54,10 +57,11 @@ export function localSite(site, corridor) {
     mappedTrees: site.mappedTrees.filter(near),
     crossings: site.crossings.filter(near),
     otherRoads: site.otherRoads.filter(road => road.coordinates.some(near)),
+    stops: (site.stops || []).filter(stop => near(stop.coordinates)),
     local: true,
   };
 }
-const ensureLocal = (site, corridor) => site?.local ? site : localSite(site || { buildings: [], mappedTrees: [], crossings: [], otherRoads: [] }, corridor);
+const ensureLocal = (site, corridor) => site?.local ? site : localSite(site || { buildings: [], mappedTrees: [], crossings: [], otherRoads: [], stops: [] }, corridor);
 
 // Which walkway samples are shaded, before and after, at the summary hours. Computed once per plan.
 export function shadeTable(plan, site, hours = SUMMARY_HOURS) {
@@ -113,6 +117,7 @@ export function segmentsOf(plan, site, table = shadeTable(plan, site)) {
       crossing_near: crossingXY.some(point => Math.hypot(point[0] - middle.xy[0], point[1] - middle.xy[1]) < SEGMENT_TARGET_M),
       problems: (plan.problems || []).filter(problem => problem.from_m < to * total && problem.to_m > from * total).map(problem => problem.id),
       items: scene.trees.filter(inside).map(item => item.id),
+      covered_by: scene.walkways.filter(item => item.from_m < to * total && item.to_m > from * total).map(item => item.id),
     };
   });
 }
@@ -207,7 +212,64 @@ export function spotProblem(plan, site, { along, offset_m, ignoreId = null, matu
     .map(item => pointAlong(plan.corridor, item.along, item.offset_m).xy);
   const spacing = 6;
   if (others.some(point => Math.hypot(point[0] - xy[0], point[1] - xy[1]) < spacing)) return `less than ${spacing} m from another new tree`;
+  if ((plan.shelters || []).some(item => Math.hypot(...pointAlong(plan.corridor, item.along, item.offset_m).xy.map((v, i) => v - xy[i])) < SHELTER_TREE_CLEAR_M))
+    return 'too close to the bus stop shelter';
   return null;
+}
+// ---- bus stop shelters and covered walkways ----------------------------------------------------
+// A shelter goes at a mapped bus stop within SHELTER_REACH_M of the walkway where the map shows no shelter (the map says "no" or
+// says nothing). It stands 2.5 to 4.5 m from the walking line, on the stop's side, clear of buildings, roads and trees.
+export const SHELTER_REACH_M = 30;
+export const SHELTER_TREE_CLEAR_M = 3.5;
+const SHELTER_OFFSETS = [2.5, 3.5, 4.5];
+const SHELTER_SHIFTS_M = [0, -3, 3, -6, 6];
+export function findShelterSpot(plan, site, segments = []) {
+  const local = ensureLocal(site, plan.corridor);
+  const metres = inMetres(local, plan.corridor);
+  const { total } = corridorGeometry(plan.corridor);
+  const reach = (local.stops || []).map(stop => ({ stop, where: projectOnto(plan.corridor, stop.coordinates) })).filter(item => item.where.distance_m <= SHELTER_REACH_M);
+  if (!reach.length) return { reason: `There is no mapped bus stop within ${SHELTER_REACH_M} m of this street.` };
+  const taken = new Set((plan.shelters || []).map(item => item.stop_id));
+  const open = reach.filter(item => item.stop.shelter !== 'yes' && !taken.has(item.stop.id));
+  if (!open.length) return { reason: `Every mapped bus stop within ${SHELTER_REACH_M} m of this street already has a shelter on the map.` };
+  const shadeAt = along => segments.find(segment => along >= segment.from_along && along <= segment.to_along)?.shade_now_avg ?? 100;
+  open.sort((a, b) => shadeAt(a.where.along) - shadeAt(b.where.along) || a.where.distance_m - b.where.distance_m);
+  const newTrees = plan.trees.map(item => pointAlong(plan.corridor, item.along, item.offset_m).xy);
+  for (const { stop, where } of open) {
+    const side = where.offset_m < 0 ? -1 : 1;
+    for (const shift of SHELTER_SHIFTS_M) for (const offset of [...SHELTER_OFFSETS.map(o => o * side), ...SHELTER_OFFSETS.map(o => -o * side)]) {
+      const along = Math.round(Math.min(1, Math.max(0, where.along + shift / (total || 1))) * 1000) / 1000;
+      const spot = pointAlong(plan.corridor, along, offset);
+      const ring = shelterRing(spot.xy, spot.bearing);
+      const hitsBuilding = metres.buildings.some(building => [spot.xy, ...ring].some(point => inRing(point, building)) || lineDistance(spot.xy, building) < 1);
+      const onRoad = metres.roads.some(line => lineDistance(spot.xy, line) < 1.5);
+      const nearTree = metres.trees.some(point => Math.hypot(point[0] - spot.xy[0], point[1] - spot.xy[1]) < 2)
+        || newTrees.some(point => Math.hypot(point[0] - spot.xy[0], point[1] - spot.xy[1]) < SHELTER_TREE_CLEAR_M);
+      if (!hitsBuilding && !onRoad && !nearTree) return { along, offset_m: offset, stop_id: stop.id, stop_name: stop.name, stop_distance_m: Math.round(where.distance_m) };
+    }
+  }
+  return { reason: 'No clear spot beside a bus stop that is free of buildings, roads and trees.' };
+}
+// A covered walkway of `lengthM` metres goes on the sunniest stretch of the walking line: the window of `lengthM` metres whose
+// estimated shade is lowest (found by scanning 6 m windows, so a longer walkway grows around the same middle). Where several
+// spots are about equally sunny (within 10 points), the one nearest `anchorM` (a shelter) wins.
+export const WALKWAY_SCAN_M = 6;
+export function findWalkway(plan, table, lengthM, anchorM = null) {
+  const { total } = corridorGeometry(plan.corridor);
+  const length = Math.min(Math.round(lengthM), Math.floor(total));
+  if (length < 3) return { reason: 'This street is too short for a covered walkway.' };
+  const scan = Math.min(WALKWAY_SCAN_M, length);
+  const windows = [];
+  for (let from = 0; from + scan <= total + 1e-9; from += 2) {
+    const shade = stretchShade(table, 'existing', from / total, (from + scan) / total) ?? 100;
+    windows.push({ from, shade });
+  }
+  if (!windows.length) return { reason: 'This street is too short for a covered walkway.' };
+  const sunniest = Math.min(...windows.map(item => item.shade));
+  const close = windows.filter(item => item.shade <= sunniest + (anchorM === null ? 0 : 10));
+  const best = anchorM === null ? close[0] : close.reduce((pick, item) => Math.abs(item.from + scan / 2 - anchorM) < Math.abs(pick.from + scan / 2 - anchorM) ? item : pick, close[0]);
+  const from = Math.round(Math.min(Math.max(0, best.from + scan / 2 - length / 2), total - length));
+  return { from_m: from, to_m: from + length, length_m: length };
 }
 
 const TREE_OFFSETS = [3, -3, 2.5, -2.5, 4, -4, 5, -5, 6, -6];
@@ -275,15 +337,18 @@ const itemsFor = (plan, problem) => {
   return {
     trees: plan.trees.filter(item => (item.addresses || []).includes(problem.id) || !item.addresses && inStretch(item)),
     repairs: (plan.repairs || []).filter(item => (item.addresses || []).includes(problem.id)),
+    walkways: (plan.walkways || []).filter(item => (item.addresses || []).includes(problem.id)),
   };
 };
+// Metres of a covered walkway that lie on a problem's stretch.
+const overlapM = (walkway, problem) => Math.max(0, Math.min(walkway.to_m, problem.to_m) - Math.max(walkway.from_m, problem.from_m));
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // One table per problem, written from the numbers. Nothing here comes from the model.
 export function explainProblems(plan, site, table = shadeTable(plan, site)) {
   const { total } = corridorGeometry(plan.corridor);
   return (plan.problems || []).map(problem => {
-    const { trees, repairs } = itemsFor(plan, problem);
+    const { trees, repairs, walkways } = itemsFor(plan, problem);
     const where = landmark(plan, site, problem.from_m, problem.to_m);
     const location = `From ${ROUND(problem.from_m)} m to ${ROUND(problem.to_m)} m along ${plan.street}${where ? `, ${where}` : ''}.`;
     const reports = problem.evidence?.report_ids?.length || 0;
@@ -304,7 +369,9 @@ export function explainProblems(plan, site, table = shadeTable(plan, site)) {
     // Always the three summary hours, whatever else the table holds, so every screen gives the same figure.
     const before = stretchShade(table, 'existing', from, to, SUMMARY_HOURS), after = stretchShade(table, 'proposed', from, to, SUMMARY_HOURS);
     const noon = table.hours.includes(12) ? stretchShade(table, 'existing', from, to, [12]) : null;
-    const parts = [trees.length && plural(trees.length, `new ${trees[0].maturity || 'young'} tree`)].filter(Boolean);
+    const covered = walkways.reduce((sum, item) => sum + overlapM(item, problem), 0);
+    const parts = [trees.length && plural(trees.length, `new ${trees[0].maturity || 'young'} tree`),
+      covered > 0 && `a covered walkway (${ROUND(covered)} m of it)`].filter(Boolean);
     return { problem_id: problem.id, type: problem.type, from_m: problem.from_m, to_m: problem.to_m,
       shade_before: before, shade_after: after,
       rows: {
@@ -312,7 +379,8 @@ export function explainProblems(plan, site, table = shadeTable(plan, site)) {
         location,
         impact: `About ${before}% of this stretch is shaded on average at 9:00, 12:00 and 15:00${noon !== null ? ` (${noon}% at noon)` : ''}, so people walk in direct sun for most of the day.${reportLine}`,
         solution: parts.length ? `${parts.join(' and ')} along this stretch.` : 'No new shade is placed here in this version.',
-        how: parts.length ? `Their crowns cast shade onto the walking line; the 3D view shows where the shadow falls at each hour.` : 'Nothing in this version adds shade here.',
+        how: parts.length ? [trees.length && 'Tree crowns cast shade onto the walking line; the 3D view shows where the shadow falls at each hour.',
+          covered > 0 && 'The roof of the covered walkway shades the path beneath it whenever the sun is up.'].filter(Boolean).join(' ') : 'Nothing in this version adds shade here.',
         outcome: `Estimated shade on this stretch: ${before}% now, ${after}% after (average of 9:00, 12:00 and 15:00). This is a shade estimate, not a temperature measurement.`,
       } };
   });
@@ -339,6 +407,11 @@ export function benefitsOf(plan, site, hour = 12, table = shadeTable(plan, site,
   }
   const dayBefore = stretchShade(table, 'existing', 0, 1, SUMMARY_HOURS), dayAfter = stretchShade(table, 'proposed', 0, 1, SUMMARY_HOURS);
   if (dayBefore !== null) lines.push({ label: 'Shade through the day', value: `${dayBefore}% → ${dayAfter}%`, basis: 'Average of 9:00, 12:00 and 15:00, estimate.' });
+  const roofed = (plan.walkways || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0);
+  if (roofed) lines.push({ label: 'Covered walkway', value: `${ROUND(roofed)} m under a roof`,
+    basis: 'Counted as shaded whenever the sun is up; a low sun can slant in under the eaves, which is not modelled. Estimate.' });
+  if ((plan.shelters || []).length) lines.push({ label: plan.shelters.length === 1 ? 'Bus stop shelter' : 'Bus stop shelters', value: plan.shelters.map(item => item.stop_name || 'Bus stop').join(', '),
+    basis: 'A roof over the waiting area at a stop where the map shows no shelter. It is not part of the walkway shade figure, and needs the bus operator\'s agreement.' });
   const repaired = (plan.repairs || []).reduce((sum, item) => sum + Math.abs(item.to_m - item.from_m), 0);
   if (repaired) lines.push({ label: 'Footpath repaired', value: `${ROUND(repaired)} m of level path`, basis: 'Easier for wheelchair users, prams and older people; an expected benefit, not a measurement.' });
   if (plan.cost_rm) lines.push({ label: 'Estimated cost', value: `RM${plan.cost_rm.toLocaleString('en-MY')}${walkers ? ` · about RM${(plan.cost_rm / walkers).toFixed(2)} per daily walker` : ''}`,
@@ -367,10 +440,10 @@ export function impactRows(before, after, site, findConflicts) {
   return rows;
 }
 
-// Items drawn in each 3D view. Existing trees are in both; new trees only in After.
-export function viewItems(scenario, { existingTrees = [], trees = [] }, show = { trees: true }) {
+// Items drawn in each 3D view. Existing trees are in both; new trees, shelters and covered walkways only in After.
+export function viewItems(scenario, { existingTrees = [], trees = [], structures = [] }, show = { trees: true }) {
   const after = scenario === 'proposed';
-  return [...existingTrees, ...(after && show.trees ? trees : [])];
+  return [...existingTrees, ...(after && show.trees ? trees : []), ...(after ? structures : [])];
 }
 
 export { MAPPED_TREE };

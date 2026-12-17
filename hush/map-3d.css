@@ -71,7 +71,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(-
 .dot.existing{background:#7f9a83;opacity:1}.dot.new-tree{background:#2fbf5b;box-shadow:0 0 0 2px #fff,0 0 0 4px #0f8f86}
 .dot.issue{background:transparent;border:3px solid #b3261e;width:12px;height:12px}
 .swatch{display:inline-block;width:16px;height:9px;border-radius:2px}
-.swatch.damaged{background:repeating-linear-gradient(90deg,#9a4a2c 0 4px,#d9b3a3 4px 6px)}.swatch.repaired{background:#7d8fa3}
+.swatch.damaged{background:repeating-linear-gradient(90deg,#9a4a2c 0 4px,#d9b3a3 4px 6px)}.swatch.repaired{background:#7d8fa3}.swatch.roof{background:#3f7fc4}
 .sim-compare{min-height:38px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
 .sim-compare[aria-pressed=true]{background:var(--ink);color:#fff}
 .sim-muted{margin:0;color:var(--muted);font-size:12.5px}
