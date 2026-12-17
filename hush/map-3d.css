@@ -11,6 +11,7 @@ body{font:14px/1.45 Figtree,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
 .header-actions{display:flex;gap:8px}
 .button{min-height:44px;padding:10px 14px;background:var(--paper);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 .button:hover{background:#fff}
+.button[aria-pressed=true]{background:#e8590c;border-color:#e8590c;color:#fff}.button[aria-pressed=true]:hover{background:#cf4e08}
 .status{position:absolute;z-index:3;left:50%;bottom:62px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:10px 14px;background:var(--ink);color:#fff;border-radius:10px;box-shadow:0 4px 18px #17332c44}
 .status[hidden]{display:none}
 .status a{color:var(--accent)}

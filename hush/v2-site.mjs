@@ -254,21 +254,33 @@ export function findShelterSpot(plan, site, segments = []) {
 // estimated shade is lowest (found by scanning 6 m windows, so a longer walkway grows around the same middle). Where several
 // spots are about equally sunny (within 10 points), the one nearest `anchorM` (a shelter) wins.
 export const WALKWAY_SCAN_M = 6;
-export function findWalkway(plan, table, lengthM, anchorM = null) {
+export function findWalkway(plan, table, lengthM, anchorM = null, site = null) {
   const { total } = corridorGeometry(plan.corridor);
   const length = Math.min(Math.round(lengthM), Math.floor(total));
   if (length < 3) return { reason: 'This street is too short for a covered walkway.' };
   const scan = Math.min(WALKWAY_SCAN_M, length);
+  // The roof must not stand over a mapped building: every metre of the whole roof has to be outside every footprint.
+  const rings = site ? inMetres(ensureLocal(site, plan.corridor), plan.corridor).buildings : [];
+  const clear = (fromM, toM) => {
+    for (let m = fromM; m <= toM + 1e-9; m++) {
+      const xy = pointAlong(plan.corridor, m / total, 0).xy;
+      if (rings.some(ring => inRing(xy, ring))) return false;
+    }
+    return true;
+  };
+  const reach = (start) => Math.round(Math.min(Math.max(0, start + scan / 2 - length / 2), total - length));
   const windows = [];
   for (let from = 0; from + scan <= total + 1e-9; from += 2) {
+    const roof = reach(from);
+    if (rings.length && !clear(roof, roof + length)) continue;
     const shade = stretchShade(table, 'existing', from / total, (from + scan) / total) ?? 100;
     windows.push({ from, shade });
   }
-  if (!windows.length) return { reason: 'This street is too short for a covered walkway.' };
+  if (!windows.length) return { reason: rings.length ? 'No stretch of this street is clear of buildings for a covered walkway.' : 'This street is too short for a covered walkway.' };
   const sunniest = Math.min(...windows.map(item => item.shade));
   const close = windows.filter(item => item.shade <= sunniest + (anchorM === null ? 0 : 10));
   const best = anchorM === null ? close[0] : close.reduce((pick, item) => Math.abs(item.from + scan / 2 - anchorM) < Math.abs(pick.from + scan / 2 - anchorM) ? item : pick, close[0]);
-  const from = Math.round(Math.min(Math.max(0, best.from + scan / 2 - length / 2), total - length));
+  const from = reach(best.from);
   return { from_m: from, to_m: from + length, length_m: length };
 }
 

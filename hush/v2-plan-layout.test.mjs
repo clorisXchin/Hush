@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPlan, validateCreate } from '../backend/ai/intervention.mjs';
-import { siteFromMap } from './v2-site.mjs';
+import { siteFromMap, localSite } from './v2-site.mjs';
+import { pointAlong, corridorGeometry, projector } from './v2-intervention.mjs';
 import { planLayout, proposalCorridor, shortfall, PILOT_BOUNDS } from './v2-plan-layout.mjs';
 import { proposalCorridor as cardCorridor } from './v2-proposal-card.mjs';
 import { fixedPlanOptions } from './v2-street-plan.mjs';
@@ -64,10 +65,11 @@ test('a street with no bus stop to shelter says why the shelter is left out, and
   assert.equal(layout.plan.cost_rm, 8 * 500 + layout.walkway_m.fits * 2500);
   assert.match(shortfall(layout).text, /no bus stop shelter/);
 });
-test('a street with no room for a tree can still take a covered walkway; one too short for both says so; a street outside the pilot area is not drawn', () => {
+test('a street with room for nothing says so (an indoor corridor has no clear roof spot either), and a street outside the pilot area is not drawn', () => {
   const corridor = named('Indoor Walking Corridor');
-  const roof = planLayout(corridor, 'a', site);
-  assert.deepEqual([roof.ok, roof.fits, roof.walkway_m.fits, shortfall(roof).text], [true, 0, 6, '0 of the 2 trees']);
+  assert.deepEqual(planLayout(corridor, 'a', site), { ok: false, reason: 'no-room' });
+  const none = { wanted: 2, fits: 0, shelters: { wanted: 0, fits: 0 }, walkway_m: { wanted: 6, fits: 6 }, unplaced: [] };
+  assert.equal(shortfall(none).text, '0 of the 2 trees', 'a plan that can only roof the walkway is described as such');
   assert.deepEqual(planLayout(street('way/466003294'), 'a', site), { ok: false, reason: 'no-room' }, 'a 0.9 m way has room for nothing');
   const outside = { id: 'way/1', name: 'Jalan Far Away', coordinates: [[101.5, 3.1], [101.5005, 3.1005]] };
   assert.deepEqual(planLayout(outside, 'c', site), { ok: false, reason: 'outside' });
@@ -81,4 +83,18 @@ test('the street line keeps only points inside the pilot area, at most 300', () 
   assert.equal(cardCorridor, proposalCorridor, 'the proposal card uses this same function');
   const long = { coordinates: Array.from({ length: 900 }, (_, i) => [101.68 + i * 1e-6, 3.13]) };
   assert.ok(proposalCorridor(long).length <= 301);
+});
+test('a covered walkway never stands over a mapped building', () => {
+  const inRing = (p, ring) => { let inside = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside; } return inside; };
+  // Both ways of Jalan Tun Sambanthan below had a building across the first metres of their sunniest stretch before roofs were kept off footprints.
+  for (const id of ['way/779934631', 'way/1122571061']) {
+    const { plan } = planLayout(street(id), 'c', site);
+    const [roof] = plan.walkways;
+    const { toXY } = projector(plan.corridor[0]);
+    const rings = localSite(site, plan.corridor).buildings.map(building => building.coordinates.map(toXY));
+    for (let metres = roof.from_m; metres <= roof.to_m; metres++) {
+      const along = metres / corridorGeometry(plan.corridor).total;
+      assert.ok(!rings.some(ring => inRing(pointAlong(plan.corridor, along, 0).xy, ring)), `${id} at ${metres} m`);
+    }
+  }
 });

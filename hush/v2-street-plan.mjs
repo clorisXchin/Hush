@@ -2,9 +2,9 @@
 // rates are assumed, and say so). Actual street work still needs a verge and utility check and a supplier quotation.
 // The three plans mix trees, a covered walkway and a bus stop shelter, and each one holds the one before it.
 import { UNIT, OPTIONS } from './v2-plan-build.mjs';
-export const budgetMin = 10000;
-export const budgetMax = 100000;
-export const defaultBudget = 60000;
+export const budgetMin = 20000;
+export const budgetMax = 150000;
+export const defaultBudget = 100000;
 export const treeMix = [
   { name: 'Bunga Tanjung', scientific: 'Mimusops elengi', count: 4, unit: 320, role: 'Dense evergreen shade along the walking edge' },
   { name: 'Kayu Manis hutan', scientific: 'Cinnamomum iners', count: 2, unit: 380, role: 'Compact canopy near narrower planting spaces' },

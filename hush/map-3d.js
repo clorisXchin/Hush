@@ -38,10 +38,14 @@ let previewRoad;
 let map;
 let objects;
 let compare = null;
-
+// "Highlight what is built": two colours only. Everything that is already there (buildings, streets, existing trees) is one grey-blue;
+// everything the plan builds (new trees, covered walkway, bus stop shelter, repairs) is one orange.
+const HL = { other: '#8d99a6', ground: '#e4e8ec', built: '#e8590c' };
+let highlight = false;
 function objectFor(item) {
   const group = new THREE.Group();
-  const material = color => new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide });
+  const paint = color => highlight ? (item.existing ? HL.other : HL.built) : color;
+  const material = color => new THREE.MeshStandardMaterial({ color: paint(color), roughness: .9, side: THREE.DoubleSide });
   const mesh = (geometry, color, x = 0, y = 0, z = 0) => {
     const part = new THREE.Mesh(geometry, material(color));
     part.position.set(x, y, z);
@@ -70,7 +74,7 @@ function objectFor(item) {
       post.rotation.x = Math.PI / 2;
     }
     const glass = new THREE.Mesh(new THREE.BoxGeometry(.04, item.length_m, item.height_m - .5),
-      new THREE.MeshStandardMaterial({ color: '#bfe3ee', transparent: true, opacity: .45, roughness: .2 }));
+      new THREE.MeshStandardMaterial({ color: paint('#bfe3ee'), transparent: true, opacity: .45, roughness: .2 }));
     glass.position.set(backX, 0, .5 + (item.height_m - .5) / 2);
     group.add(glass);
     mesh(new THREE.BoxGeometry(.45, item.length_m - 1, .08), '#8b6b3e', backX + inward * .4, 0, .5);
@@ -144,6 +148,7 @@ function makeObjectsLayer(initial = () => proposals) {
         currentMap.triggerRepaint();
       };
       this.setItems = items => {
+        this.items = items;
         for (const child of [...this.scene.children]) if (child.userData.fix) {
           this.scene.remove(child);
           child.traverse(part => {
@@ -161,6 +166,7 @@ function makeObjectsLayer(initial = () => proposals) {
         }
         currentMap.triggerRepaint();
       };
+      this.refresh = () => this.setItems(this.items);
       this.setItems(initial());
     },
     render(gl, options) {
@@ -174,6 +180,48 @@ function makeObjectsLayer(initial = () => proposals) {
   };
 }
 
+// The two-colour view. Paint properties it changes are remembered and put back when it is switched off.
+function applyHighlight(on) {
+  highlight = on;
+  const saved = applyHighlight.saved ??= new Map();
+  const paint = (id, property, value) => {
+    if (!map.getLayer(id)) return;
+    if (on) { if (!saved.has(`${id}|${property}`)) saved.set(`${id}|${property}`, map.getPaintProperty(id, property)); map.setPaintProperty(id, property, value); }
+    else if (saved.has(`${id}|${property}`)) map.setPaintProperty(id, property, saved.get(`${id}|${property}`));
+  };
+  const hide = id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+  if (on && !map.getLayer('hl-wash')) map.addLayer({ id: 'hl-wash', type: 'background', paint: { 'background-color': HL.ground } }, 'mapped-buildings');
+  if (!on && map.getLayer('hl-wash')) map.removeLayer('hl-wash');
+  paint('walks', 'line-color', HL.other);
+  paint('mapped-buildings', 'fill-extrusion-color', HL.other);
+  // Buildings are drawn at a third of their height, so a tower does not hide what is built behind it.
+  paint('mapped-buildings', 'fill-extrusion-height', ['*', ['get', 'height'], .33]);
+  paint('mapped-trees', 'circle-color', HL.other);
+  paint('sim-corridor', 'line-color', HL.other);
+  paint('sim-repairs', 'fill-color', HL.built);
+  paint('sim-repairs', 'fill-opacity', .85);
+  paint('sim-repairs-edge', 'line-color', HL.built);
+  paint('sim-items', 'circle-stroke-color', HL.built);
+  paint('sim-new', 'text-halo-color', HL.built);
+  for (const id of ['sim-shade', 'sim-walk', 'sim-issues']) hide(id);
+  const button = $('highlight');
+  button.setAttribute('aria-pressed', String(on));
+  button.textContent = on ? 'Show all details' : 'Highlight what is built';
+  $('legend').innerHTML = on ? `<span><i class="dot" style="background:${HL.other}"></i>Everything else</span><span><i class="dot" style="background:${HL.built}"></i>What the plan builds</span>` : applyHighlight.legend;
+  objects?.refresh?.();
+  map.triggerRepaint();
+}
+// Called once a view (the preview or the implementation view) has set up its layers and legend.
+function setupHighlight() {
+  const button = $('highlight');
+  button.hidden = false;
+  applyHighlight.legend = $('legend').innerHTML;
+  button.addEventListener('click', () => {
+    // The side-by-side Before map is not recoloured, so it stops while this view is on.
+    if (!highlight) compare?.stop();
+    applyHighlight(!highlight);
+  });
+}
 async function api(path) {
   const response = await fetch(path);
   if (!response.ok) throw Error(`${path} unavailable`);
@@ -422,6 +470,7 @@ function startPreview(data, beforeLayer) {
   map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
     padding: phone ? { top: 90, bottom: 340, left: 40, right: 40 } : { top: 110, bottom: 90, left: 420, right: 90 },
     minZoom: 17.6, maxZoom: 19.4, pitch: 62, bearing: -24, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
+  setupHighlight();
   $('status').hidden = true;
 }
 // ---- Implementation view ------------------------------------------------------------------------
@@ -675,6 +724,7 @@ function startSimulation({ proposal, selected }, data, beforeLayer) {
   $('sim-hour').addEventListener('input', event => { state.hour = Number(event.target.value); update(); });
   for (const key of ['shade', 'trees', 'issues']) $(`sim-${key}`).addEventListener('change', event => { state[key] = event.target.checked; update(); });
   view.update = update;
+  setupHighlight();
   renderIssues();
   renderProblems();
   setupCompare(view);
@@ -712,6 +762,7 @@ function setupCompare(view) {
     beforeObjects?.setItems(viewItems('existing', view.sets));
   }
   async function start() {
+    if (highlight) applyHighlight(false);
     show(true);
     if (!before) {
       before = new maplibregl.Map({ container: 'map-before', style: MAP_STYLE, interactive: false, attributionControl: false,

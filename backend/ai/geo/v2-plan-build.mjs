@@ -129,7 +129,7 @@ export function buildPlan(request, proposalId, { site, reports = [] } = {}) {
   }
   if (option.walkway_m) {
     const anchor = plan.shelters[0] ? plan.shelters[0].along * corridorLength(plan.corridor) : null;
-    const range = findWalkway(plan, table, option.walkway_m, anchor);
+    const range = findWalkway(plan, table, option.walkway_m, anchor, local);
     if (range.reason) plan = { ...plan, unplaced: [...plan.unplaced, { kind: 'walkway', reason: range.reason }] };
     else {
       plan = addWalkway(plan, range);

@@ -12,16 +12,17 @@ assert.deepEqual(fixedPlanOptions.map(plan => plan.items.map(item => item.id)), 
 assert.deepEqual(fixedPlanOptions.map(plan => plan.items.find(item => item.id === 'walkway').length_m), [6, 12, 24]);
 assert.equal(UNIT.tree_rm, 500);
 assert.deepEqual([UNIT.shelter_rm, UNIT.walkway_rm_per_m], [20000, 2500]);
-assert.equal(budgetMin, 10000);
-assert.equal(budgetMax, 100000);
-assert.ok(fixedPlanForBudget('a', budgetMin) === null && fixedPlanForBudget('a', 16000), 'the first plan needs RM16,000');
-assert.equal(planForBudget(defaultBudget)?.id, 'b', 'the default budget affords Plan B');
+assert.equal(budgetMin, 20000);
+assert.equal(budgetMax, 150000);
+assert.ok(fixedPlanForBudget('a', 15000) === null && fixedPlanForBudget('a', budgetMin), 'the first plan costs RM16,000, so every budget in the range affords it');
+assert.equal(planForBudget(defaultBudget)?.id, 'c', 'the default budget affords Plan C');
+assert.equal(planForBudget(budgetMax)?.id, 'c');
 assert.equal(fixedPlanForBudget('c', 70000), null);
 assert.equal(fixedPlanForBudget('b', 60000)?.remaining, 8000);
-assert.equal(fixedPlanForBudget('missing', 100000), null);
+assert.equal(fixedPlanForBudget('missing', 150000), null);
 for (const html of ['v2-map.html']) {
   const text = readFileSync(new URL(`./${html}`, import.meta.url), 'utf8');
-  assert.ok(text.includes(`min="${budgetMin}" max="${budgetMax}"`) && text.includes('RM10,000') && text.includes('RM100,000'), 'the budget form matches the budget range');
+  assert.ok(text.includes(`min="${budgetMin}" max="${budgetMax}"`) && text.includes('RM20,000') && text.includes('RM150,000'), 'the budget form matches the budget range');
 }
 assert.ok(fixedPlanOptions.every(plan => plan.cost === plan.items.reduce((sum, item) => sum + item.cost, 0)));
 
