@@ -577,37 +577,45 @@ function segmentHeading(route,index){const a=route.coordinates[index-1],b=route.
  return (Math.atan2((b[0]-a[0])*cos,b[1]-a[1])*180/Math.PI+360)%360;}
 // Keeps the walker horizontally centred and about three-quarters of the way down the map.
 function centreWalker(point){const size=map.getSize(),here=map.latLngToContainerPoint(ll(point)),target=L.point(size.x/2,size.y*0.75),off=here.subtract(target);
- // Pans only when the walker is more than about 1.5 px off target. Smaller pans cost a full map update and are not visible.
- if(Math.hypot(off.x,off.y)>1.5)map.panBy(off,{animate:false});}
-// Sets the bearing only when it changes by 2 degrees or more. Each change re-renders the rotated map.
-function setMapBearing(h){if(walk&&walk.bearingSet!=null&&Math.abs(((h-walk.bearingSet+540)%360)-180)<2)return;
- if(walk)walk.bearingSet=h;map.setBearing(h);}
+ if(Math.hypot(off.x,off.y)>0.5)map.panBy(off,{animate:false});}
+const angleDiff=(a,b)=>((a-b+540)%360)-180;
+// Runs every animation frame. The map turns about its own centre, not about the walker at 75% of the height, so each
+// bearing change moves the walker sideways. Turning first and re-centring straight after, in the same frame, hides that.
+// The shown heading eases toward the target heading so the map turns smoothly at corners and with a noisy compass.
+let walkRaf=0,walkFrameAt=0;
+function walkFrame(now){walkRaf=requestAnimationFrame(walkFrame);
+ if(!walk||!walk.point)return;
+ const dt=Math.min(100,now-(walkFrameAt||now));walkFrameAt=now;
+ const diff=angleDiff(walk.headingTarget,walk.shown);
+ if(Math.abs(diff)>0.05)walk.shown=(walk.shown+diff*(1-Math.exp(-dt/250))+360)%360;
+ if(walk.bearingSet==null||Math.abs(angleDiff(-walk.shown,walk.bearingSet))>=0.1){walk.bearingSet=-walk.shown;map.setBearing(-walk.shown);}
+ centreWalker(walk.point);}
+function startWalkFrames(){stopWalkFrames();walkFrameAt=0;walkRaf=requestAnimationFrame(walkFrame);}
+function stopWalkFrames(){if(walkRaf){cancelAnimationFrame(walkRaf);walkRaf=0;}}
 // Real walks turn the map with the phone's compass. iOS asks for motion permission, so this must run from a tap.
 function onCompass(e){if(!walk||!walk.gps)return;
  const h=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);
  if(h==null||Number.isNaN(h))return;
- walk.compassSeen=true;walk.heading=h;setMapBearing(-h);}
+ walk.compassSeen=true;walk.headingTarget=h;}
 function startCompass(){const DOE=window.DeviceOrientationEvent;if(!DOE)return;
  const listen=()=>window.addEventListener('deviceorientation',onCompass);
  if(typeof DOE.requestPermission==='function')DOE.requestPermission().then(s=>{if(s==='granted'&&walk&&walk.gps)listen();}).catch(()=>{});
  else listen();}
 function stopCompass(){window.removeEventListener('deviceorientation',onCompass);if(walk)walk.compassSeen=false;}
-// Turns the map so the direction of travel points up. The heading eases toward the route direction to avoid jitter at corners.
+// Sets the heading the map turns toward so the direction of travel points up. walkFrame does the turning.
 function updateBearing(at){if(walk.gps&&walk.compassSeen)return;
- const target=segmentHeading(walk.route,at.index),diff=((target-walk.heading+540)%360)-180;
- walk.heading=(walk.heading+diff*0.3+360)%360;
- setMapBearing(-walk.heading);}
+ walk.headingTarget=segmentHeading(walk.route,at.index);}
 function updateWalkPose(){const pose=walk.playing||walk.gps?'walk':'stand';
  if(pose!==walk.pose){walk.pose=pose;walkMarker.setIcon(walkerIcon(pose));}}
 function startWalk(route){stopWalk();
  const cum=routeCum(route),scale=cum.at(-1)/(route.metres||cum.at(-1));
  // The step distances in the data use the route's own metre count, so scale them to the drawn line.
  walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
-  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,heading:segmentHeading(route,1),pose:'walk'};
+  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,headingTarget:segmentHeading(route,1),shown:segmentHeading(route,1),point:null,bearingSet:null,pose:'walk'};
  walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon('walk'),interactive:false,keyboard:false}).addTo(map);
  walkLabel=routeLabelMarker(route,true).addTo(map);
- walkTimer=setInterval(walkTick,250);}
-function stopWalk(){stopCompass();if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+ walkTimer=setInterval(walkTick,250);startWalkFrames();}
+function stopWalk(){stopCompass();stopWalkFrames();if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
  walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
  map.setBearing(0);
@@ -623,7 +631,7 @@ function setText(sel,t){const el=$(sel);if(el&&el.textContent!==t)el.textContent
 function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk,d=walk.dist;
  const at=pointAt(route,cum,d);
  walkMarker.setLatLng(ll(at.point));
- centreWalker(at.point);
+ walk.point=at.point;
  updateBearing(at);
  updateWalkPose();
  drawWalkLayers(at);
@@ -643,7 +651,7 @@ function drawWalkLayers(at){
  if(at.index!==walkIndex){walkLayers.slice(1).forEach(l=>l.remove());walkLayers=[walkLayers[0]];walkIndex=at.index;
   for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
  else runs.forEach((r,i)=>walkLayers[i+1].setLatLngs(r.pts.map(ll)));}
-function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass();stopWalkFrames(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
  updateWalkPose();
  render();}
