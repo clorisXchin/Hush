@@ -69,7 +69,6 @@ const regionZoomLimit = 13.5;
 let myjalanLayer = null;
 const defaultCenter = [101.6862, 3.1312];
 const defaultZoom = 16.4;
-const featuredStreetName = 'Jalan Tun Sambanthan';
 const emptyCollection = () => ({ type: 'FeatureCollection', features: [] });
 const collection = features => ({ type: 'FeatureCollection', features });
 const feature = (item, geometry, properties = {}) => ({ type: 'Feature', id: item.id, properties, geometry });
@@ -1486,7 +1485,7 @@ function renderBudgetResult() {
   const plan = fixedPlanForBudget(selectedPlanId, selectedBudget, selectedBuilds);
   document.getElementById('budget-result-save').disabled = !plan;
   const previewButton = document.getElementById('budget-result-preview');
-  previewButton.hidden = selectedRoad.name !== featuredStreetName || !plan;
+  previewButton.hidden = !inPilotArea(selectedRoad) || !plan;
   const previewError = document.getElementById('budget-result-preview-error');
   previewError.textContent = '';
   previewError.hidden = true;
@@ -1557,7 +1556,7 @@ function closeBudgetResult() {
   streetDetail.querySelector('.street-budget-button')?.focus();
 }
 function enter3dPreview() {
-  if (selectedRoad?.name !== featuredStreetName) return;
+  if (!selectedRoad || !inPilotArea(selectedRoad)) return;
   const url = new URL('./map-3d.html', location.href);
   url.searchParams.set('preview', 'featured');
   url.searchParams.set('budget', String(selectedBudget));
