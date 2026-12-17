@@ -1555,12 +1555,6 @@ function showBudgetResult() {
 budgetProcessAction.addEventListener('click', () => {
   if (!budgetProcess.hidden) showBudgetResult();
 });
-const planPhotoByScientificName = {
-  'Mimusops elengi': './assets/plan-photos/mimusops-elengi.jpg',
-  'Cinnamomum iners': './assets/plan-photos/cinnamomum-iners.jpg',
-  'Lagerstroemia speciosa': './assets/plan-photos/lagerstroemia-speciosa.jpg',
-};
-
 function renderPlanOptions() {
   const options = document.getElementById('budget-plan-options');
   options.replaceChildren();
@@ -1573,34 +1567,11 @@ function renderPlanOptions() {
     choice.setAttribute('aria-pressed', String(option.id === selectedPlanId));
     choice.dataset.planId = option.id;
     choice.style.setProperty('--plan-order', index);
-    const visual = document.createElement('span');
-    const treeItem = option.items.find(item => item.id === 'trees');
-    const treeMix = treeItem?.mix || [];
-    const planPhotos = treeMix.flatMap(tree => {
-      const src = planPhotoByScientificName[tree.scientific];
-      return src ? [{ src, species: src.split('/').at(-1).replace('.jpg', '') }] : [];
-    });
-    visual.className = `budget-plan-visual budget-plan-visual-${option.id}`;
-    visual.setAttribute('aria-hidden', 'true');
-    for (const { src, species } of planPhotos) {
-      const photo = document.createElement('img');
-      photo.className = 'budget-plan-photo';
-      photo.src = src;
-      photo.alt = '';
-      photo.decoding = 'async';
-      photo.dataset.species = species;
-      visual.append(photo);
-    }
-    choice.append(visual);
     for (const [className, value] of [
-      ['budget-plan-label', `${option.label} · ${option.timing}`],
+      ['budget-plan-label', option.label],
       ['budget-plan-title', option.title],
       ['budget-plan-cost', money(option.cost)],
-      ['budget-plan-summary', option.summary],
-      ['budget-plan-tradeoff', `Pro: ${option.pros}`],
-      ['budget-plan-tradeoff', `Con: ${option.cons}`],
-      ['budget-plan-state', available ? option.id === selectedPlanId ? 'Selected plan' : 'Choose this plan'
-        : `${money(option.cost - selectedBudget)} above budget`],
+      ...(available ? [] : [['budget-plan-state', `${money(option.cost - selectedBudget)} above budget`]]),
     ]) {
       const line = document.createElement('span');
       line.className = className;
