@@ -18,6 +18,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 @media (max-width:500px){body{background:#fff}.phone{width:100vw;height:100dvh;border-radius:0;box-shadow:none;transform:none!important}}
 #map{position:absolute;inset:0;z-index:0}
 .gm-pin{background:none;border:0}
+.walker{pointer-events:none}
+.walker .wk{position:absolute;left:0;top:0;width:100%;height:100%;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.walker .wk2,.walker.step2 .wk1{visibility:hidden}
+.walker.step2 .wk2{visibility:visible}
+.route-tag{background:none;border:0}
+.route-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 9px;border-radius:10px;background:#fff;color:#202124;font:600 12px/1.3 Roboto,Arial,sans-serif;box-shadow:0 1px 4px rgba(32,33,36,.28);opacity:.8}
+.route-label.on{opacity:1;box-shadow:0 0 0 2px #1a73e8,0 1px 4px rgba(32,33,36,.28)}
+.route-label.above{transform:translate(-50%,calc(-100% - 10px))}
+.route-label.below{transform:translate(-50%,10px)}
+.route-label small{display:block;font-weight:400;font-size:11px;color:#5f6368}
 .leaflet-control-attribution{font-size:9px}
 .status{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
 .sicons{display:flex;gap:6px;align-items:center}
@@ -177,6 +187,7 @@ textarea#note{display:block;width:100%;min-height:72px;border:1px solid #dadce0;
   <div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="./vendor/leaflet.js"></script>
+<script src="./vendor/leaflet-rotate.js"></script>
 <script src="./config.js"></script>
 <script src="./static-api.js"></script>
 <script>
@@ -251,12 +262,31 @@ const osmUrl=p=>`https://www.openstreetmap.org/?mlat=${p.c[1]}&mlon=${p.c[0]}#ma
 const modeOf=id=>MODES.find(m=>m.id===id)||MODES[0];
 
 // Map
-const map=L.map('map',{zoomControl:false}).setView(ll(HERE),16);
+const map=L.map('map',{zoomControl:false,rotate:true,rotateControl:false,pitchDrag:false,shiftKeyRotate:false,touchRotate:false,touchPitch:false}).setView(ll(HERE),16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
 let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
   html:`<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big?'#c5221f':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>`});}
+// Shaded stretches use the blue and sunny stretches the orange from the navigation screen. Shaded stretches are drawn thicker.
+const SHADE_WEIGHT={shade:10,sun:5};
+// Splits a route into runs of shaded and sunny stretches. A run can start partway along the route (startAt, startPt).
+function shadeRuns(coords,shade,startAt=0,startPt=null){
+ const runs=[];
+ for(let k=startAt;k<coords.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
+  const from=k===startAt&&startPt?startPt:coords[k];
+  if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
+  runs.at(-1).pts.push(coords[k+1]);}
+ return runs;}
+function drawShadedRoute(route,selected){
+ for(const run of shadeRuns(route.coordinates,route.segmentShade||[]))
+  routeLines.push(L.polyline(run.pts.map(ll),{color:SHADE_COLOUR[run.kind],weight:SHADE_WEIGHT[run.kind],opacity:selected?1:.45,lineCap:'round',lineJoin:'round'}).addTo(map));}
+// Route name, distance, time and shade, placed at the midpoint of the route. side ('above' or 'below') sets where the box sits relative to that point.
+function routeMidpoint(route){const cum=routeCum(route);return pointAt(route,cum,cum.at(-1)/2).point;}
+function routeLabelMarker(route,selected,side='above'){
+ return L.marker(ll(routeMidpoint(route)),{interactive:false,keyboard:false,
+  icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],
+   html:`<div class="route-label ${selected?'on ':''}${side}"><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min · ${route.shadePercent}% shaded</small></div>`})});}
 function syncMap(){
  markers.forEach(m=>m.remove());markers=[];
  if(youDot){youDot.remove();youDot=null;}
@@ -271,8 +301,11 @@ function syncMap(){
  if(!(s==='nav'&&walk))youDot=L.circleMarker(ll(S.pos),{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false}).addTo(map);
  if(s==='route'||(s==='nav'&&!walk)){const p=byId(S.destId);
   if(p){const real=walkRoutes(p),sel=real.find(r=>r.id===S.mode);
-   if(sel){for(const r of real)if(r!==sel)routeLines.push(L.polyline(r.coordinates.map(ll),{color:'#9aa0a6',weight:5,opacity:.9}).addTo(map));
-    routeLines.push(L.polyline(sel.coordinates.map(ll),{color:'#1a73e8',weight:7,opacity:1}).addTo(map));}
+   if(sel){
+    for(const r of real)if(r!==sel)drawShadedRoute(r,false);
+    drawShadedRoute(sel,true);
+    const northmost=[...real].sort((a,b)=>routeMidpoint(b)[1]-routeMidpoint(a)[1])[0];
+    for(const r of real)routeLines.push(routeLabelMarker(r,r===sel,r===northmost?'above':'below').addTo(map));}
    else routeLines.push(L.polyline([ll(S.pos),ll(p.c)],{color:'#1a73e8',weight:6,opacity:.9,dashArray:'0.1 9',lineCap:'round'}).addTo(map));}}
 }
 function centreAbove(latlng,zoom,px){const p=map.project(latlng,zoom).add(L.point(0,px));return map.unproject(p,zoom);}
@@ -522,9 +555,9 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
  }catch(err){S.sending=false;S.submitError=err.message||'Could not send the report.';render();}}
 
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
-const WALK_M_PER_MIN=80;
+const WALK_M_PER_MIN=95;
 const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e'};
-let walk=null,walkTimer=null,walkMarker=null,walkLayers=[];
+let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[],walkIndex=-1;
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
  while(i<cum.length-1&&cum[i]<d)i++;
@@ -537,18 +570,61 @@ function snapAlong(route,cum,c){let best={along:0,off:Infinity};const kx=111320*
   const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/((dx*dx+dy*dy)||1)));const off=Math.hypot(ax+t*dx,ay+t*dy);
   if(off<best.off)best={along:cum[i-1]+t*(cum[i]-cum[i-1]),off};}
  return best;}
-function walkerIcon(){return L.divIcon({className:'gm-pin',iconSize:[34,34],iconAnchor:[17,17],
- html:'<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff"/><circle cx="17" cy="17" r="9" fill="#1a73e8"/></svg>'});}
+// Walker figure seen from above, facing up. The map turns with the walking direction, so the figure always points up.
+// The two frames show opposite feet forward. Both are in the marker and the step class picks the visible one.
+const WALKER_SIZE=[44,62],WALKER_STEP_M=0.75;
+function walkerIcon(){const [w,h]=WALKER_SIZE;
+ return L.divIcon({className:'gm-pin walker',iconSize:[w,h],iconAnchor:[w/2,Math.round(h*0.4)],
+  html:'<img class="wk wk1" src="./assets/walker/walk-1.png" alt="" draggable="false"><img class="wk wk2" src="./assets/walker/walk-2.png" alt="" draggable="false">'});}
+// Direction of travel on the route segment that ends at index, in degrees clockwise from north.
+function segmentHeading(route,index){const a=route.coordinates[index-1],b=route.coordinates[index],cos=Math.cos(a[1]*Math.PI/180);
+ return (Math.atan2((b[0]-a[0])*cos,b[1]-a[1])*180/Math.PI+360)%360;}
+// Keeps the walker horizontally centred and about three-quarters of the way down the map.
+function centreWalker(point){const size=map.getSize(),here=map.latLngToContainerPoint(ll(point)),target=L.point(size.x/2,size.y*0.75),off=here.subtract(target);
+ if(Math.hypot(off.x,off.y)>0.5)map.panBy(off,{animate:false});}
+const angleDiff=(a,b)=>((a-b+540)%360)-180;
+// Runs every animation frame. The map turns about its own centre, not about the walker at 75% of the height, so each
+// bearing change moves the walker sideways. Turning first and re-centring straight after, in the same frame, hides that.
+// The shown heading eases toward the target heading so the map turns smoothly at corners and with a noisy compass.
+let walkRaf=0,walkFrameAt=0;
+function walkFrame(now){walkRaf=requestAnimationFrame(walkFrame);
+ if(!walk||!walk.point)return;
+ const dt=Math.min(100,now-(walkFrameAt||now));walkFrameAt=now;
+ const diff=angleDiff(walk.headingTarget,walk.shown);
+ if(Math.abs(diff)>0.05)walk.shown=(walk.shown+diff*(1-Math.exp(-dt/250))+360)%360;
+ if(walk.bearingSet==null||Math.abs(angleDiff(-walk.shown,walk.bearingSet))>=0.1){walk.bearingSet=-walk.shown;map.setBearing(-walk.shown);}
+ centreWalker(walk.point);}
+function startWalkFrames(){stopWalkFrames();walkFrameAt=0;walkRaf=requestAnimationFrame(walkFrame);}
+function stopWalkFrames(){if(walkRaf){cancelAnimationFrame(walkRaf);walkRaf=0;}}
+// Real walks turn the map with the phone's compass. iOS asks for motion permission, so this must run from a tap.
+function onCompass(e){if(!walk||!walk.gps)return;
+ const h=e.webkitCompassHeading??(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);
+ if(h==null||Number.isNaN(h))return;
+ walk.compassSeen=true;walk.headingTarget=h;}
+function startCompass(){const DOE=window.DeviceOrientationEvent;if(!DOE)return;
+ const listen=()=>window.addEventListener('deviceorientation',onCompass);
+ if(typeof DOE.requestPermission==='function')DOE.requestPermission().then(s=>{if(s==='granted'&&walk&&walk.gps)listen();}).catch(()=>{});
+ else listen();}
+function stopCompass(){window.removeEventListener('deviceorientation',onCompass);if(walk)walk.compassSeen=false;}
+// Sets the heading the map turns toward so the direction of travel points up. walkFrame does the turning.
+function updateBearing(at){if(walk.gps&&walk.compassSeen)return;
+ walk.headingTarget=segmentHeading(walk.route,at.index);}
+// Alternates the two frames every WALKER_STEP_M walked. The figure holds its frame while the walk is paused.
+function updateWalkStep(){const el=walkMarker.getElement(),step=Math.floor(walk.dist/WALKER_STEP_M)%2;
+ if(el&&walk.step!==step){walk.step=step;el.classList.toggle('step2',step===1);}}
 function startWalk(route){stopWalk();
  const cum=routeCum(route),scale=cum.at(-1)/(route.metres||cum.at(-1));
  // The step distances in the data use the route's own metre count, so scale them to the drawn line.
  walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
-  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false};
+  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,headingTarget:segmentHeading(route,1),shown:segmentHeading(route,1),point:null,bearingSet:null,step:null};
  walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon(),interactive:false,keyboard:false}).addTo(map);
- walkTimer=setInterval(walkTick,250);}
-function stopWalk(){if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+ walkLabel=routeLabelMarker(route,true).addTo(map);
+ walkTimer=setInterval(walkTick,250);startWalkFrames();}
+function stopWalk(){stopCompass();stopWalkFrames();if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
  walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
+ map.setBearing(0);
+ if(walkLabel){walkLabel.remove();walkLabel=null;}
  walkLayers.forEach(l=>l.remove());walkLayers=[];}
 function walkTick(){if(!walk||walk.arrived)return;
  if(walk.gps){if(walk.gpsTarget!=null)walk.dist+=(walk.gpsTarget-walk.dist)*0.3;}
@@ -560,7 +636,9 @@ function setText(sel,t){const el=$(sel);if(el&&el.textContent!==t)el.textContent
 function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk,d=walk.dist;
  const at=pointAt(route,cum,d);
  walkMarker.setLatLng(ll(at.point));
- map.panTo(ll(at.point),{animate:false});
+ walk.point=at.point;
+ updateBearing(at);
+ updateWalkStep();
  drawWalkLayers(at);
  const nextIdx=route.steps.findIndex(s=>s.at>d+3);
  const next=nextIdx>=0?route.steps[nextIdx]:route.steps.at(-1);
@@ -570,28 +648,26 @@ function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk
  setText('#w-min',`${mins} min`);
  setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
 // Grey for the part already walked, then blue or orange for the shaded and sunny stretches ahead.
-function drawWalkLayers(at){walkLayers.forEach(l=>l.remove());walkLayers=[];
- const {route}=walk,c=route.coordinates,shade=route.segmentShade||[];
- walkLayers.push(L.polyline([...c.slice(0,at.index),at.point].map(ll),{color:'#9aa0a6',weight:7,opacity:.9}).addTo(map));
- const runs=[];
- for(let k=Math.max(0,at.index-1);k<c.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
-  const from=k===at.index-1?at.point:c[k];
-  if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
-  runs.at(-1).pts.push(c[k+1]);}
- for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:7,opacity:1}).addTo(map));}
-function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;
- if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
+function drawWalkLayers(at){
+ const {route}=walk,c=route.coordinates,walked=[...c.slice(0,at.index),at.point].map(ll),runs=shadeRuns(c,route.segmentShade||[],Math.max(0,at.index-1),at.point);
+ // Layers are reused between ticks. The stretches are rebuilt only when the walker moves onto a new segment.
+ if(!walkLayers.length){walkLayers.push(L.polyline(walked,{color:'#9aa0a6',weight:SHADE_WEIGHT.sun,opacity:.9}).addTo(map));walkIndex=-1;}
+ walkLayers[0].setLatLngs(walked);
+ if(at.index!==walkIndex){walkLayers.slice(1).forEach(l=>l.remove());walkLayers=[walkLayers[0]];walkIndex=at.index;
+  for(const r of runs)walkLayers.push(L.polyline(r.pts.map(ll),{color:SHADE_COLOUR[r.kind],weight:SHADE_WEIGHT[r.kind],opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map));}
+ else runs.forEach((r,i)=>walkLayers[i+1].setLatLngs(r.pts.map(ll)));}
+function finishWalk(){if(!walk)return;walk.arrived=true;walk.playing=false;stopCompass();stopWalkFrames(); if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk.gpsWatch!=null){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gpsWatch=null;walk.gps=false;}
  render();}
 function toggleWalkGps(){if(!walk)return;
- if(walk.gps){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gps=false;walk.gpsWatch=null;walk.gpsTarget=null;}
+ if(walk.gps){navigator.geolocation.clearWatch(walk.gpsWatch);walk.gps=false;walk.gpsWatch=null;walk.gpsTarget=null;stopCompass();}
  else{if(!navigator.geolocation){toast('Location is not available in this browser.');return;}
-  walk.gps=true;walk.playing=false;
+  walk.gps=true;walk.playing=false;startCompass();
   walk.gpsWatch=navigator.geolocation.watchPosition(pos=>{if(!walk||!walk.gps)return;
    const snap=snapAlong(walk.route,walk.cum,[pos.coords.longitude,pos.coords.latitude]);
    if(snap.off>60){toast(`You are ${Math.round(snap.off)} m from the route.`);return;}
    walk.gpsTarget=snap.along;},
-  ()=>{if(!walk)return;walk.gps=false;walk.gpsWatch=null;toast('Location permission was refused or unavailable.');updateWalkControls();},
+  ()=>{if(!walk)return;walk.gps=false;walk.gpsWatch=null;stopCompass();toast('Location permission was refused or unavailable.');updateWalkControls();},
   {enableHighAccuracy:true,maximumAge:2000,timeout:15000});}
  updateWalkControls();}
 function toggleWalkPlay(){if(!walk||walk.arrived)return;walk.playing=!walk.playing;updateWalkControls();}
