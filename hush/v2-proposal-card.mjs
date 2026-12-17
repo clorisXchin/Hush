@@ -29,6 +29,7 @@ export const CHANGE_EXAMPLES = [
   'Why was this location chosen?',
 ];
 export const viewerLink = (id, version) => `./map-3d.html?proposal=${encodeURIComponent(id)}&version=${version}`;
+export const sheetLink = (id, version) => `./plan-sheet.html?proposal=${encodeURIComponent(id)}&version=${version}`;
 const encoded = id => encodeURIComponent(id);
 
 // The street line sent with the proposal: inside the pilot area, at most 300 points.
@@ -216,7 +217,11 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   const actions = node('div', 'proposal-card-actions');
   const view = node('a', 'workspace-secondary proposal-link', `Open version ${version.version} in 3D`);
   view.href = viewerLink(proposal.id, version.version);
-  actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view);
+  const sheet = node('a', 'workspace-secondary proposal-link', 'Plan sheet');
+  sheet.href = sheetLink(proposal.id, version.version);
+  sheet.target = '_blank';
+  sheet.rel = 'noopener';
+  actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view, sheet);
   card.append(actions);
   if (draft.works) {
     // The six-section council proposal. Section 4's costs and the problem tables come from the saved plan.

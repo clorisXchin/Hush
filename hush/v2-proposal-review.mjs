@@ -2,7 +2,7 @@
 // link to the 3D view of the exact version. Changes are asked for in the street's proposal card
 // ("Ask for changes" opens it), so there is one place to change a proposal.
 import { StaffCodeNeeded, getOfficerName, setStaffCode, staffRequest } from './v2-staff.mjs';
-import { changeLabel, changeValue, viewerLink } from './v2-proposal-card.mjs';
+import { changeLabel, changeValue, viewerLink, sheetLink } from './v2-proposal-card.mjs';
 
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
 const node = (tag, className, text) => {
@@ -175,7 +175,11 @@ export function createProposalReview({ rerender, message, openStreet }) {
     }
     const view = node('a', 'workspace-secondary proposal-link', `Open version ${proposal.current_version} in 3D`);
     view.href = viewerLink(proposal.id, proposal.current_version);
-    content.append(view);
+    const sheet = node('a', 'workspace-secondary proposal-link', `Plan sheet for version ${proposal.current_version}`);
+    sheet.href = sheetLink(proposal.id, proposal.current_version);
+    sheet.target = '_blank';
+    sheet.rel = 'noopener';
+    content.append(view, sheet);
     if (proposal.published_version !== proposal.current_version) content.append(button(`Publish version ${proposal.current_version}`, () => act(async () => {
       await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/publish`, { method: 'POST', body: { version: proposal.current_version } });
       await open(proposal.id);
@@ -196,7 +200,11 @@ export function createProposalReview({ rerender, message, openStreet }) {
       const row = node('div', 'proposal-actions');
       const link = node('a', 'workspace-secondary proposal-link', 'View in 3D');
       link.href = viewerLink(proposal.id, version.version);
-      row.append(link);
+      const sheetOfVersion = node('a', 'workspace-secondary proposal-link', 'Plan sheet');
+      sheetOfVersion.href = sheetLink(proposal.id, version.version);
+      sheetOfVersion.target = '_blank';
+      sheetOfVersion.rel = 'noopener';
+      row.append(link, sheetOfVersion);
       if (version.version !== proposal.current_version) row.append(button('Restore', () => act(async () => {
         await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/restore`, { method: 'POST',
           body: { version: version.version, officer_name: getOfficerName() || undefined } });

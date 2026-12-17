@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d4577">
+  <title>Hush | Plan sheet</title>
+  <link rel="icon" href="./assets/hush-icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="./plan-sheet.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./index.html"><img src="./assets/hush-icon.svg" width="32" height="32" alt=""><span>Hush<small>Brickfields walking plan</small></span></a>
+    <span class="grow"></span>
+    <div class="seg" role="group" aria-label="Sheet style">
+      <button type="button" id="style-blueprint" aria-pressed="true">Blueprint</button>
+      <button type="button" id="style-paper" aria-pressed="false">Paper</button>
+    </div>
+    <button type="button" class="button primary" id="print" disabled>Print or save as PDF</button>
+    <a class="button" id="back-3d" href="./map-3d.html">Implementation view</a>
+    <a class="button" id="back-planner" href="./v2-map.html?portal=brickfields">Open in planner</a>
+  </header>
+  <p class="lede" id="lede" hidden>Paper style uses the least ink. In the print dialog choose A4 landscape and turn on background graphics for the blueprint.</p>
+  <p class="status" id="status" role="status">Loading the plan sheet…</p>
+  <main class="pages" id="pages" aria-label="Plan sheet"></main>
+  <script src="./config.js"></script>
+  <script src="./static-api.js"></script>
+  <script type="module" src="./plan-sheet.js"></script>
+</body>
+</html>
