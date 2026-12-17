@@ -2,7 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import * as THREE from 'three';
 import { budgetMin, budgetMax, defaultBudget, planForBudget, fixedPlanForBudget } from './v2-street-plan.mjs';
 import { featuredStreetName } from './v2-street-priority.mjs';
-import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.mjs';
+import { pointAlong, sceneFromPlan, corridorGeometry, GROWTH_YEARS } from './v2-intervention.mjs';
 import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
 import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
@@ -165,12 +165,19 @@ function makeObjectsLayer(initial = () => proposals) {
           const model = objectFor(item);
           model.userData.fix = true;
           model.userData.itemId = item.id;
+          if (this.selectedId && items.some(entry => entry.id === this.selectedId)) model.traverse(part => {
+            if (!part.material) return;
+            if (item.id === this.selectedId) { part.material.emissive?.set('#ffd166'); part.material.emissiveIntensity = .55; }
+            else Object.assign(part.material, { transparent: true, opacity: part.material.opacity * .3, depthWrite: false });
+          });
           model.position.set((point.x - origin.x) / scale, (origin.y - point.y) / scale, 0);
           this.scene.add(model);
         }
         currentMap.triggerRepaint();
       };
       this.refresh = () => this.setItems(this.items);
+      // The chosen item glows; everything else fades. A chosen item with no 3D model (a repair) fades nothing.
+      this.setSelected = id => { this.selectedId = id; this.refresh(); };
       // Which drawn item is under a click: each model's box (corners projected to the screen, a few pixels of margin) is tested, and the
       // smallest box wins, so a tree beside a long roof is still the tree.
       this.pick = point => {
@@ -220,8 +227,7 @@ function applyHighlight(on) {
   if (!on && map.getLayer('hl-wash')) map.removeLayer('hl-wash');
   paint('walks', 'line-color', HL.other);
   paint('mapped-buildings', 'fill-extrusion-color', HL.other);
-  // Buildings are drawn at a third of their height, so a tower does not hide what is built behind it.
-  paint('mapped-buildings', 'fill-extrusion-height', ['*', ['get', 'height'], .33]);
+  applyBuildingHeight();
   paint('mapped-trees', 'circle-color', HL.other);
   paint('sim-corridor', 'line-color', HL.other);
   paint('sim-repairs', 'fill-color', HL.built);
@@ -261,6 +267,7 @@ function renderRecords() {
   map.getSource('reports').setData(collection(reports.filter(item => Array.isArray(item.coordinates)).map(item => feature(item.id,
     { type: 'Point', coordinates: item.coordinates }, { kind: item.kind, status: item.status, road: item.road_name || 'Brickfields' }))));
   objects?.setItems(proposals);
+  refreshInspect();
   compare?.sync();
 }
 
@@ -387,33 +394,83 @@ async function init() {
   }
 }
 
+// Buildings are drawn lower (a third of their height with Highlight on, almost flat while an item is selected), so a tower does not hide what is
+// built behind it. Their real height comes back when both are off.
+function applyBuildingHeight() {
+  if (!map.getLayer('mapped-buildings')) return;
+  const factor = selected ? .03 : highlight ? .33 : 1;
+  map.setPaintProperty('mapped-buildings', 'fill-extrusion-height', factor < 1 ? ['*', ['get', 'height'], factor] : ['get', 'height']);
+}
 // ---- Click a thing in the view: its name, its price and what it is ----
-// Shown in the card at the bottom: a new tree, covered walkway, bus stop shelter or footpath repair with its cost line, or a mapped tree.
-let inspecting = false;
-function showItemCard(info, item = null) {
-  const card = $('item-card');
-  if (!info) { card.hidden = true; map.getSource('item-selected')?.setData(collection([])); return; }
+// A click on a new tree, covered walkway, bus stop shelter or footpath repair (or a mapped tree) zooms in on it, lights it up (everything else
+// fades) and opens the card with its cost line. Closing the card (its button, Escape or a click on empty map) zooms back out to where the
+// camera was before the first click.
+let inspecting = false, inspectPlan = null, selected = null, savedView = null;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fillItemCard(info) {
   $('item-card-kind').textContent = info.kind;
   $('item-card-title').textContent = info.title;
   $('item-card-price').hidden = !info.price;
   if (info.price) { $('item-card-amount').textContent = rm(info.price.rm); $('item-card-basis').textContent = info.price.basis; }
   $('item-card-facts').replaceChildren(...info.facts.flatMap(fact => [el('dt', '', fact.label), el('dd', '', fact.value)]));
   $('item-card-note').textContent = info.note;
+}
+// Where the camera goes: the item, in the part of the screen the panel and the card leave free.
+function zoomToItem(item) {
+  const phone = matchMedia('(max-width: 700px)').matches;
+  savedView ??= { center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding() };
+  const padding = phone ? { top: 90, bottom: 340, left: 24, right: 24 } : { top: 100, bottom: 360, left: 420, right: 60 };
+  const duration = reducedMotion() ? 0 : 900;
+  if (item.kind === 'walkway' && item.path) {
+    const lngs = item.path.map(point => point[0]), lats = item.path.map(point => point[1]);
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: 20.4, duration });
+  } else map.easeTo({ center: item.coordinates, zoom: item.kind === 'tree' ? 20.8 : 20.5, padding, duration });
+}
+function showItemCard(info, item = null) {
+  const card = $('item-card');
+  if (!info) {
+    card.hidden = true;
+    map.getSource('item-selected')?.setData(collection([]));
+    objects?.setSelected?.(null);
+    if (savedView) {
+      const { padding, ...view } = savedView;
+      map.easeTo({ ...view, padding, duration: reducedMotion() ? 0 : 900 });
+      savedView = null;
+    }
+    selected = null;
+    applyBuildingHeight();
+    return;
+  }
+  fillItemCard(info);
   card.hidden = false;
-  map.getSource('item-selected')?.setData(item?.coordinates ? collection([feature('selected', { type: 'Point', coordinates: item.coordinates })]) : collection([]));
+  if (item && selected !== item.id) {
+    selected = item.id;
+    applyBuildingHeight();
+    objects?.setSelected?.(item.id);
+    map.getSource('item-selected')?.setData(item.coordinates ? collection([feature('selected', { type: 'Point', coordinates: item.coordinates })]) : collection([]));
+    if (Array.isArray(item.coordinates)) zoomToItem(item);
+  }
+}
+// The card follows the view while it is open: moving the growth slider changes the age and size shown for a tree.
+function refreshInspect() {
+  if (!inspecting || !selected) return;
+  const item = proposals.find(entry => entry.id === selected);
+  const info = item && itemInfo(inspectPlan(), item);
+  if (info) fillItemCard(info);
 }
 // `planNow()` gives the plan on show, for the prices and positions.
 function setupInspect(planNow) {
   inspecting = true;
+  inspectPlan = planNow;
   map.addSource('item-selected', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'item-selected', type: 'circle', source: 'item-selected', paint: {
-    'circle-radius': 24, 'circle-color': 'rgba(255,255,255,.18)', 'circle-stroke-width': 3, 'circle-stroke-color': '#17332c' } });
+    'circle-radius': 26, 'circle-color': 'rgba(255,209,102,.25)', 'circle-stroke-width': 3, 'circle-stroke-color': '#e8a400' } });
   map.on('click', event => {
-    if (event.defaultPrevented) return;
     const id = objects?.pick(event.point);
     const item = id ? proposals.find(entry => entry.id === id) : null;
     const info = item ? itemInfo(planNow(), item) : null;
-    if (info) showItemCard(info, item); else if (!map.queryRenderedFeatures(event.point, { layers: ['sim-repairs'].filter(layer => map.getLayer(layer)) }).length) showItemCard(null);
+    if (info) showItemCard(info, item);
+    else if (!map.queryRenderedFeatures(event.point, { layers: ['sim-repairs'].filter(layer => map.getLayer(layer)) }).length) showItemCard(null);
   });
   $('item-card-close').addEventListener('click', () => showItemCard(null));
   window.addEventListener('keydown', event => { if (event.key === 'Escape') showItemCard(null); });
@@ -486,8 +543,10 @@ function startPreview(data, beforeLayer) {
   function update() {
     const grown = growthText(state.growth);
     $('preview-growth-out').textContent = grown.word;
-    growthInput.setAttribute('aria-valuetext', `${grown.word}, ${grown.detail}`);
+    growthInput.setAttribute('aria-valuetext', `${grown.word}, ${grown.age}, ${grown.detail}`);
     $('preview-size').textContent = grown.detail;
+    // The age is an assumption: one time to full size for every species (GROWTH_YEARS in v2-intervention.mjs), not a forecast.
+    $('preview-age').textContent = `${grown.age}. Assumed ${GROWTH_YEARS} years from planting to full size; species and care change it.`;
     $('preview-time-out').textContent = formatClock(state.hour);
     timeInput.setAttribute('aria-valuetext', formatClock(state.hour));
     // Darkness and tint, from the same tables the home page map uses (blended, so nothing jumps): the night overlay, the

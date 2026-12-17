@@ -2,9 +2,9 @@
 // assumed full size (CROWN.mature). Positions never change; only the crown does. It is a size assumption,
 // not a growth forecast, so no number of years is claimed anywhere. Pure functions, no map library.
 import { shadeByHour } from './v2-shade.mjs';
-import { CROWN } from './v2-intervention.mjs';
-export const GROWN_NOTE = `Grown shows the same trees at an assumed full size (about ${CROWN.mature.height_m} m tall, crown ${CROWN.mature.radius_m * 2} m wide). `
-  + 'It is a size assumption, not a forecast: how long trees take to get there depends on the species and their care. '
+import { CROWN, GROWTH_YEARS } from './v2-intervention.mjs';
+export const GROWN_NOTE = `Grown shows the same trees at an assumed full size (about ${CROWN.mature.height_m} m tall, crown ${CROWN.mature.radius_m * 2} m wide), which the view assumes takes about ${GROWTH_YEARS} years. `
+  + 'It is a size and time assumption, not a forecast: how long trees take to get there depends on the species and their care. '
   + 'When the sun is low, a taller tree throws its shadow farther from the walkway, so grown trees can shade less than young ones early in the morning.';
 // The plan with every new tree at the assumed full size.
 export const grownPlan = plan => ({ ...plan, trees: plan.trees.map(tree => ({ ...tree, maturity: 'mature' })) });

@@ -18,6 +18,10 @@ test('a new tree shows its name, its RM500 price, where it stands and what it he
   assert.ok(info.facts.some(fact => fact.label === 'Position' && /m along/.test(fact.value)));
   assert.ok(info.facts.some(fact => fact.label === 'Helps' && /Stretch short of shade P1/.test(fact.value)));
   assert.deepEqual(itemInfo(plan, { kind: 'tree', id: 't2' }), info, 'the plan id can come as id or planId');
+  const age = item => itemInfo(plan, { kind: 'tree', planId: 't2', ...item }).facts.find(fact => fact.label === 'Age shown').value;
+  assert.equal(age({}), 'Planting day');
+  assert.equal(age({ growth: .5 }), 'About 8 years after planting (an assumption)');
+  assert.equal(age({ growth: 1 }), 'About 15 years after planting (an assumption)');
 });
 test('the shelter and the covered walkway show the price on the plan\'s cost lines, and say the rates are assumed', () => {
   const shelter = itemInfo(plan, { kind: 'shelter', planId: 'b1' });
@@ -68,6 +72,7 @@ test('the 3D page shows the card, wires the click, and draws the ribbon instead 
   for (const id of ['item-card', 'item-card-title', 'item-card-amount', 'item-card-facts', 'item-card-close']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(js, /setupInspect\(\(\) => plan\)/);
   assert.match(js, /setupInspect\(\(\) => current\(\)\.plan\)/);
+  assert.ok(js.includes('zoomToItem(item)') && js.includes('savedView') && js.includes('setSelected'), 'a click zooms in and highlights; closing zooms back out');
   assert.ok(js.includes("addRibbon(map, 'sim-walk')") && js.includes("addRibbon(before, 'b-walk')"));
   assert.ok(!/'sim-walk', type: 'circle'|id: 'b-walk', type: 'circle'/.test(js), 'the dots are gone');
 });

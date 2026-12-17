@@ -3,7 +3,7 @@
 //   Time of day: moves the sun, so the light on the trees and the shade on the walkway change.
 // Pure functions, no map library. Shade is the app's own estimate (v2-shade.mjs), not a measurement.
 import { shadeAnalysis, SIMULATION_DATE } from './v2-shade.mjs';
-import { crownAt, CROWN } from './v2-intervention.mjs';
+import { crownAt, ageText, GROWTH_YEARS, CROWN } from './v2-intervention.mjs';
 import { sunPosition } from './v2-sun.mjs';
 // The whole day in quarter hours, as on the map's own time slider.
 export const TIME = { min: 0, max: 23.75, step: .25, start: 12 };
@@ -29,7 +29,7 @@ export const clockHands = hour => ({ minute: Math.round(hour * 60) % 60 * 6, hou
 export function growthText(growth) {
   const g = clamp01(growth), size = crownAt(g);
   const word = g === 0 ? 'As planted' : g === 1 ? 'Fully grown' : `${Math.round(g * 100)}% grown`;
-  return { word, height_m: Math.round(size.height_m * 10) / 10, crown_m: Math.round(size.radius_m * 2 * 10) / 10,
+  return { word, age: ageText(g), height_m: Math.round(size.height_m * 10) / 10, crown_m: Math.round(size.radius_m * 2 * 10) / 10,
     detail: `About ${size.height_m.toFixed(1)} m tall, crown ${(size.radius_m * 2).toFixed(1)} m wide` };
 }
 // The same plan with every tree at one point of growth. The saved plan is not changed.

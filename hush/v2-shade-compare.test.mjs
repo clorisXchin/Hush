@@ -57,10 +57,10 @@ test('the range names the weakest and strongest hour of the plan', () => {
   assert.ok(HOURS.includes(grown.most.hour) && HOURS.includes(young.least.hour));
   assert.equal(shadeRange({ today: [{ hour: 19, existing: null, proposed: null }] }), null);
 });
-test('the note states the assumed size and says it is not a forecast', () => {
+test('the note states the assumed size and time and says it is not a forecast', () => {
   assert.match(GROWN_NOTE, new RegExp(`${CROWN.mature.height_m} m tall`));
   assert.match(GROWN_NOTE, new RegExp(`${CROWN.mature.radius_m * 2} m wide`));
   assert.match(GROWN_NOTE, /not a forecast/);
   assert.match(GROWN_NOTE, /early in the morning/);
-  assert.ok(!/\byears?\b/.test(GROWN_NOTE), 'no number of years is claimed');
+  assert.match(GROWN_NOTE, /takes about 15 years/);
 });

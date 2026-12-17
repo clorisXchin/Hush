@@ -3,7 +3,7 @@
 // rates in v2-plan-build.mjs (the shelter, walkway and repair rates are assumed, and the card says so).
 import { UNIT } from './v2-plan-build.mjs';
 import { placeText } from './v2-site.mjs';
-import { CROWN, SHELTER, WALKWAY } from './v2-intervention.mjs';
+import { CROWN, SHELTER, WALKWAY, ageText } from './v2-intervention.mjs';
 
 const money = value => `RM${Math.round(value).toLocaleString('en-MY')}`;
 const metres = value => `${Math.round(value * 10) / 10} m`;
@@ -25,7 +25,9 @@ export function itemInfo(plan, item) {
     const size = Number.isFinite(item.height_m) ? item : CROWN[tree.maturity] ?? CROWN.young;
     return { title: `Tree ${id.toUpperCase()} · ${tree.species}`, kind: 'New tree', price: { rm: costLine(plan, 'street tree') !== null ? costLine(plan, 'street tree') / plan.trees.length : UNIT.tree_rm,
       basis: 'Supply, planting, soil and supports; a planning allowance, not a quotation' },
-    facts: [row('Position', placeText(plan, tree)), row('Size shown', `About ${metres(size.height_m)} tall, crown ${metres((size.radius_m ?? 0) * 2)} wide (an assumption)`),
+    facts: [row('Position', placeText(plan, tree)),
+      row('Age shown', Number.isFinite(item.growth) ? `${ageText(item.growth)} (an assumption)` : tree.maturity === 'mature' ? `${ageText(1)} (an assumption)` : ageText(0)),
+      row('Size shown', `About ${metres(size.height_m)} tall, crown ${metres((size.radius_m ?? 0) * 2)} wide (an assumption)`),
       ...helps(plan, tree.addresses).map(text => row('Helps', text))],
     note: 'Young trees give little shade at first. Siting needs a verge and utility check.' };
   }
