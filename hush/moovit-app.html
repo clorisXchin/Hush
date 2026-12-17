@@ -93,12 +93,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .kv dt{color:var(--sub)}
 .kv dd{margin:0}
 .link{display:inline-block;margin-top:14px;color:var(--blue);font-size:14px;font-weight:500}
-.route-card{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;align-items:center;gap:4px;padding:6px 10px 6px 4px;border-radius:16px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);pointer-events:none}
+.route-card{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;align-items:center;gap:0;padding:6px 10px 6px 4px;border-radius:16px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);pointer-events:none}
 .route-card button{pointer-events:auto}
 .ends{flex:1;min-width:0;font-size:15px}
-.end{display:flex;align-items:center;gap:12px;width:100%;height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font:inherit;color:inherit}
-.end>span:last-child{overflow:hidden;text-overflow:ellipsis}
-.end:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:8px}
+.end{display:flex;align-items:center;gap:12px;width:100%;height:34px;padding:0 8px 0 6px;border-radius:10px;white-space:nowrap;overflow:hidden;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color .12s}
+.end-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.end-edit{flex:none;display:grid;place-items:center;color:var(--blue);opacity:0;transition:opacity .12s}
+.end:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.end:focus-visible .end-edit{opacity:1}
+.end:focus-visible{background:#f1f3f4}
+@media (hover:hover){.end:hover{background:#f1f3f4}.end:hover .end-edit{opacity:1}}
+@media (prefers-reduced-motion:reduce){.end,.end-edit{transition:none}}
 .end+.end{border-top:1px solid var(--line)}
 .dot-you{width:12px;height:12px;flex:none;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px #d2e3fc}
 .dot-to{width:12px;height:12px;flex:none;border-radius:50%;background:var(--red)}
@@ -236,6 +241,7 @@ const MODES=[
 const ic=(p,s=24,sw=2,fill='none')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I={
  back:ic('<path d="M15 5 8 12l7 7"/>'),
+ edit:ic('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/>',18),
  close:ic('<path d="M6 6l12 12M18 6 6 18"/>'),
  book:ic('<path d="M6 3h12v18l-6-4-6 4z"/>'),
  bookFill:ic('<path d="M6 3h12v18l-6-4-6 4z"/>',24,2,'currentColor'),
@@ -279,8 +285,6 @@ const modeOf=id=>MODES.find(m=>m.id===id)||MODES[0];
 // Map
 const map=L.map('map',{zoomControl:false,rotate:true,rotateControl:false,pitchDrag:false,shiftKeyRotate:false,touchRotate:false,touchPitch:false}).setView(ll(HERE),16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
-// The routing area. Routes exist only inside this outline.
-L.rectangle([[3.1215,101.6775],[3.1405,101.6955]],{color:'#202124',weight:2.5,opacity:.85,dashArray:'8 6',fill:false,interactive:false}).addTo(map);
 let markers=[],youDot=null,routeLines=[];
 function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
@@ -400,7 +404,7 @@ const VIEWS={
  route(){
   const p=byId(S.destId);if(!p)return'';const o=originPlace();
   return `<div class="route-card"><button type="button" class="iconbtn" data-act="routeBack" aria-label="Back to place">${I.back}</button>
-  <div class="ends"><button type="button" class="end" data-act="pickFrom" aria-label="From ${esc(o.name)}. Change where the route begins"><span class="dot-you" aria-hidden="true"></span><span>${esc(o.name)}</span></button><button type="button" class="end" data-act="pickTo" aria-label="To ${esc(p.name)}. Change where the route ends"><span class="dot-to" aria-hidden="true"></span><span>${esc(p.name)}</span></button></div></div>
+  <div class="ends"><button type="button" class="end" data-act="pickFrom" title="Change start" aria-label="From ${esc(o.name)}. Change where the route begins"><span class="dot-you" aria-hidden="true"></span><span class="end-name">${esc(o.name)}</span><span class="end-edit">${I.edit}</span></button><button type="button" class="end" data-act="pickTo" title="Change destination" aria-label="To ${esc(p.name)}. Change where the route ends"><span class="dot-to" aria-hidden="true"></span><span class="end-name">${esc(p.name)}</span><span class="end-edit">${I.edit}</span></button></div></div>
   <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
   <h2 class="sheet-title">Route options</h2>
   ${routeOptionsHtml(p)}
