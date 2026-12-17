@@ -58,7 +58,7 @@ test('reports panel receives the same session support count', () => {
   assert.equal(report.illustrativeSupport, true);
 });
 
-test('reported Brickfields streets lead the 1 PM priority ranking', () => {
+test('reported Brickfields streets lead the 1 PM priority ranking, with the school link first', () => {
   const roads = JSON.parse(readFileSync(new URL('./brickfields-priority-roads.json', import.meta.url))).roads;
   const named = new Map();
   for (const item of roads) {
@@ -75,6 +75,6 @@ test('reported Brickfields streets lead the 1 PM priority ranking', () => {
   }).sort((a, b) => b.score - a.score);
   const top = ranked.slice(0, 3);
   assert.ok(top.every(item => concernByRoad.has(item.name)), `Top streets: ${top.map(item => item.name).join(', ')}`);
-  assert.equal(ranked[0].name, 'Jalan Tun Sambanthan');
+  assert.equal(ranked[0].name, 'Jalan Thambipillay');
   assert.ok(ranked.every(item => item.score >= 0 && item.score <= 1));
 });
