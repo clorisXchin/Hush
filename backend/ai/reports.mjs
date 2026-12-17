@@ -32,6 +32,7 @@ export function publicReport(item) {
       photo_summary: item.triage.photo_summary ?? null, photo_matches: item.triage.photo_matches ?? null } : null;
   return {
     id: item.id, kind: item.kind, road_name: item.road_name, note: item.note || '',
+    sample: Boolean(item.seeded),
     // Rounded to 3 decimals (about 100 m): the public list does not need the exact point.
     coordinates: Array.isArray(item.coordinates) ? item.coordinates.map(value => Number(Number(value).toFixed(3))) : null,
     source: item.source, status: item.status, reply: item.reply || '',

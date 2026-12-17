@@ -40,7 +40,7 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .street-formula-hour{margin:7px 0 0;color:#52665b;font-size:12px}
 .street-formula-hour strong{color:#173029}
 .street-formula{display:flex;flex-direction:column;gap:8px}
-.formula-factors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.formula-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .formula-box{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;min-height:88px;padding:8px 5px;border:1px solid #d8ded7;border-top:4px solid #52665b;border-radius:9px;background:#fff;text-align:center}
 .formula-box span{color:#52665b;font-size:12px;line-height:1.15}
 .formula-box strong{color:#173029;font-family:"Bricolage Grotesque","Segoe UI",sans-serif;font-size:20px;line-height:1;font-variant-numeric:tabular-nums}
@@ -49,6 +49,9 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .formula-condition{border-top-color:#ee7628}.formula-condition strong{color:#c85416}
 .formula-destinations{grid-column:1/-1;min-height:70px;border-top-color:#0b715c}
 .formula-destinations strong{color:#0b715c}
+.formula-vulnerable{border-top-color:#c5352d}.formula-vulnerable strong{color:#c5352d}
+.formula-distance{border-top-color:#ee7628}.formula-distance strong{color:#c85416}
+.formula-hotspot{border-top-color:#0b715c}.formula-hotspot strong{color:#0b715c}
 .formula-equation{color:#647384;font-size:12px;font-weight:700;text-align:center}
 .formula-score{border-color:#b52f27;background:#b52f27}
 .formula-score span,.formula-score strong,.formula-score small{color:#fff}
@@ -122,19 +125,6 @@ input[type=range]{display:block;width:100%;height:16px;margin:4px 0 1px;accent-c
 .budget-result-header button{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid #cbd8cf;border-radius:9px;background:#fff;color:#173029;font-size:26px;line-height:1}
 .budget-result-body{flex:1;padding:28px clamp(20px,4vw,50px) 35px}
 .budget-result-main{min-width:0}
-.activity-toast{position:fixed;z-index:900;left:16px;bottom:16px;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;column-gap:12px;width:min(480px,calc(100vw - 32px));padding:12px 48px 12px 12px;border:1px solid #d8ded7;border-radius:13px;background:#fff;color:#173029;box-shadow:0 10px 30px rgba(10,36,26,.18);transform:translateX(calc(-100% - 32px));opacity:0;transition:transform .24s cubic-bezier(.16,1,.3,1),opacity .18s ease-out}
-.activity-toast[hidden]{display:none}
-.activity-toast.is-visible{transform:translateX(0);opacity:1}
-.activity-toast.is-leaving{transform:translateX(0);opacity:0;transition:opacity .2s ease-in}
-.activity-toast-icon{grid-row:1/3;align-self:stretch;display:grid;place-items:center;width:42px;min-height:42px;border-radius:10px;background:#e8f2ec;color:#0b715c}
-.activity-toast-icon svg{width:23px;height:23px}
-.activity-toast-eyebrow{grid-column:2;display:block;color:#52665b;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.activity-toast p{grid-column:2;margin:3px 0 0;font-size:12px;line-height:1.4}
-.activity-toast-street{color:#8b5e15}
-.activity-toast button{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:8px;background:#f1f5f1;color:#173029;font-size:20px;line-height:1}
-.activity-toast button:hover{background:#e4ece5}
-.activity-toast button:focus-visible{outline:2px solid #0b715c;outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.activity-toast,.activity-toast.is-visible,.activity-toast.is-leaving{transform:none;transition:opacity .15s ease}}
 .budget-result.is-revealing .budget-plan-card{animation:budget-card-enter .65s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--plan-order) * 120ms)}
 @keyframes budget-card-enter{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.budget-result.is-revealing .budget-plan-card{animation:none}}
@@ -283,9 +273,9 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 @media(max-width:1200px){.toolbar{gap:12px;padding:12px 16px}.time-control{width:190px}.map-view-controls button{padding:7px 8px}}
 @media(max-width:1120px){.toolbar{flex-wrap:wrap}.time-control{margin-left:auto}}
 @media(max-width:700px){.map-overlay-stack{top:12px;left:14px;width:min(280px,calc(100% - 28px));max-height:calc(100% - 24px)}.priority-ranking-list{max-height:min(28dvh,240px)}.priority-ranking{padding:11px 9px 7px}}
-@media(max-width:700px){.toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;padding:10px 14px}.brand{grid-column:1;grid-row:1;font-size:17px}.brand img{width:27px;height:27px}.time-control{grid-column:2;grid-row:1;width:100%;min-width:0;margin-left:0}.time-control label{font-size:11px}.map-view-controls{grid-column:1/-1;grid-row:2;overflow-x:auto}.workspace-nav{grid-column:1/-1;grid-row:3;overflow-x:auto}.sun-toggle{grid-column:1;grid-row:4}.destination-toggle{grid-column:2;grid-row:4}.satellite-toggle{grid-column:1/-1;grid-row:5}.street-detail{top:auto;bottom:0;width:100%;height:min(82dvh,700px);max-height:100%;gap:7px;border-left:0;border-top:1px solid #d8ded7;border-radius:16px 16px 0 0;padding:13px 18px;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.workspace-panel{top:auto;bottom:0;width:100%;height:min(68dvh,520px);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.street-detail h2{margin-top:2px;font-size:17px}.street-detail-close{top:10px;right:14px}.street-formula{gap:5px}.formula-box{min-height:74px;padding:6px 4px}.priority-legend{top:12px;left:14px;gap:6px;flex-wrap:wrap;white-space:normal;font-size:10px}.priority-legend strong{width:100%}.map-status{left:14px;bottom:110px}}
+@media(max-width:700px){.toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;padding:10px 14px}.brand{grid-column:1;grid-row:1;font-size:17px}.brand img{width:27px;height:27px}.time-control{grid-column:2;grid-row:1;width:100%;min-width:0;margin-left:0}.time-control label{font-size:11px}.map-view-controls{grid-column:1/-1;grid-row:2;overflow-x:auto}.workspace-nav{grid-column:1/-1;grid-row:3;overflow-x:auto}.sun-toggle{grid-column:1;grid-row:4}.destination-toggle{grid-column:2;grid-row:4}.myjalan-toggle{grid-column:1;grid-row:5}.satellite-toggle{grid-column:2;grid-row:5}.street-detail{top:auto;bottom:0;width:100%;height:min(82dvh,700px);max-height:100%;gap:7px;border-left:0;border-top:1px solid #d8ded7;border-radius:16px 16px 0 0;padding:13px 18px;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.workspace-panel{top:auto;bottom:0;width:100%;height:min(68dvh,520px);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(22,47,38,.16)}.street-detail h2{margin-top:2px;font-size:17px}.street-detail-close{top:10px;right:14px}.street-formula{gap:5px}.formula-box{min-height:74px;padding:6px 4px}.priority-legend{top:12px;left:14px;gap:6px;flex-wrap:wrap;white-space:normal;font-size:10px}.priority-legend strong{width:100%}.map-status{left:14px;bottom:110px}}
 
-/* Klang Valley overview and MyJalan complaint layer */
+/* Klang Valley overview and Hush report layer */
 .myjalan-toggle input{accent-color:#c2410c}
 .myjalan-legend{width:100%;padding:12px 13px;border-radius:10px;background:#fff;color:#173029;box-shadow:0 5px 20px rgba(22,47,38,.14);font-size:12px;overflow:auto;max-height:46vh}
 .myjalan-legend[hidden]{display:none}
@@ -432,11 +422,19 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 .proposal-costs tfoot tr:first-child :is(th,td){font-weight:800}
 .proposal-chat{display:grid;gap:8px;padding-top:12px;border-top:1px solid #e4e9e4}
 .proposal-chat h4{margin:0;font-family:"Bricolage Grotesque","Segoe UI",sans-serif;font-size:16px}
+.proposal-chat-brand{display:flex;align-items:center;gap:12px;min-height:72px;padding:8px 12px;border-radius:14px;background:linear-gradient(110deg,#eef8f1,#f8fbf7 65%,#e7f4ed)}
+.proposal-chat-mascot{width:64px;height:64px;flex:none;filter:drop-shadow(0 2px 2px rgba(14,72,57,.16))}
+.proposal-chat-brand-copy{display:grid;gap:4px}
+.proposal-chat-brand-copy strong{color:#08745f;font-size:11px;letter-spacing:.1em}
+.proposal-chat-brand-copy h4{text-transform:uppercase;letter-spacing:.035em}
 .proposal-turns{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .proposal-turns:empty{display:none}
 .proposal-turn{padding:9px 11px;border-radius:10px;background:#f2f6f2}
 .proposal-turn p{margin:2px 0}
 .proposal-turn.is-officer{justify-self:end;max-width:85%;background:#173029;color:#fff}
+.proposal-turn.is-assistant{display:flex;align-items:flex-start;justify-self:start;gap:8px;max-width:95%;padding:8px 10px}
+.proposal-turn-mascot{width:34px;height:34px;flex:none}
+.proposal-turn-content{min-width:0}
 .proposal-turn.is-held{background:#eef4ff;color:#23406b}
 .proposal-turn.is-error{background:#fff4f1;color:#8c3126}
 .proposal-turn.is-note{justify-self:center;padding:4px 10px;background:none;color:#52665b;font-size:12.5px}
@@ -514,13 +512,74 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .street-ai-draft .proposal-section h4{margin:0 0 6px;text-transform:none;letter-spacing:0}
 .proposal-card-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 
-.proposal-summary{border:1px solid #e1e8e2;border-radius:10px;padding:2px 12px 6px;background:#fff}
-.proposal-summary-part{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 0;border-top:1px solid #edf1ed}
-.proposal-summary summary+.proposal-summary-part{border-top:0}
-.proposal-summary-part h5{margin:1px 0 0;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#52665b}
-.proposal-summary-lines{display:grid;gap:3px}
-.proposal-summary-lines p{margin:0;font-size:13px;line-height:1.4}
-.proposal-summary-lines p:not(:first-child){color:#52665b;font-size:12.5px}
+/* ---- Proposals panel: list and detail ---- */
+.pv-intro{margin:0 0 14px;color:#52665b;font-size:13px;line-height:1.5}
+.pv-list{display:grid;gap:12px}
+.pv-card{padding:16px;border:1px solid #dde5de;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(23,48,41,.05)}
+.pv-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.workspace-panel-content .pv-card-title{margin:0;font:800 17px/1.25 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-card-meta{margin:4px 0 14px;color:#52665b;font-size:12.5px}
+.pv-row,.pv-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pv-btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 16px;border:1px solid #c5d3c9;border-radius:10px;background:#fff;color:#173029;font:700 13px/1 "Figtree","Segoe UI",sans-serif;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+.pv-btn:hover{background:#eef4ef;border-color:#a9bfb0}
+.pv-btn.is-primary{border-color:#0b715c;background:#0b715c;color:#fff}
+.pv-btn.is-primary:hover{background:#095a49}
+.pv-btn.is-wide{flex:1 0 100%}
+.pv-btn:focus-visible,.pv-back:focus-visible,.pv-text:focus-visible{outline:3px solid #85cdb8;outline-offset:2px}
+.pv-btn:disabled{opacity:.55;cursor:default}
+.pv-back{display:inline-flex;align-items:center;min-height:36px;margin:-4px 0 10px;padding:0;border:0;background:none;color:#0b715c;font:700 13px/1 "Figtree","Segoe UI",sans-serif;cursor:pointer}
+.pv-back:hover{text-decoration:underline}
+.pv{display:grid;gap:16px}
+.pv-head{display:grid;gap:6px}
+.pv-kicker{margin:0;color:#0b715c;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.workspace-panel-content .pv-title{margin:0;font:800 24px/1.15 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pv-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:#e8eee9;color:#2d4a40;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pv-chip.is-published{background:#dcf1e6;color:#0b5e43}
+.pv-chip.is-draft{background:#fdf0d8;color:#8a5200}
+.pv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
+.pv-stat{padding:12px 10px;border:1px solid #dde5de;border-radius:12px;background:#fff;text-align:center}
+.pv-stat dd{margin:0;font:800 26px/1 "Bricolage Grotesque","Segoe UI",sans-serif;color:#0b715c}
+.pv-stat dt{margin-top:5px;color:#52665b;font-size:11.5px;font-weight:600}
+.pv-money{padding:14px 16px;border:1px solid #dde5de;border-radius:14px;background:#fff}
+.pv-money-figures{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.pv-money-figures strong{font:800 24px/1.1 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029;font-variant-numeric:tabular-nums}
+.pv-money-figures span{color:#52665b;font-size:12.5px}
+.pv-bar{height:8px;margin:10px 0 6px;border-radius:999px;background:#e5ece6;overflow:hidden}
+.pv-bar span{display:block;height:100%;border-radius:999px;background:#0b715c}
+.pv-bar span.is-over{background:#c0392b}
+.pv-costs{width:100%;margin-top:6px;border-collapse:collapse;font-size:13px}
+.pv-costs td{padding:8px 0;border-top:1px solid #edf1ed;vertical-align:top}
+.pv-costs tr:first-child td{border-top:1px solid #dde5de}
+.pv-costs td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
+.pv-note{margin:0;padding:10px 12px;border:1px solid #f0cf9c;border-radius:10px;background:#fff6e8;color:#6b4a10;font-size:12.5px;line-height:1.45}
+.pv-summary{border:1px solid #dde5de;border-radius:14px;background:#fff;overflow:hidden}
+.pv-summary>summary{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;font:800 15px/1.2 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029;cursor:pointer;list-style:none}
+.pv-summary>summary::-webkit-details-marker{display:none}
+.pv-summary>summary::after{content:"";width:8px;height:8px;border-right:2px solid #52665b;border-bottom:2px solid #52665b;transform:rotate(45deg);transition:transform .15s}
+.pv-summary[open]>summary::after{transform:rotate(-135deg)}
+.pv-part{display:grid;gap:3px;padding:11px 16px;border-top:1px solid #edf1ed}
+.pv-part h5{margin:0;color:#0b715c;font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.pv-part-lines{display:grid;gap:3px}
+.pv-part-lines p{margin:0;font-size:13.5px;line-height:1.45;color:#173029}
+.pv-part-lines p:not(:first-child){color:#52665b;font-size:12.5px}
+.pv-history{display:grid;gap:10px;padding-top:4px}
+.workspace-panel-content .pv-history h4{margin:0;font:800 15px/1.2 "Bricolage Grotesque","Segoe UI",sans-serif;color:#173029}
+.pv-timeline{position:relative;margin:0;padding:0;list-style:none}
+.pv-timeline::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:#dde5de}
+.pv-version{position:relative;padding:0 0 16px 26px}
+.pv-version:last-child{padding-bottom:0}
+.pv-version::before{content:"";position:absolute;left:0;top:4px;width:12px;height:12px;border:2px solid #b8cbbf;border-radius:50%;background:#f5f4ee}
+.pv-version.is-current::before{border-color:#0b715c;background:#0b715c}
+.pv-version-head{display:flex;align-items:center;gap:8px;font-size:14px;color:#173029}
+.pv-version p{margin:3px 0 0}
+.pv-version-meta{color:#52665b;font-size:12px}
+.pv-version-ask{color:#2d4a40;font-size:12.5px;font-style:italic}
+.pv-version-changes{color:#52665b;font-size:12.5px;line-height:1.4}
+.pv-version-actions{display:flex;gap:14px;margin-top:6px}
+.pv-text{padding:0;border:0;background:none;color:#0b715c;font:700 12.5px/1.2 "Figtree","Segoe UI",sans-serif;text-decoration:none;cursor:pointer}
+.pv-text:hover{text-decoration:underline}
+@media(max-width:420px){.workspace-panel-content .pv-title{font-size:21px}.pv-btn{flex:1 1 auto}.pv-stat dd{font-size:23px}}
 /* Plan dialog: check the shade (today and grown) and the plan sheet, under the plan cards. */
 .budget-result-check{display:grid;gap:30px;margin:0 0 30px}
 .budget-result-check[hidden]{display:none}

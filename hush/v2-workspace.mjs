@@ -509,7 +509,7 @@ export function createWorkspace({ map, roads = [], onOpen, onEditPlan, onOpenStr
     if (!active) return;
     const report = active === 'reports' && selectedReport
       ? reports.find(item => item.id === selectedReport) : null;
-    title.textContent = active === 'changes' ? (review ? 'Proposals' : 'Proposed changes') : report?.road_name || 'Reports';
+    title.textContent = active === 'changes' ? 'Proposals' : report?.road_name || 'Reports';
     content.replaceChildren();
     if (active === 'changes') renderChanges();
     else renderReports();

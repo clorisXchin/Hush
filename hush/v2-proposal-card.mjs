@@ -288,7 +288,15 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   // The chat layout from the six-section proposal: conversation, preview, then the message box.
   const box = node('section', 'proposal-chat');
   box.setAttribute('aria-label', 'Ask about this proposal or request a change');
-  box.append(node('h4', '', 'Ask about this proposal or request a change'));
+  const brand = node('div', 'proposal-chat-brand');
+  const mascot = node('img', 'proposal-chat-mascot');
+  mascot.src = './assets/hush-ai-mascot.svg';
+  mascot.alt = 'HUSH AI mascot';
+  brand.append(mascot);
+  const brandCopy = node('div', 'proposal-chat-brand-copy');
+  brandCopy.append(node('strong', '', 'HUSH AI'), node('h4', '', 'Ask about this proposal or request a change'));
+  brand.append(brandCopy);
+  box.append(brand);
   const say = (role, text, extra = {}) => chat.messages.push({ role, text, ...extra });
   async function run(work) {
     chat.busy = true; rerender();
@@ -304,13 +312,21 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   log.setAttribute('aria-live', 'polite');
   const turn = (className, who, text) => {
     const item = node('li', `proposal-turn ${className}`);
-    if (who) item.append(node('span', 'proposal-who', who));
-    item.append(node('p', '', text));
+    const content = node('div', 'proposal-turn-content');
+    if (className.includes('is-assistant')) {
+      const avatar = node('img', 'proposal-turn-mascot');
+      avatar.src = './assets/hush-ai-mascot.svg';
+      avatar.alt = '';
+      item.append(avatar);
+    }
+    if (who) content.append(node('span', 'proposal-who', who));
+    content.append(node('p', '', text));
+    item.append(content);
     return item;
   };
   for (const message of chat.messages.slice(-8)) log.append(message.role === 'you' ? turn('is-officer', 'You', message.text)
-    : message.role === 'reply' ? turn('is-assistant', 'AI', message.text) : turn('is-note', '', message.text));
-  if (chat.busy) log.append(turn('is-assistant', '', 'Reviewing your requested changes…'));
+    : message.role === 'reply' ? turn('is-assistant', 'HUSH AI', message.text) : turn('is-note', '', message.text));
+  if (chat.busy) log.append(turn('is-assistant', 'HUSH AI', 'Reviewing your requested changes…'));
   if (log.childNodes.length) box.append(log);
 
   if (chat.preview) {

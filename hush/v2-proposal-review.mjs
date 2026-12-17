@@ -18,6 +18,14 @@ const button = (label, action, className = '') => {
   return element;
 };
 
+const link = (label, href, className = '') => Object.assign(node('a', className, label), { href });
+// Draft or published, as a small status chip. A newer draft says which version is the published one.
+function statusChip(current, published, long = false) {
+  if (!published) return node('span', 'pv-chip is-draft', 'Draft, not yet published');
+  if (published === current) return node('span', 'pv-chip is-published', 'Published');
+  return node('span', 'pv-chip is-draft', long ? `Draft · version ${published} published` : 'Newer draft');
+}
+
 const SOURCES = { ai_generated: 'Created with AI draft', plan: 'Created from street plan', ai_refined: 'Changed with AI', restored: 'Restored' };
 
 const when = iso => new Date(iso).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -119,7 +127,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
   }
 
   function renderList(content) {
-    content.append(node('p', 'workspace-muted', 'Proposals saved here are shared with the council and the implementation team.'));
+    content.append(node('p', 'pv-intro', 'Proposals saved here are shared with the council and the implementation team.'));
     if (state.list === null && !state.loading && !state.error) { load(); }
     if (state.loading || state.list === null && !state.error) { content.append(node('p', 'workspace-empty', 'Loading proposals…')); return; }
     if (state.error) {
@@ -130,90 +138,121 @@ export function createProposalReview({ rerender, message, openStreet }) {
       content.append(node('p', 'workspace-empty', 'No proposals available yet. Select a street, choose a plan and save it.'));
       return;
     }
+    const list = node('div', 'pv-list');
     for (const item of state.list) {
-      const card = node('section', 'workspace-plan proposal-card');
-      card.append(node('h3', '', item.street));
-      card.append(node('p', 'workspace-muted', `Version ${item.current_version} · ${item.published_version
-        ? `Published version ${item.published_version}` : 'Draft, not yet published'}`));
-      card.append(button('Review proposal', () => open(item.id), 'workspace-primary'));
-      const view = node('a', 'workspace-secondary proposal-link', 'Open 3D view');
-      view.href = viewerLink(item.id, item.published_version ?? item.current_version);
-      card.append(view);
-      content.append(card);
+      const card = node('article', 'pv-card');
+      const top = node('div', 'pv-card-top');
+      top.append(node('h3', 'pv-card-title', item.street), statusChip(item.current_version, item.published_version));
+      card.append(top);
+      card.append(node('p', 'pv-card-meta', [`Version ${item.current_version}`, item.updated_at && `updated ${when(item.updated_at)}`].filter(Boolean).join(' · ')));
+      const row = node('div', 'pv-row');
+      row.append(button('Review proposal', () => open(item.id), 'pv-btn is-primary'));
+      row.append(link('Open in 3D', viewerLink(item.id, item.published_version ?? item.current_version), 'pv-btn'));
+      card.append(row);
+      list.append(card);
     }
+    content.append(list);
   }
 
   function renderDetail(content) {
-    content.append(button('← All proposals', () => { state.openId = null; state.detail = null; load(); }, 'workspace-back'));
-    if (state.error) { content.append(node('p', 'workspace-error', 'Something went wrong. Please try again.'), button('Try again', () => open(state.openId), 'workspace-secondary')); return; }
+    content.append(button('← All proposals', () => { state.openId = null; state.detail = null; load(); }, 'pv-back'));
+    if (state.error) { content.append(node('p', 'workspace-error', 'Something went wrong. Please try again.'), button('Try again', () => open(state.openId), 'pv-btn')); return; }
     if (!state.detail) { content.append(node('p', 'workspace-empty', 'Loading proposal…')); return; }
     const { proposal, versions, selected } = state.detail;
     const plan = selected.plan;
-    content.append(node('h3', 'proposal-title', proposal.street));
-    content.append(node('p', 'workspace-muted', `Version ${proposal.current_version} · ${proposal.published_version
-      ? `Published version ${proposal.published_version}` : 'Draft, not yet published'}`));
-    const summary = node('p', 'workspace-muted', `${plan.trees.length} new trees, ${(plan.repairs || []).length} footpath repairs · estimated ${money(plan.cost_rm)} against ${money(plan.budget_rm)}`);
-    content.append(summary);
-    const costs = node('ul', 'proposal-costs');
-    for (const line of plan.cost_breakdown) costs.append(node('li', '', `${line.item}: ${money(line.cost_rm)}`));
-    content.append(costs);
-    for (const concern of selected.concerns || []) content.append(node('p', 'proposal-concern', concern));
+    const view = node('div', 'pv');
+
+    const head = node('header', 'pv-head');
+    head.append(node('p', 'pv-kicker', 'Street proposal'), node('h3', 'pv-title', proposal.street));
+    const chips = node('div', 'pv-chips');
+    chips.append(node('span', 'pv-chip', `Version ${proposal.current_version}`), statusChip(proposal.current_version, proposal.published_version, true));
+    head.append(chips);
+    view.append(head);
+
+    const stats = node('dl', 'pv-stats');
+    for (const [value, label] of [[plan.trees.length, plan.trees.length === 1 ? 'New tree' : 'New trees'],
+      [(plan.repairs || []).length, (plan.repairs || []).length === 1 ? 'Footpath repair' : 'Footpath repairs']]) {
+      const tile = node('div', 'pv-stat');
+      tile.append(node('dd', '', String(value)), node('dt', '', label));
+      stats.append(tile);
+    }
+    view.append(stats);
+
+    const cost = Number(plan.cost_rm), budget = Number(plan.budget_rm);
+    const used = budget > 0 ? Math.round(cost / budget * 100) : 0;
+    const money_ = node('section', 'pv-money');
+    const figures = node('div', 'pv-money-figures');
+    figures.append(node('strong', '', money(cost)), node('span', '', `of ${money(budget)} budget`));
+    const bar = node('div', 'pv-bar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `Estimated cost is ${used}% of the budget`);
+    const fill = node('span', cost > budget ? 'is-over' : '');
+    fill.style.width = `${Math.min(100, used)}%`;
+    bar.append(fill);
+    money_.append(figures, bar);
+    const table = node('table', 'pv-costs');
+    for (const line of plan.cost_breakdown || []) {
+      const row = node('tr');
+      row.append(node('td', '', line.item), node('td', '', money(line.cost_rm)));
+      table.append(row);
+    }
+    money_.append(table);
+    view.append(money_);
+
+    for (const concern of selected.concerns || []) view.append(node('p', 'pv-note', concern));
+
     const sections = proposalSummary(plan.draft);
     if (sections.length) {
-      const summary = node('details', 'proposal-summary');
+      const summary = node('details', 'pv-summary');
       summary.open = true;
       summary.append(node('summary', '', 'Proposal summary'));
       for (const section of sections) {
-        const part = node('div', 'proposal-summary-part');
-        part.append(node('h5', '', section.title));
-        const lines = node('div', 'proposal-summary-lines');
+        const part = node('div', 'pv-part');
+        part.append(node('h5', '', section.title.replace(/^\d+\.\s*/, '')));
+        const lines = node('div', 'pv-part-lines');
         for (const line of section.lines) lines.append(node('p', '', line));
         part.append(lines);
         summary.append(part);
       }
-      content.append(summary);
+      view.append(summary);
     }
-    const view = node('a', 'workspace-secondary proposal-link', `Open version ${proposal.current_version} in 3D`);
-    view.href = viewerLink(proposal.id, proposal.current_version);
-    const sheet = node('a', 'workspace-secondary proposal-link', `Plan sheet for version ${proposal.current_version}`);
-    sheet.href = sheetLink(proposal.id, proposal.current_version);
-    sheet.target = '_blank';
-    sheet.rel = 'noopener';
-    content.append(view, sheet);
-    if (proposal.published_version !== proposal.current_version) content.append(button(`Publish version ${proposal.current_version}`, () => act(async () => {
+
+    const actions = node('div', 'pv-actions');
+    if (proposal.published_version !== proposal.current_version) actions.append(button(`Publish version ${proposal.current_version}`, () => act(async () => {
       await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/publish`, { method: 'POST', body: { version: proposal.current_version } });
       await open(proposal.id);
-    }, 'Published. The implementation team now sees this version.'), 'workspace-primary'));
+    }, 'Published. The implementation team now sees this version.'), 'pv-btn is-primary is-wide'));
+    if (openStreet && proposal.road_id) actions.append(button('Ask for changes', () => openStreet(proposal.road_id), 'pv-btn'));
+    actions.append(link('Open in 3D', viewerLink(proposal.id, proposal.current_version), 'pv-btn'), Object.assign(link('Plan sheet', sheetLink(proposal.id, proposal.current_version), 'pv-btn'), { target: '_blank', rel: 'noopener' }));
+    view.append(actions);
 
-    if (state.needsCode) { const ask = node('section', 'proposal-ask'); codeForm(ask); content.append(ask); }
-    if (openStreet && proposal.road_id) content.append(button('Ask for changes', () => openStreet(proposal.road_id), 'workspace-secondary'));
+    if (state.needsCode) { const ask = node('section', 'proposal-ask'); codeForm(ask); view.append(ask); }
 
-    const history = node('section', 'proposal-history');
+    const history = node('section', 'pv-history');
     history.append(node('h4', '', 'Version history'));
+    const timeline = node('ol', 'pv-timeline');
     for (const version of [...versions].reverse()) {
-      const item = node('div', 'proposal-version');
-      const tags = [`Version ${version.version}`, SOURCES[version.source] || version.source, version.officer_name, when(version.created_at)];
-      if (version.version === proposal.published_version) tags.push('Published');
-      item.append(node('strong', '', tags.filter(Boolean).join(' · ')));
-      if (version.instruction) item.append(node('p', 'proposal-instruction', `“${version.instruction}”`));
-      if (version.changed_fields.length) item.append(node('p', 'workspace-muted', `Changed: ${changeSummary(version.changed_fields)}`));
-      const row = node('div', 'proposal-actions');
-      const link = node('a', 'workspace-secondary proposal-link', 'View in 3D');
-      link.href = viewerLink(proposal.id, version.version);
-      const sheetOfVersion = node('a', 'workspace-secondary proposal-link', 'Plan sheet');
-      sheetOfVersion.href = sheetLink(proposal.id, version.version);
-      sheetOfVersion.target = '_blank';
-      sheetOfVersion.rel = 'noopener';
-      row.append(link, sheetOfVersion);
+      const item = node('li', version.version === proposal.current_version ? 'pv-version is-current' : 'pv-version');
+      const title = node('div', 'pv-version-head');
+      title.append(node('strong', '', `Version ${version.version}`));
+      if (version.version === proposal.published_version) title.append(node('span', 'pv-chip is-published', 'Published'));
+      item.append(title);
+      item.append(node('p', 'pv-version-meta', [SOURCES[version.source] || version.source, version.officer_name, when(version.created_at)].filter(Boolean).join(' · ')));
+      if (version.instruction) item.append(node('p', 'pv-version-ask', `“${version.instruction}”`));
+      if (version.changed_fields.length) item.append(node('p', 'pv-version-changes', `Changed: ${changeSummary(version.changed_fields)}`));
+      const row = node('div', 'pv-version-actions');
+      row.append(link('View in 3D', viewerLink(proposal.id, version.version), 'pv-text'), Object.assign(link('Plan sheet', sheetLink(proposal.id, version.version), 'pv-text'), { target: '_blank', rel: 'noopener' }));
       if (version.version !== proposal.current_version) row.append(button('Restore', () => act(async () => {
         await staffRequest(`/api/proposals/${encodeURIComponent(proposal.id)}/restore`, { method: 'POST',
           body: { version: version.version, officer_name: getOfficerName() || undefined } });
         await open(proposal.id);
-      }, `Version ${version.version} restored as a new version.`), 'workspace-secondary'));
+      }, `Version ${version.version} restored as a new version.`), 'pv-text'));
       item.append(row);
-      history.append(item);
+      timeline.append(item);
     }
-    content.append(history);
+    history.append(timeline);
+    view.append(history);
+    content.append(view);
   }
 
   return {

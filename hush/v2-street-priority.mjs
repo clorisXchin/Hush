@@ -1,4 +1,6 @@
 import { walkingDestinations } from './v2-destinations.mjs';
+import walkGraph from './brickfields-walk-graph.json' with { type: 'json' };
+import { createWalkRouter } from './v2-walk-router.mjs';
 
 // Planning inputs for the mapped Brickfields streets between KL Sentral and Little India.
 // These values are relative priorities, not measured street temperatures or pedestrian counts.
@@ -120,6 +122,64 @@ export function distanceToRoadMetres(road, [longitude, latitude]) {
 }
 
 const destinationCache = new WeakMap();
+let accessCache = new WeakMap();
+const walkRouter = createWalkRouter(walkGraph);
+const snappedPlace = place => {
+  try { return { ...place, node: walkRouter.nearest(place.coordinates) }; }
+  catch { return { ...place, node: null }; }
+};
+let transitPlaces = walkingDestinations.filter(place => place.category === 'Transit')
+  .map(snappedPlace).filter(place => place.node != null);
+let vulnerablePlaces = walkingDestinations.filter(place => ['School', 'Clinic'].includes(place.category))
+  .map(snappedPlace).filter(place => place.node != null);
+let destinationPlaces = walkingDestinations.map(snappedPlace).filter(place => place.node != null);
+const roadShade = new Map();
+for (const edge of walkGraph.edges) {
+  const name = walkGraph.names[edge[6]];
+  if (!name) continue;
+  const total = roadShade.get(name) || { length: 0, shade: 0 };
+  total.length += edge[2];
+  total.shade += edge[2] * edge[3] / 100;
+  roadShade.set(name, total);
+}
+export function streetShadeEstimate(road) {
+  const item = roadShade.get(road.name);
+  return item?.length ? Math.max(0, Math.min(1, item.shade / item.length)) : .35;
+}
+export function configurePriorityAccess({ stops = [], destinations = [] } = {}) {
+  transitPlaces = stops.filter(stop => ['rail', 'bus'].includes(stop.kind))
+    .map(stop => snappedPlace({ ...stop, category: 'Transit' })).filter(place => place.node != null);
+  vulnerablePlaces = destinations
+    .filter(place => ['school', 'hospital', 'clinic', 'doctors', 'nursing_home', 'social_facility'].includes(place.kind))
+    .map(place => snappedPlace({ ...place, category: place.kind === 'school' ? 'School' : 'Healthcare' }))
+    .filter(place => place.node != null);
+  accessCache = new WeakMap();
+}
+function walkingDistancesMetres(from, places) {
+  try {
+    const targets = places.map(place => place.node);
+    const distances = walkRouter.distancesFrom(from, targets);
+    return places.map(place => distances.get(place.node) ?? Infinity);
+  } catch { return places.map(() => Infinity); }
+}
+function accessSignal(road) {
+  if (accessCache.has(road)) return accessCache.get(road);
+  const point = streetMidpoint([road]);
+  const vulnerableDistances = walkingDistancesMetres(point, vulnerablePlaces);
+  const vulnerable = vulnerableDistances.length
+    ? Math.min(1, vulnerableDistances.reduce((sum, distance) => sum + Math.max(0, 1 - distance / 800), 0) / .65) : 0;
+  const stationDistances = walkingDistancesMetres(point, transitPlaces);
+  const nearestTransitIndex = stationDistances.indexOf(Math.min(...stationDistances));
+  const nearestStationMetres = stationDistances[nearestTransitIndex] ?? Infinity;
+  const nearestTransitName = transitPlaces[nearestTransitIndex]?.name ?? 'mapped transit stop';
+  const distance = nearestStationMetres <= 400 ? 1 : nearestStationMetres <= 800 ? .75 : .25;
+  const distanceLabel = nearestStationMetres <= 400 ? 'Core · Tier 1'
+    : nearestStationMetres <= 800 ? 'Extended · Tier 2' : 'Outer · Tier 3';
+  const result = { vulnerable, vulnerableCount: vulnerableDistances.filter(value => value <= 800).length,
+    distance, distanceLabel, nearestStationMetres, nearestTransitName };
+  accessCache.set(road, result);
+  return result;
+}
 function pointDistanceMetres([fromLng, fromLat], [toLng, toLat]) {
   return Math.hypot((fromLng - toLng) * 111320 * Math.cos(fromLat * Math.PI / 180),
     (fromLat - toLat) * 110574);
@@ -129,20 +189,18 @@ export function destinationSignal(road, reportLocations = []) {
   const points = reportLocations.filter(point => Array.isArray(point) && point.length === 2
     && point.every(Number.isFinite));
   if (!points.length && destinationCache.has(road)) return destinationCache.get(road);
-  const distancesByLocation = (points.length ? points : [null]).map(point =>
-    walkingDestinations.map(place => point
-      ? pointDistanceMetres(point, place.coordinates)
-      : distanceToRoadMetres(road, place.coordinates)));
-  const nearestDistances = walkingDestinations.map((_, index) =>
+  const origin = points.length ? null : streetMidpoint([road]);
+  const distancesByLocation = (points.length ? points : [origin]).map(point =>
+    point ? walkingDistancesMetres(point, destinationPlaces) : destinationPlaces.map(() => Infinity));
+  const nearestDistances = destinationPlaces.map((_, index) =>
     Math.min(...distancesByLocation.map(distances => distances[index])));
   const nearestIndex = nearestDistances.indexOf(Math.min(...nearestDistances));
   const signal = {
-    nearbyCount: nearestDistances.filter(distance => distance <= 1000).length,
+    nearbyCount: nearestDistances.filter(distance => distance <= 800).length,
     proximity: Math.min(1, distancesByLocation.reduce((sum, distances) =>
-      // Brickfields is dense, so destinations count within a 700 m walk rather than 1.5 km.
-      sum + distances.reduce((total, distance) => total + Math.max(0, 1 - distance / 700), 0)
-      / (walkingDestinations.length * .55), 0) / distancesByLocation.length),
-    nearestName: walkingDestinations[nearestIndex]?.name ?? null,
+      sum + distances.reduce((total, distance) => total + Math.max(0, 1 - distance / 800), 0)
+      / (destinationPlaces.length * .45), 0) / distancesByLocation.length),
+    nearestName: destinationPlaces[nearestIndex]?.name ?? null,
     nearestDistance: nearestDistances[nearestIndex] ?? null,
   };
   if (!points.length) destinationCache.set(road, signal);
@@ -167,11 +225,27 @@ export function priorityFactors(road, hour, { reportCount = 0, supportCount = 0,
     : concernKind === 'dark' ? 'Too dark'
     : concernKind === 'cross' ? 'Crossing risk'
     : concernKind === 'broken_path' || concernKind === 'broken' ? 'Path condition' : 'Street condition';
+  const access = accessSignal(road);
+  const shade = streetShadeEstimate(road);
+  const heatExposure = daylight * (1 - shade);
+  const walkers = Math.min(1, walkerCount / 160);
+  const complaintSignal = Math.min(1, Math.max(0, reportCount) * .18 + Math.max(0, supportCount) * .04);
+  const hotspot = Math.min(1, walkers * heatExposure + complaintSignal * .2);
   return {
-    walkers: Math.min(1, walkerCount / 160),
+    walkers,
     walkerCount,
     reportCount,
     supportCount,
+    vulnerable: access.vulnerable,
+    vulnerableCount: access.vulnerableCount,
+    distance: access.distance,
+    distanceLabel: access.distanceLabel,
+    nearestStationMetres: access.nearestStationMetres,
+    nearestTransitName: access.nearestTransitName,
+    hotspot,
+    heatExposure,
+    shade,
+    complaintSignal,
     destinations: destinations.proximity,
     nearbyDestinations: destinations.nearbyCount,
     nearestDestination: destinations.nearestName,
@@ -183,7 +257,7 @@ export function priorityFactors(road, hour, { reportCount = 0, supportCount = 0,
 
 export function priorityAt(road, hour, inputs = {}) {
   const factors = priorityFactors(road, hour, inputs);
-  return factors.walkers * factors.condition * factors.destinations;
+  return factors.vulnerable * factors.distance * factors.hotspot;
 }
 
 export function priorityColor(score) {

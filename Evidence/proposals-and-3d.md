@@ -145,7 +145,7 @@ The live site still shows the old wording until this change is deployed.
 | Check | Kind | Result (17 Dec 2026) |
 |---|---|---|
 | `node --test backend/ai/*.test.mjs`: operations, placement clear of buildings, crossings, roads and the walking line on real Jalan Scott and Jalan Berhala data, problems from reports, repair cost, one proposal per street, preview never saved, accept, stale 409, restore, publish, staff gate, geometry copies match, browser text has no model names | Local, fake store and fake model | 132 of 132 pass |
-| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 113 of 113 pass |
+| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 107 of 107 pass |
 | `node hush/scripts/check-resident-app.mjs` | Local | pass |
 | Browser, `hush/scripts/dev-api.mjs` (real handler, in-memory table, **scripted** model), steps below | Local, fake-backed | pass |
 | Real Bedrock answers to change requests, DynamoDB transactions, the deployed site | Live | **not run**: needs a push and deploy |
