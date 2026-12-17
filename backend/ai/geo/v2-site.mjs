@@ -112,7 +112,7 @@ export function segmentsOf(plan, site, table = shadeTable(plan, site)) {
         && Math.abs(projectOnto(plan.corridor, point).along - (from + to) / 2) <= (to - from) / 2).length,
       crossing_near: crossingXY.some(point => Math.hypot(point[0] - middle.xy[0], point[1] - middle.xy[1]) < SEGMENT_TARGET_M),
       problems: (plan.problems || []).filter(problem => problem.from_m < to * total && problem.to_m > from * total).map(problem => problem.id),
-      items: [...scene.trees, ...scene.sails].filter(inside).map(item => item.id),
+      items: scene.trees.filter(inside).map(item => item.id),
     };
   });
 }
@@ -125,7 +125,7 @@ const reportKind = kind => kind === 'broken_path' ? 'broken' : kind;
 // (from report pins near the walkway). `reports` are the street's shared reports.
 export function detectProblems(plan, site, reports = [], table = shadeTable(plan, site)) {
   const { total } = corridorGeometry(plan.corridor);
-  const segments = segmentsOf({ ...plan, trees: [], sails: [] }, site, table);
+  const segments = segmentsOf({ ...plan, trees: [] }, site, table);
   const problems = [];
   const located = reports.map(report => ({ report, where: Array.isArray(report.coordinates) ? projectOnto(plan.corridor, report.coordinates) : null }));
   const support = report => Number(report.support_count ?? report.me_too_count ?? 0) || 0;
@@ -190,32 +190,30 @@ function inMetres(local, corridor) {
   return value;
 }
 
-export function spotProblem(plan, site, { kind, along, offset_m, ignoreId = null, maturity = 'young', length_m = 3 }) {
+export function spotProblem(plan, site, { along, offset_m, ignoreId = null, maturity = 'young' }) {
   const local = ensureLocal(site, plan.corridor);
   const metres = inMetres(local, plan.corridor);
   const xy = pointAlong(plan.corridor, along, offset_m).xy;
-  const radius = kind === 'tree' ? (CROWN[maturity] ?? CROWN.young).radius_m : 0;
+  const radius = (CROWN[maturity] ?? CROWN.young).radius_m;
   for (const ring of metres.buildings) {
     if (inRing(xy, ring)) return 'inside a building';
-    if (kind === 'tree' && lineDistance(xy, ring) < Math.max(1, radius * .5)) return 'too close to a building';
+    if (lineDistance(xy, ring) < Math.max(1, radius * .5)) return 'too close to a building';
   }
-  if (kind === 'tree' && Math.abs(offset_m) < WALKWAY_CLEAR_M + .5) return 'on the walking line';
-  if (kind === 'sail' && Math.min(Math.abs(offset_m - length_m / 2), Math.abs(offset_m + length_m / 2)) < WALKWAY_CLEAR_M / 2) return 'posts on the walking line';
+  if (Math.abs(offset_m) < WALKWAY_CLEAR_M + .5) return 'on the walking line';
   if (metres.crossings.some(p => Math.hypot(p[0] - xy[0], p[1] - xy[1]) < 6)) return 'within 6 m of a crossing';
   if (metres.roads.some(line => lineDistance(xy, line) < 2.5)) return 'too close to a road';
-  if (kind === 'tree' && metres.trees.some(p => Math.hypot(p[0] - xy[0], p[1] - xy[1]) < 4)) return 'next to an existing tree';
-  const others = (kind === 'tree' ? plan.trees : plan.sails).filter(item => item.id !== ignoreId)
+  if (metres.trees.some(p => Math.hypot(p[0] - xy[0], p[1] - xy[1]) < 4)) return 'next to an existing tree';
+  const others = plan.trees.filter(item => item.id !== ignoreId)
     .map(item => pointAlong(plan.corridor, item.along, item.offset_m).xy);
-  const spacing = kind === 'tree' ? 6 : 8;
-  if (others.some(point => Math.hypot(point[0] - xy[0], point[1] - xy[1]) < spacing)) return `less than ${spacing} m from another new ${kind === 'tree' ? 'tree' : 'sail'}`;
+  const spacing = 6;
+  if (others.some(point => Math.hypot(point[0] - xy[0], point[1] - xy[1]) < spacing)) return `less than ${spacing} m from another new tree`;
   return null;
 }
 
 const TREE_OFFSETS = [3, -3, 2.5, -2.5, 4, -4, 5, -5, 6, -6];
-const SAIL_OFFSETS = [0, 1, -1, 2, -2];
 
 // First suitable spot between two fractions of the street, or { reason } when there is none.
-export function findSpot(plan, site, { kind, from_along, to_along, ignoreId = null, maturity, offsets, length_m }) {
+export function findSpot(plan, site, { from_along, to_along, ignoreId = null, maturity, offsets }) {
   const { total } = corridorGeometry(plan.corridor);
   const step = Math.max(1 / Math.max(total, 1) * 2, .002);
   const middle = (from_along + to_along) / 2;
@@ -224,9 +222,9 @@ export function findSpot(plan, site, { kind, from_along, to_along, ignoreId = nu
   for (let a = from_along; a <= to_along + 1e-9; a += step) alongs.push(Math.round(Math.min(1, Math.max(0, a)) * 1000) / 1000);
   alongs.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
   const reasons = new Map();
-  for (const offset of offsets ?? (kind === 'tree' ? TREE_OFFSETS : SAIL_OFFSETS)) {
+  for (const offset of offsets ?? TREE_OFFSETS) {
     for (const along of alongs) {
-      const reason = spotProblem(plan, site, { kind, along, offset_m: offset, ignoreId, maturity, length_m });
+      const reason = spotProblem(plan, site, { along, offset_m: offset, ignoreId, maturity });
       if (!reason) return { along, offset_m: offset };
       reasons.set(reason, (reasons.get(reason) || 0) + 1);
     }
@@ -276,7 +274,6 @@ const itemsFor = (plan, problem) => {
   const inStretch = item => item.along * total >= problem.from_m - 5 && item.along * total <= problem.to_m + 5;
   return {
     trees: plan.trees.filter(item => (item.addresses || []).includes(problem.id) || !item.addresses && inStretch(item)),
-    sails: plan.sails.filter(item => (item.addresses || []).includes(problem.id) || !item.addresses && inStretch(item)),
     repairs: (plan.repairs || []).filter(item => (item.addresses || []).includes(problem.id)),
   };
 };
@@ -286,7 +283,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 export function explainProblems(plan, site, table = shadeTable(plan, site)) {
   const { total } = corridorGeometry(plan.corridor);
   return (plan.problems || []).map(problem => {
-    const { trees, sails, repairs } = itemsFor(plan, problem);
+    const { trees, repairs } = itemsFor(plan, problem);
     const where = landmark(plan, site, problem.from_m, problem.to_m);
     const location = `From ${ROUND(problem.from_m)} m to ${ROUND(problem.to_m)} m along ${plan.street}${where ? `, ${where}` : ''}.`;
     const reports = problem.evidence?.report_ids?.length || 0;
@@ -307,7 +304,7 @@ export function explainProblems(plan, site, table = shadeTable(plan, site)) {
     // Always the three summary hours, whatever else the table holds, so every screen gives the same figure.
     const before = stretchShade(table, 'existing', from, to, SUMMARY_HOURS), after = stretchShade(table, 'proposed', from, to, SUMMARY_HOURS);
     const noon = table.hours.includes(12) ? stretchShade(table, 'existing', from, to, [12]) : null;
-    const parts = [trees.length && plural(trees.length, `new ${trees[0].maturity || 'young'} tree`), sails.length && plural(sails.length, 'shade sail')].filter(Boolean);
+    const parts = [trees.length && plural(trees.length, `new ${trees[0].maturity || 'young'} tree`)].filter(Boolean);
     return { problem_id: problem.id, type: problem.type, from_m: problem.from_m, to_m: problem.to_m,
       shade_before: before, shade_after: after,
       rows: {
@@ -315,7 +312,7 @@ export function explainProblems(plan, site, table = shadeTable(plan, site)) {
         location,
         impact: `About ${before}% of this stretch is shaded on average at 9:00, 12:00 and 15:00${noon !== null ? ` (${noon}% at noon)` : ''}, so people walk in direct sun for most of the day.${reportLine}`,
         solution: parts.length ? `${parts.join(' and ')} along this stretch.` : 'No new shade is placed here in this version.',
-        how: parts.length ? `Their crowns${sails.length ? ' and canopy' : ''} cast shade onto the walking line; the 3D view shows where the shadow falls at each hour.` : 'Nothing in this version adds shade here.',
+        how: parts.length ? `Their crowns cast shade onto the walking line; the 3D view shows where the shadow falls at each hour.` : 'Nothing in this version adds shade here.',
         outcome: `Estimated shade on this stretch: ${before}% now, ${after}% after (average of 9:00, 12:00 and 15:00). This is a shade estimate, not a temperature measurement.`,
       } };
   });
@@ -370,10 +367,10 @@ export function impactRows(before, after, site, findConflicts) {
   return rows;
 }
 
-// Items drawn in each 3D view. Existing trees are in both; new trees and sails only in After.
-export function viewItems(scenario, { existingTrees = [], trees = [], sails = [] }, show = { trees: true, sails: true }) {
+// Items drawn in each 3D view. Existing trees are in both; new trees only in After.
+export function viewItems(scenario, { existingTrees = [], trees = [] }, show = { trees: true }) {
   const after = scenario === 'proposed';
-  return [...existingTrees, ...(after && show.trees ? trees : []), ...(after && show.sails ? sails : [])];
+  return [...existingTrees, ...(after && show.trees ? trees : [])];
 }
 
 export { MAPPED_TREE };

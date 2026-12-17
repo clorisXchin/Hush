@@ -2,6 +2,7 @@ import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
 import { sunPosition, buildingShadow } from './v2-sun.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
+import { createPlanCheck } from './v2-plan-check.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres, configurePriorityAccess } from './v2-street-priority.mjs';
@@ -511,6 +512,8 @@ function roadLengthMetres(road) {
 const latestDrafts = new Map();
 // Buildings, mapped trees, crossings and roads, for the problem and shade figures in the proposal card.
 let planningSite = null;
+// The same map data as raw JSON, for the street drawings in the plan dialog (roads, buildings, crossings, trees).
+let planningMap = null;
 
 // Street data sent to the AI for the proposal draft. Only values the app already
 // shows are included: no photos, reporter names or report coordinates.
@@ -896,6 +899,7 @@ async function loadMap() {
     configurePriorityAccess(data);
     const [[west, south], [east, north]] = pilotAreaBounds;
     planningSite = siteFromMap(data);
+    planningMap = data;
     shadowBuildings = data.buildings.filter(building => building.coordinates.some(([lng, lat]) =>
       lng >= west && lng <= east && lat >= south && lat <= north));
     const routeWayIds = new Set(walkRoutes.routes.flatMap(route => route.wayIds));
@@ -1445,13 +1449,6 @@ function showBudgetResult() {
 budgetProcessAction.addEventListener('click', () => {
   if (!budgetProcess.hidden) showBudgetResult();
 });
-const planPhotoByScientificName = {
-  'Mimusops elengi': './assets/plan-photos/mimusops-elengi.jpg',
-  'Cinnamomum iners': './assets/plan-photos/cinnamomum-iners.jpg',
-  'Lagerstroemia speciosa': './assets/plan-photos/lagerstroemia-speciosa.jpg',
-};
-const shadeSailPhoto = './assets/plan-photos/shade-sail.jpg';
-
 function renderPlanOptions() {
   const options = document.getElementById('budget-plan-options');
   options.replaceChildren();
@@ -1464,36 +1461,13 @@ function renderPlanOptions() {
     choice.setAttribute('aria-pressed', String(option.id === selectedPlanId));
     choice.dataset.planId = option.id;
     choice.style.setProperty('--plan-order', index);
-    const visual = document.createElement('span');
-    const treeItem = option.items.find(item => item.id === 'trees');
-    const treeMix = treeItem?.mix || [];
-    const sailCount = option.items.find(item => item.id === 'sail')?.count || 0;
-    const planPhotos = treeMix.flatMap(tree => {
-      const src = planPhotoByScientificName[tree.scientific];
-      return src ? [{ src, species: src.split('/').at(-1).replace('.jpg', '') }] : [];
-    });
-    if (sailCount) planPhotos.push({ src: shadeSailPhoto, species: 'shade-sail' });
-    visual.className = `budget-plan-visual budget-plan-visual-${option.id}`;
-    visual.setAttribute('aria-hidden', 'true');
-    for (const { src, species } of planPhotos) {
-      const photo = document.createElement('img');
-      photo.className = 'budget-plan-photo';
-      photo.src = src;
-      photo.alt = '';
-      photo.decoding = 'async';
-      photo.dataset.species = species;
-      visual.append(photo);
-    }
-    choice.append(visual);
+    const treeCount = option.items.find(item => item.id === 'trees')?.count || 0;
     for (const [className, value] of [
-      ['budget-plan-label', `${option.label} · ${option.timing}`],
+      ['budget-plan-label', option.label],
       ['budget-plan-title', option.title],
       ['budget-plan-cost', money(option.cost)],
-      ['budget-plan-summary', option.summary],
-      ['budget-plan-tradeoff', `Pro: ${option.pros}`],
-      ['budget-plan-tradeoff', `Con: ${option.cons}`],
-      ['budget-plan-state', available ? option.id === selectedPlanId ? 'Selected plan' : 'Choose this plan'
-        : `${money(option.cost - selectedBudget)} above budget`],
+      ['budget-plan-trees', `${treeCount} ${treeCount === 1 ? 'tree' : 'trees'}`],
+      ...(available ? [] : [['budget-plan-state', `${money(option.cost - selectedBudget)} above budget`]]),
     ]) {
       const line = document.createElement('span');
       line.className = className;
@@ -1509,6 +1483,7 @@ function renderPlanOptions() {
     options.append(choice);
   }
 }
+const planCheck = createPlanCheck(document.getElementById('budget-result-check'));
 function renderBudgetResult() {
   document.getElementById('budget-result-title').textContent = `${fixedPlanOptions.length} proposed plans`;
   const affordable = fixedPlanOptions.filter(option => option.cost <= selectedBudget);
@@ -1525,6 +1500,7 @@ function renderBudgetResult() {
   document.getElementById('budget-result-cost').textContent = money(plan?.cost || 0);
   document.getElementById('budget-result-remaining').textContent = money(plan?.remaining ?? selectedBudget);
   renderPlanOptions();
+  planCheck.show({ road: selectedRoad, plan, site: planningSite, data: planningMap, budget: selectedBudget });
   renderProposalArea();
   const message = document.getElementById('budget-result-message');
   message.textContent = plan
@@ -1591,6 +1567,7 @@ function enter3dPreview() {
   url.searchParams.set('preview', 'featured');
   url.searchParams.set('budget', String(selectedBudget));
   url.searchParams.set('plan', selectedPlanId);
+  url.searchParams.set('road', String(selectedRoad.id));
   budgetResult.hidden = true;
   location.assign(url.href);
 }

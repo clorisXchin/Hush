@@ -20,7 +20,7 @@
     <div class="compare-divider" id="compare-divider" role="slider" tabindex="0" aria-label="Move the divider between Before and After" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" hidden><span class="compare-tag before">Before</span><span class="compare-tag after">After</span></div>
     <header class="header">
       <a class="brand" href="./index.html"><img src="./assets/hush-icon.svg" width="32" height="32" alt=""><span>Hush<small>Brickfields walking plan</small></span></a>
-      <div class="header-actions"><a id="returnToV2" class="button" href="./v2-map.html?portal=brickfields" hidden>Back to map</a><a class="button legacy-action" href="./map.html">Edit on 2D map</a><a class="button legacy-action" href="./index.html">Planner</a></div>
+      <div class="header-actions"><a id="planSheet" class="button" href="./plan-sheet.html" hidden>Plan sheet</a><a id="returnToV2" class="button" href="./v2-map.html?portal=brickfields" hidden>Back to map</a><a class="button legacy-action" href="./map.html">Edit on 2D map</a><a class="button legacy-action" href="./index.html">Planner</a></div>
     </header>
     <div class="status" id="status" role="status">Loading Brickfields streets and 3D view…</div>
     <aside class="sim" id="sim" aria-labelledby="sim-title" hidden>
@@ -31,21 +31,23 @@
         <button type="button" id="sim-existing" aria-pressed="false">Before</button>
         <button type="button" id="sim-proposed" aria-pressed="true">After</button>
       </div>
+      <div class="sim-toggle" id="sim-growth" role="group" aria-label="Tree size" hidden>
+        <button type="button" id="sim-today" aria-pressed="true">Trees today</button>
+        <button type="button" id="sim-grown" aria-pressed="false">Trees grown</button>
+      </div>
+      <p class="sim-caption" id="sim-growth-note" hidden></p>
       <button type="button" class="sim-compare" id="sim-compare" aria-pressed="false" hidden>Compare side by side</button>
       <label class="sim-row" for="sim-hour">Time of day <output id="sim-hour-label">12:00</output></label>
       <input id="sim-hour" type="range" min="8" max="17" step="1" value="12">
       <div class="sim-checks">
         <label><input type="checkbox" id="sim-shade" checked> Shade</label>
         <label><input type="checkbox" id="sim-trees" checked> <span id="sim-trees-label">Trees</span></label>
-        <label><input type="checkbox" id="sim-sails" checked> <span id="sim-sails-label">Shade sails</span></label>
         <label><input type="checkbox" id="sim-issues" checked> Issues</label>
       </div>
-      <div class="sim-metric" aria-live="polite">
-        <div><span>Before</span><strong id="sim-before">–</strong></div>
-        <div><span>After</span><strong id="sim-after">–</strong></div>
-      </div>
+      <div class="sim-bars" id="sim-bars" aria-live="polite" aria-label="Share of the walkway in shade at this hour"></div>
       <p class="sim-caption">Share of the walkway in shade at this hour</p>
       <div class="sim-chart" id="sim-chart" aria-label="Shade by hour, before and after"></div>
+      <div class="sim-chart-key" id="sim-chart-key"></div>
       <h2>What changes after</h2>
       <div class="sim-benefits" id="sim-benefits" aria-live="polite"></div>
       <h2>Problems and fixes</h2>
@@ -56,13 +58,35 @@
       <ul class="sim-plan" id="sim-plan"></ul>
       <p class="sim-note">Read-only. Changes are requested through the council in the planner. Shade is an estimate, not a temperature measurement: building heights are partly estimated and tree crown sizes are assumptions.</p>
     </aside>
+    <aside class="sim preview" id="preview" aria-labelledby="preview-title" hidden>
+      <p class="sim-kicker">Preview changes in 3D</p>
+      <h1 id="preview-title">Street</h1>
+      <p class="sim-version" id="preview-summary"></p>
+      <div class="preview-control">
+        <label for="preview-growth">Tree growth <output id="preview-growth-out" for="preview-growth">As planted</output></label>
+        <input id="preview-growth" type="range" min="0" max="100" step="1" value="0">
+        <div class="preview-ticks" aria-hidden="true"><span>Planted</span><span>Fully grown</span></div>
+        <p class="sim-caption" id="preview-size"></p>
+      </div>
+      <div class="preview-control">
+        <label for="preview-time">Time of day <output id="preview-time-out" for="preview-time">12:00 PM</output></label>
+        <div class="preview-time-row">
+          <span class="time-clock" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="18"/><circle class="clock-centre" cx="20" cy="20" r="2"/><path id="preview-clock-minute" class="clock-minute" d="M20 20V8"/><path id="preview-clock-hour" class="clock-hour" d="M20 20V11"/></svg></span>
+          <input id="preview-time" type="range" min="7" max="19" step="0.25" value="12">
+        </div>
+      </div>
+      <label class="sim-checks"><input type="checkbox" id="preview-shade" checked> Shade</label>
+      <div class="sim-bars" id="preview-bars" aria-live="polite" aria-label="Share of the walkway in shade"></div>
+      <p class="sim-caption" id="preview-bars-note"></p>
+      <p class="sim-note">Nothing is saved. Tree sizes are assumptions and positions are suggestions from mapped data: they need a site review before work.</p>
+    </aside>
     <aside class="sim list" id="list" aria-labelledby="list-title" hidden>
       <p class="sim-kicker">Implementation view</p>
       <h1 id="list-title">Published proposals</h1>
       <p class="sim-muted">Open a proposal to see it in 3D, before and after, with the problems it fixes.</p>
       <ul class="list-items" id="list-items"></ul>
     </aside>
-    <div class="legend" id="legend"><span><i class="dot tree"></i>Tree</span><span><i class="dot sail"></i>Shade sail</span><span><i class="dot crossing"></i>Crossing</span><span><i class="dot light"></i>Light</span></div>
+    <div class="legend" id="legend"><span><i class="dot tree"></i>Tree</span><span><i class="dot crossing"></i>Crossing</span><span><i class="dot light"></i>Light</span></div>
   </main>
   <script src="./config.js"></script>
   <script src="./static-api.js"></script>

@@ -22,20 +22,20 @@ const BROKEN = { id: 'archive-map-berhala-path', kind: 'broken', note: 'Cracked 
 const HOT = { id: 'archive-map-scott-heat', kind: 'hot', note: 'There are few trees along the footpath.', coordinates: middleOf(SCOTT), support_count: 9 };
 const planFor = (extra = {}, street = SCOTT, reports = [HOT]) =>
   buildPlan(validateCreate(createBody(extra, street)), 'prop-00000000-0000-0000-0000-000000000000', { site: SITE, reports });
-const placed = plan => [...plan.trees.map(item => ['tree', item]), ...plan.sails.map(item => ['sail', item])];
-const clear = plan => placed(plan).every(([kind, item]) => !spotProblem({ ...plan, trees: kind === 'tree' ? plan.trees.filter(other => other.id !== item.id) : plan.trees,
-  sails: kind === 'sail' ? plan.sails.filter(other => other.id !== item.id) : plan.sails }, SITE, { kind, along: item.along, offset_m: item.offset_m, maturity: item.maturity, length_m: item.length_m }));
+const clear = plan => plan.trees.every(item => !spotProblem({ ...plan, trees: plan.trees.filter(other => other.id !== item.id) }, SITE,
+  { along: item.along, offset_m: item.offset_m, maturity: item.maturity }));
 
 // ---- the plan ----
 
-test('a Plan C proposal places 8 trees and 1 sail by code, clear of buildings, crossings, roads and the walking line', () => {
+test('a Plan C proposal places 8 trees by code, clear of buildings, crossings, roads and the walking line', () => {
   const plan = planFor();
-  assert.deepEqual([plan.trees.length, plan.sails.length], [8, 1]);
+  assert.equal(plan.trees.length, 8);
+  assert.equal(plan.sails, undefined, 'plans have trees and footpath repairs only');
   assert.ok(clear(plan), 'every item is on a valid spot');
   assert.equal(new Set(plan.trees.map(tree => tree.along)).size > 1, true);
-  assert.equal(plan.cost_rm, 8 * UNIT.tree_rm + UNIT.sail_rm + UNIT.site_with_trees_rm);
+  assert.equal(plan.cost_rm, 8 * UNIT.tree_rm);
   assert.equal(costOf(planFor({ option_id: 'a' })).total_rm, 1000);
-  assert.equal(costOf(planFor({ option_id: 'b' })).total_rm, 8000);
+  assert.equal(costOf(planFor({ option_id: 'b' })).total_rm, 2000);
 });
 
 test('problems come from the street: low shade stretches and broken-path report pins', () => {
@@ -71,9 +71,8 @@ test('operations change only what they name; everything else is kept', () => {
   const after = applyPatch(plan, { ops: [{ op: 'remove_trees', ids: ['t1', 't2', 't3', 't4'] }] }, SITE).plan;
   assert.equal(after.trees.length, 4);
   assert.deepEqual(after.trees, plan.trees.filter(tree => !['t1', 't2', 't3', 't4'].includes(tree.id)), 'remaining trees untouched');
-  assert.deepEqual(after.sails, plan.sails);
   assert.equal(after.timeline_months, 6);
-  assert.equal(after.cost_rm, 4 * UNIT.tree_rm + UNIT.sail_rm + UNIT.site_with_trees_rm);
+  assert.equal(after.cost_rm, 4 * UNIT.tree_rm);
   const fields = diffPlans(plan, after).map(row => row.field);
   assert.deepEqual(fields.filter(field => field.startsWith('tree:')).sort(), ['tree:t1', 'tree:t2', 'tree:t3', 'tree:t4']);
   assert.ok(fields.includes('cost_rm') && fields.includes('counts'));
@@ -90,25 +89,26 @@ test('moving trees to the least shaded segments puts them there, on valid spots'
   assert.ok(diffPlans(plan, after).some(row => row.change === 'moved'));
 });
 
-test('replacing the sail with trees, adding trees near a problem and resizing are carried out by code', () => {
+test('adding trees near a problem is carried out by code; retired sail operations are ignored', () => {
   const plan = planFor();
-  const { plan: after } = applyPatch(plan, { ops: [{ op: 'remove_sail', id: 's1' }, { op: 'add_trees', count: 2, problem: plan.problems[0].id }] }, SITE);
-  assert.deepEqual([after.sails.length, after.trees.length], [0, 10]);
+  const { plan: after } = applyPatch(plan, { ops: [{ op: 'add_trees', count: 2, problem: plan.problems[0].id }] }, SITE);
+  assert.equal(after.trees.length, 10);
   assert.ok(clear(after));
-  const resized = applyPatch(plan, { ops: [{ op: 'resize_sail', id: 's1', width_m: 6, length_m: 4 }] }, SITE).plan;
-  assert.deepEqual([resized.sails[0].width_m, resized.sails[0].length_m, resized.sails[0].along], [6, 4, plan.sails[0].along]);
+  assert.equal(after.cost_rm, 10 * UNIT.tree_rm);
+  const { patch, ignored } = validatePatch({ ops: [{ op: 'add_sail', segment: 'S1' }, { op: 'remove_sail', id: 's1' }, { op: 'resize_sail', id: 's1', width_m: 6 }] }, plan);
+  assert.deepEqual(patch.ops, []);
+  assert.deepEqual(ignored.sort(), ['add_sail', 'remove_sail', 'resize_sail']);
 });
 
 test('operations are checked: unknown ops, ids and segments are dropped; numbers are limited', () => {
   const plan = planFor();
   const { patch, ignored, limited } = validatePatch({ ops: [
-    { op: 'add_trees', count: 500, segment: 'S99' }, { op: 'set_cost', value: 1 }, { op: 'remove_sail', id: 'nope' }, { op: 'move_trees', ids: ['t1'], segments: ['S2'] },
+    { op: 'add_trees', count: 500, segment: 'S99' }, { op: 'set_cost', value: 1 }, { op: 'remove_sail', id: 'nope' }, { op: 'remove_trees', ids: ['t1'] }, { op: 'move_trees', ids: ['t1'], segments: ['S2'] },
     { op: 'set_timeline_months', value: 99 }, { op: 'set_budget', value: 'lots' }, { op: 'set_steps', value: ['Survey the verge.'] },
   ], extra: 1 }, plan);
-  assert.deepEqual(patch.ops.map(op => op.op), ['add_trees', 'remove_sail', 'move_trees', 'set_timeline_months', 'set_steps']);
+  assert.deepEqual(patch.ops.map(op => op.op), ['add_trees', 'remove_trees', 'move_trees', 'set_timeline_months', 'set_steps']);
   assert.equal(patch.ops[0].segments, undefined, 'an unknown segment is not kept');
-  assert.equal(patch.ops[1].id, 's1', 'a plan with one sail resolves the id');
-  assert.deepEqual(ignored.sort(), ['extra', 'set_budget', 'set_cost']);
+  assert.deepEqual(ignored.sort(), ['extra', 'remove_sail', 'set_budget', 'set_cost']);
   assert.deepEqual(limited.map(item => item.field).sort(), ['timeline_months', 'tree_count']);
 });
 
@@ -121,7 +121,7 @@ test('old whole-plan changes are still read', () => {
 
 test('concerns come from the rules: over budget, removed repair, stretch left without shade', () => {
   const plan = planFor({}, BERHALA, [BROKEN]);
-  const after = applyPatch(plan, { ops: [{ op: 'remove_repair', id: 'r1' }, { op: 'remove_trees', ids: 'all' }, { op: 'remove_sail', id: 's1' }, { op: 'set_budget', value: 1000 }] }, SITE).plan;
+  const after = applyPatch(plan, { ops: [{ op: 'remove_repair', id: 'r1' }, { op: 'remove_trees', ids: 'all' }, { op: 'set_budget', value: 1000 }] }, SITE).plan;
   const concerns = planConcerns(after, [], { before: plan });
   assert.ok(concerns.some(text => /Repair r1 is removed/.test(text)));
   assert.ok(concerns.some(text => /gets no new shade/.test(text)));
@@ -301,7 +301,7 @@ test('saving re-checks the operations, ignores claims from the browser and rejec
   assert.equal(saved.statusCode, 201);
   const v2 = await setup.store.getVersion(id, 2);
   assert.equal(v2.plan.trees.length, 3);
-  assert.equal(v2.plan.cost_rm, 3 * UNIT.tree_rm + UNIT.sail_rm + UNIT.site_with_trees_rm);
+  assert.equal(v2.plan.cost_rm, 3 * UNIT.tree_rm);
   const empty = await call(setup.handler, 'POST /api/proposals/{id}/versions', id, { base_version: 2, patch: { ops: [{ op: 'set_cost', value: 1 }] } });
   assert.equal(empty.statusCode, 400);
 });
@@ -412,7 +412,7 @@ test('no text sent to the browser names the model or the provider', async () => 
 const SIX = {
   decision: { action: 'Approve Plan C for site survey.', responsible_unit: null },
   location: { summary: 'Jalan Scott, a short walk from KL Sentral.', reasons: ['Ranked high at noon'] },
-  works: { problem: 'Little shade on the footpath.', recommended: 'Plant trees and add one shade sail.', alternative: null, phasing: null },
+  works: { problem: 'Little shade on the footpath.', recommended: 'Plant eight young trees along the footpath.', alternative: null, phasing: null },
   delivery: { constraints: ['Avoid school hours'], exclusions: [], to_obtain: ['Utility records'] },
   implementation: { checks: ['Check utilities'], owner: null, next_milestone: 'Site survey' },
   impact: { beneficiaries: 'People walking to the temples.', verification: ['Trees planted'] },
@@ -420,13 +420,13 @@ const SIX = {
   inputs: [{ name: 'Walkers per hour', status: 'estimated' }, { name: 'Pedestrian counts', status: 'missing' }],
 };
 test('a six-section draft is saved with its input labels, and text changes edit the matching sections', async () => {
-  const setup = build({ answer: refineAnswer([{ op: 'set_recommendation', value: 'Plant trees first, then the sail.' },
+  const setup = build({ answer: refineAnswer([{ op: 'set_recommendation', value: 'Plant the trees on the sunniest stretch first.' },
     { op: 'set_steps', value: ['Check utilities', 'Check drainage'] }]) });
   const response = await call(setup.handler, 'POST /api/proposals', null, createBody({ draft: SIX }));
   assert.equal(response.statusCode, 201, response.body);
   const id = json(response).proposal.id;
   const saved = json(await call(setup.handler, 'GET /api/proposals/{id}', id)).selected.plan.draft;
-  assert.equal(saved.works.recommended, 'Plant trees and add one shade sail.');
+  assert.equal(saved.works.recommended, 'Plant eight young trees along the footpath.');
   assert.deepEqual(saved.inputs.map(input => input.status), ['estimated', 'missing']);
   const preview = json(await call(setup.handler, 'POST /api/proposals/{id}/refine', id, { instruction: 'Trees first, and add a drainage check' })).preview;
   const fields = preview.changed_fields.map(row => row.label);
@@ -434,7 +434,7 @@ test('a six-section draft is saved with its input labels, and text changes edit 
   const accepted = await call(setup.handler, 'POST /api/proposals/{id}/versions', id, { base_version: 1, patch: preview.patch, instruction: 'Trees first' });
   assert.equal(accepted.statusCode, 201, accepted.body);
   const v2 = json(await call(setup.handler, 'GET /api/proposals/{id}', id)).selected.plan.draft;
-  assert.equal(v2.works.recommended, 'Plant trees first, then the sail.');
+  assert.equal(v2.works.recommended, 'Plant the trees on the sunniest stretch first.');
   assert.deepEqual(v2.implementation.checks, ['Check utilities', 'Check drainage']);
   assert.equal(v2.decision.action, 'Approve Plan C for site survey.');
 });

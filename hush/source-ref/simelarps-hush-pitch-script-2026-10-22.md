@@ -18,7 +18,7 @@ Sime Darby Property markets Elmina as a premier, sustainable "15-minute township
 
 Extreme heat is a real health issue. Over 50 heat-related illnesses were recorded in early 2026 alone. And when commuters were recently filmed walking under the scorching sun at Shah Alam LRT3 stations, local councils had to scramble with millions in emergency walkway budgets.
 
-Developers plant thousands of trees and build beautiful linear parks, but the daily walking routes residents take can still lack shade or safe access. A small street budget can start with targeted planting or a shade sail while larger road works follow their own approval process.
+Developers plant thousands of trees and build beautiful linear parks, but the daily walking routes residents take can still lack shade or safe access. A small street budget can start with targeted planting while larger road works follow their own approval process.
 
 Hush solves this problem. It is NOT a footbridge, it's an automated decision tool built on free public data. It FINDS Elmina's worst walks, picks the smartest FIXES within budget, and collects resident FEEDBACK, all before township handover.
 
@@ -40,7 +40,7 @@ Why do we multiply instead of add? If zero people walk a street, multiplying for
 
 FIX Package Comparison:
 
-`Package cost = trees + shade sail + siting allowance`
+`Package cost = number of trees × RM500`
 
 The current planner ranks streets by modelled walking demand, issue condition, and nearby walking hotspots. For a selected street, it compares three fixed packages that fit a RM1,000 to RM25,000 budget. Their costs are transparent planning allowances; no measured trips-helped value is claimed for an individual fix.
 
@@ -56,7 +56,7 @@ Looking at the Sime Darby Planner Dashboard on the left, as I drag our time slid
 
 Step 2: FIX, The Automated Budget Engine
 
-I select Jalan Elmina Ilham 3 and click "Set budget for changes". I enter RM15,000 and press "Proceed". Hush compares three packages: two young trees for RM1,000, one shade sail with siting allowance for RM8,000, and eight young trees plus one sail with siting allowance for RM13,000. I choose Plan C and click "Preview changes in 3D" to inspect the suggested positions. The remaining RM2,000 stays available for this street. A raised crossing would need a separate road-authority design and budget.
+I select Jalan Elmina Ilham 3 and click "Set budget for changes". I enter RM15,000 and press "Proceed". Hush compares three packages: two young trees for RM1,000, four young trees for RM2,000, and eight young trees for RM4,000. I choose Plan C and click "Preview changes in 3D" to inspect the suggested positions. The remaining RM11,000 stays available for this street. A raised crossing would need a separate road-authority design and budget.
 
 Step 3: FEEDBACK, Closing the Loop
 

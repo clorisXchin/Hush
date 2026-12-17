@@ -52,7 +52,6 @@ html.preview .map-legend span:not(.preview-key){display:none}
 .map-legend .preview-key{display:none}
 html.preview .map-legend .preview-key{display:inline-flex;align-items:center;gap:5px}
 .preview-dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #315246}
-.preview-dot.tree{background:#25845c}.preview-dot.sail{background:#dfa222}.preview-dot.crossing{background:#1b5446}
+.preview-dot.tree{background:#25845c}.preview-dot.crossing{background:#1b5446}
 .preview-pin{width:25px;height:25px;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 10px #17382c88;display:grid;place-items:center;font-size:12px;font-weight:800}
-.preview-pin.sail{background:#dfa222;color:#17382c}
 .preview-pin.crossing{width:30px;height:22px;border-radius:5px;background:repeating-linear-gradient(90deg,#fff 0 3px,#164b3b 3px 6px)}

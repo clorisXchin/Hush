@@ -297,9 +297,9 @@ test('a missing or wrong staff code is refused and nothing changes; repeated mis
 
 test('with the right code, staff set the status and reply, and the resident sees both', async () => {
   const { handler, id } = await withReport({ staffCode: 'open-sesame' });
-  const response = await handler(patch(id, { status: 'Planned', reply: 'We will add a shade sail. Call 012-345 6789' }, 'open-sesame'));
+  const response = await handler(patch(id, { status: 'Planned', reply: 'We will plant shade trees. Call 012-345 6789' }, 'open-sesame'));
   assert.equal(response.statusCode, 200);
-  assert.deepEqual([json(response).report.status, json(response).report.reply.includes('shade sail')], ['Planned', true]);
+  assert.deepEqual([json(response).report.status, json(response).report.reply.includes('shade trees')], ['Planned', true]);
   assert.equal(/012-345 6789/.test(response.body), false);
   const seen = await handler({ routeKey: 'GET /api/reports/{id}', pathParameters: { id } });
   assert.equal(json(seen).report.status, 'Planned');

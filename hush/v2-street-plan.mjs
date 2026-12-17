@@ -12,7 +12,7 @@ export const treeMix = [
 
 export const fixedPlanOptions = [
   {
-    id: 'a', label: 'Plan A', title: 'Start with trees', timing: 'Shade grows over time',
+    id: 'a', label: 'Plan A', title: 'Start with trees', timing: 'Lowest cost',
     summary: 'Plant two young shade trees at suitable points.',
     pros: 'Lowest cost and adds greenery to the route.',
     cons: 'Small coverage at first; trees need time and ongoing care.',
@@ -23,29 +23,24 @@ export const fixedPlanOptions = [
     ],
   },
   {
-    id: 'b', label: 'Plan B', title: 'Shade now', timing: 'Cover after installation',
-    summary: 'Add one 5 m × 3 m shade sail at a suitable walking point.',
-    pros: 'Provides cover as soon as the structure is installed.',
-    cons: 'Covers one spot; needs a suitable foundation and maintenance.',
+    id: 'b', label: 'Plan B', title: 'Shade a stretch', timing: 'Balanced',
+    summary: 'Plant four young trees, starting where the walkway has least shade.',
+    pros: 'Doubles Plan A and reaches the sunniest stretch first.',
+    cons: 'Shade still grows over time; needs suitable planting space and ongoing care.',
     items: [
-      { id: 'sail', title: '1 shade sail', cost: 7000, count: 1,
-        detail: 'Commercial fabric, four posts and footings, hardware, installation and delivery' },
-      { id: 'site', title: 'Siting and contingency', cost: 1000,
-        detail: 'Utility and foundation review; allowance for minor site changes' },
+      { id: 'trees', title: '4 young street trees', cost: 2000, count: 4, maturity: 'young',
+        mix: [{ ...treeMix[0], count: 2 }, { ...treeMix[1], count: 1 }, { ...treeMix[2], count: 1 }],
+        detail: 'RM500 each for supply, planting, soil and supports; siting needs review' },
     ],
   },
   {
-    id: 'c', label: 'Plan C', title: 'Trees and shade sail', timing: 'Cover now, canopy later',
-    summary: 'Plant eight young trees and add one shade sail.',
-    pros: 'Immediate cover at one point and a growing canopy along the route.',
-    cons: 'Needs suitable planting space, a sail foundation and ongoing care.',
+    id: 'c', label: 'Plan C', title: 'Shade the street', timing: 'Widest cover',
+    summary: 'Plant eight young trees along the route, starting where the walkway has least shade.',
+    pros: 'The widest cover and a canopy along the whole route as the trees grow.',
+    cons: 'Needs suitable planting space along the street and ongoing care.',
     items: [
       { id: 'trees', title: '8 young street trees', cost: 4000, count: 8, maturity: 'young', mix: treeMix,
-        detail: 'RM500 each for supply, planting, soil and supports' },
-      { id: 'sail', title: '1 shade sail', cost: 7000, count: 1,
-        detail: 'Commercial fabric, four posts and footings, hardware, installation and delivery' },
-      { id: 'site', title: 'Siting and contingency', cost: 2000,
-        detail: 'Utility, verge and foundation review; allowance for minor site changes' },
+        detail: 'RM500 each for supply, planting, soil and supports; siting needs review' },
     ],
   },
 ].map(option => ({ ...option, cost: option.items.reduce((sum, item) => sum + item.cost, 0) }));

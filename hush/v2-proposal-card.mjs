@@ -5,6 +5,7 @@
 import { StaffCodeNeeded, getOfficerName, setOfficerName, setStaffCode, staffRequest } from './v2-staff.mjs';
 import { explainProblems, benefitsOf } from './v2-site.mjs';
 import { STATUS_LABELS } from './v2-proposal.mjs';
+import { proposalCorridor } from './v2-plan-layout.mjs';
 
 const money = value => `RM${Math.round(Number(value)).toLocaleString('en-MY')}`;
 const node = (tag, className, text) => {
@@ -22,22 +23,17 @@ const button = (label, action, className = '') => {
 
 export const CHANGE_EXAMPLES = [
   'Move the trees to the stretch with least shade',
-  'Replace the shade sail with trees',
+  'Plant four more trees on the sunniest stretch',
   'Add two trees near the crossing',
   'Keep within RM5,000 without removing the path repair',
   'Add a delivery constraint: work only outside school hours',
   'Why was this location chosen?',
 ];
 export const viewerLink = (id, version) => `./map-3d.html?proposal=${encodeURIComponent(id)}&version=${version}`;
+export const sheetLink = (id, version) => `./plan-sheet.html?proposal=${encodeURIComponent(id)}&version=${version}`;
 const encoded = id => encodeURIComponent(id);
 
-// The street line sent with the proposal: inside the pilot area, at most 300 points.
-export function proposalCorridor(road) {
-  const inside = road.coordinates.filter(([lng, lat]) => lng >= 101.6775 && lng <= 101.6955 && lat >= 3.1215 && lat <= 3.1405);
-  const step = Math.max(1, Math.ceil(inside.length / 300));
-  return inside.filter((_, index) => index % step === 0 || index === inside.length - 1);
-}
-
+export { proposalCorridor };
 // People walking the street from 8:00 to 17:00: the sum of the planner's hourly walker estimate.
 export function walkersDay(walkersAt) {
   let total = 0;
@@ -216,7 +212,11 @@ export function renderProposalCard(container, { proposal, version, site, budget,
   const actions = node('div', 'proposal-card-actions');
   const view = node('a', 'workspace-secondary proposal-link', 'Open in 3D');
   view.href = viewerLink(proposal.id, version.version);
-  actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view);
+  const sheet = node('a', 'workspace-secondary proposal-link', 'Plan sheet');
+  sheet.href = sheetLink(proposal.id, version.version);
+  sheet.target = '_blank';
+  sheet.rel = 'noopener';
+  actions.append(button('Save as PDF', () => printCard(card, proposal, version), 'workspace-secondary'), view, sheet);
   card.append(actions);
   if (draft.works) {
     // The six-section council proposal. Section 4's costs and the problem tables come from the saved plan.
@@ -371,7 +371,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   text.id = `proposal-change-${proposal.id}`;
   label.htmlFor = text.id;
   text.rows = 2; text.maxLength = 500; text.value = chat.text;
-  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the shade sail'
+  text.placeholder = chat.preview ? 'Adjust the preview, for example: keep the footpath repair'
     : 'For example: move the trees to the stretch with least shade, shorten the site checks, or why this street?';
   text.addEventListener('input', () => { chat.text = text.value; });
   const chips = node('div', 'proposal-examples');
@@ -405,7 +405,7 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   nameLabel.append(name);
   form.append(label, text, go);
   box.append(chips, form, node('p', 'proposal-small',
-    'Messages go to the AI with the street data. It can change the wording of any section and the trees, shade sails and repairs. '
+    'Messages go to the AI with the street data. It can change the wording of any section and the trees and repairs. '
     + 'Costs, positions and shade are recalculated by the system, and nothing is saved until you accept the preview.'), nameLabel);
   return box;
 }

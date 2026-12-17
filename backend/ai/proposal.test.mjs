@@ -17,7 +17,7 @@ const STREET = {
   budget_rm: 13000,
   options: [
     { id: 'a', label: 'Plan A', title: 'Start with trees', cost_rm: 1000, summary: 'Two trees.', items: ['2 young street trees: RM1,000'] },
-    { id: 'c', label: 'Plan C', title: 'Trees and shade sail', cost_rm: 13000, summary: 'Trees and a sail.', items: ['8 young street trees: RM4,000', '1 shade sail: RM7,000', 'Siting and contingency: RM2,000'] },
+    { id: 'c', label: 'Plan C', title: 'Shade the street', cost_rm: 4000, summary: 'Eight young trees.', items: ['8 young street trees: RM4,000'] },
   ],
   selected_option: 'c',
   segment: { id: 'way/177262722', length_m: 410 },
@@ -27,7 +27,7 @@ const PROPOSAL = {
   label: 'AI draft for council review',
   decision: { action: 'Review Plan C for funding.', responsible_unit: 'pending: to be confirmed by council' },
   location: { summary: 'Jalan Thambipillay, 117 m from SJK(T) Vivekananda.', reasons: ['Ranked 1st of 281 streets', 'Two schools nearby'] },
-  works: { problem: 'Residents report no shade and no marked crossing.', recommended: 'Eight trees and one shade sail.', alternative: 'Plan A: two trees only.', phasing: null },
+  works: { problem: 'Residents report no shade and no marked crossing.', recommended: 'Eight young trees.', alternative: 'Plan A: two trees only.', phasing: null },
   delivery: { constraints: ['Pedestrian diversion near the school gate'], exclusions: ['Crossing works'], to_obtain: ['Verge width', 'Unit rates'] },
   implementation: { checks: ['Utility check', 'Ownership'], owner: 'pending: to be confirmed by council', next_milestone: 'Site visit' },
   impact: { beneficiaries: 'Pupils, parents and commuters.', verification: ['Shade installed at the gate', 'Trees surviving'] },
@@ -105,7 +105,7 @@ test('the proposal route returns six sections', async () => {
   const { handler } = build({ answer: JSON.stringify(PROPOSAL) });
   const response = await handler(post('POST /api/ai/proposal', STREET));
   assert.equal(response.statusCode, 200);
-  assert.equal(json(response).result.works.recommended, 'Eight trees and one shade sail.');
+  assert.equal(json(response).result.works.recommended, 'Eight young trees.');
 });
 
 test('chat: an instruction attack is held and never reaches the model', async () => {

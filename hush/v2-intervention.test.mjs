@@ -21,9 +21,9 @@ test('the backend prices and plan options equal the planner packages', () => {
   for (const option of fixedPlanOptions) {
     const rules = OPTIONS[option.id];
     assert.equal(rules.label, option.label);
-    const trees = option.items.find(item => item.id === 'trees'), sails = option.items.find(item => item.id === 'sail');
+    const trees = option.items.find(item => item.id === 'trees');
     assert.equal(rules.trees, trees?.count ?? 0);
-    assert.equal(rules.sails, sails?.count ?? 0);
+    assert.deepEqual(option.items.map(item => item.id), ['trees']);
     assert.equal(plan({}, CORRIDOR, option.id).cost_rm, option.cost, option.id);
   }
   assert.equal(UNIT.tree_rm, 500);
@@ -37,8 +37,9 @@ test('points along a street keep their order and sit to the side by the offset',
   assert.ok(corridorGeometry(CORRIDOR).total > 500);
 });
 
-test('the scene has exactly the trees and sails of the plan, so 12 trees draw 12 trees', () => {
-  assert.deepEqual([sceneFromPlan(plan()).trees.length, sceneFromPlan(plan()).sails.length], [8, 1]);
+test('the scene has exactly the trees of the plan, so 12 trees draw 12 trees', () => {
+  assert.equal(sceneFromPlan(plan()).trees.length, 8);
+  assert.equal(sceneFromPlan(plan()).sails, undefined);
   const twelve = change(plan(), { tree_count: 12 });
   assert.equal(sceneFromPlan(twelve).trees.length, 12);
   assert.equal(sceneFromPlan(change(twelve, { tree_count: 3 })).trees.length, 3);
@@ -54,17 +55,20 @@ test('proposed shade is never lower than existing and grows with more mature tre
   assert.ok(many > proposed, `${many} > ${proposed}`);
 });
 
-test('a building shadow shades the walkway and the sail shades it too', () => {
-  const north = pointAlong(CORRIDOR, .5, 12).coordinates;
-  const building = { id: 'b', height: 30, coordinates: [[north[0] - .00005, north[1] - .00005], [north[0] + .00005, north[1] - .00005], [north[0] + .00005, north[1] + .00005], [north[0] - .00005, north[1] + .00005], [north[0] - .00005, north[1] - .00005]] };
-  const sailOnly = plan({}, CORRIDOR, 'b');
-  const without = shadeAnalysis({ plan: sailOnly, hour: 9, scenario: 'existing' }).percent;
-  const withSail = shadeAnalysis({ plan: sailOnly, hour: 12, scenario: 'proposed' }).percent;
-  assert.equal(without, 0);
-  assert.ok(withSail > 0);
-  assert.ok(Array.isArray(shadeAnalysis({ plan: sailOnly, buildings: [building], hour: 9 }).shapes));
+test('a building shadow shades the walkway, and grown trees shade it more than young ones', () => {
+  const mid = pointAlong(CORRIDOR, .5, 0).coordinates;
+  // A tall block just east of the walkway: the morning sun is in the east, so its shadow falls across the street to the west.
+  const block = { id: 'b', height: 40, coordinates: [[mid[0] + .00005, mid[1] - .00004], [mid[0] + .00015, mid[1] - .00004], [mid[0] + .00015, mid[1] + .00004], [mid[0] + .00005, mid[1] + .00004], [mid[0] + .00005, mid[1] - .00004]] };
+  const base = plan({}, CORRIDOR, 'b');
+  assert.equal(shadeAnalysis({ plan: base, hour: 9, scenario: 'existing' }).percent, 0);
+  const shaded = shadeAnalysis({ plan: base, buildings: [block], hour: 9, scenario: 'existing' });
+  assert.ok(shaded.percent > 0, `building shadow gives ${shaded.percent}%`);
+  assert.ok(shaded.shapes.some(shape => shape.type === 'building'));
+  const grown = { ...base, trees: base.trees.map(tree => ({ ...tree, maturity: 'mature' })) };
+  const young = shadeAnalysis({ plan: base, hour: 12, scenario: 'proposed' }).percent;
+  const full = shadeAnalysis({ plan: grown, hour: 12, scenario: 'proposed' }).percent;
+  assert.ok(full > young, `grown ${full}% is above young ${young}%`);
 });
-
 test('a low sun gives no estimate rather than a wrong one', () => {
   const result = shadeAnalysis({ plan: plan(), hour: 19, scenario: 'proposed' });
   assert.equal(result.percent, null);

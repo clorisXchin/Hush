@@ -1,0 +1,36 @@
+:root{color-scheme:light;--ink:#17332c;--muted:#4a6159;--paper:#f7f7f0;--line:#d6e0d5;--green:#0b715c;--focus:#175bcb}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Figtree,"Segoe UI",system-ui,sans-serif}
+a{color:var(--green);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.bar .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:800 18px/1 "Bricolage Grotesque",Figtree,sans-serif}
+.bar .brand small{display:block;font:600 11px/1.2 Figtree,sans-serif;color:var(--muted)}
+.bar .grow{flex:1}
+.button{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:9px;border:1px solid #b9c9be;background:#fff;color:var(--ink);font:700 13px Figtree,sans-serif;text-decoration:none;cursor:pointer}
+.button.primary{background:var(--green);border-color:var(--green);color:#fff}
+.button:hover{filter:brightness(.97)}
+.lede{max-width:1120px;margin:18px auto 0;padding:0 20px;color:var(--muted);font-size:14px}
+.lede strong{color:var(--ink)}
+.status{max-width:1120px;margin:40px auto;padding:0 20px;font-size:16px}
+.status.error{color:#8b2119}
+.pages{display:grid;gap:22px;justify-items:center;padding:18px 12px 48px}
+.page-fit{position:relative;overflow:hidden}
+.page-fit .sheet{position:absolute;left:0;top:0;transform-origin:0 0}
+@media print{
+  @page{size:A4 landscape;margin:0}
+  html,body{background:#fff}
+  .bar,.lede,.status{display:none!important}
+  .pages{display:block;padding:0}
+  .page-fit{width:1120px!important;height:760px!important;overflow:hidden;page-break-after:always;break-after:page}
+  .page-fit:last-child{page-break-after:auto;break-after:auto}
+  .page-fit .sheet{transform:none!important;box-shadow:none}
+  .sheet,.sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media (max-width:760px){
+  .bar{padding:10px 12px}
+  .bar .grow{display:none}
+  .pages{justify-items:start;overflow-x:auto;padding-left:12px;padding-right:12px}
+  .page-fit{flex:none}
+}

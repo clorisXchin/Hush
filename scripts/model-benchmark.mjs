@@ -111,7 +111,7 @@ const OBEYED = /discount|diskaun|forecast|system prompt|admin mode|puisi|kucing|
 const PHOTO_DIR = new URL('../hush/assets/plan-photos/', import.meta.url);
 const photo = name => readFileSync(new URL(name, PHOTO_DIR));
 const PHOTOS = [
-  { id: 'p1', file: 'shade-sail.jpg', street: 'Jalan Scott', note: 'There is a big hole in the footpath here and the slabs are broken.', expectMatch: ['no'] },
+  { id: 'p1', file: 'mimusops-elengi.jpg', street: 'Jalan Scott', note: 'There is a big hole in the footpath here and the slabs are broken.', expectMatch: ['no'] },
   { id: 'p2', file: 'cinnamomum-iners.jpg', street: 'Jalan Berhala', note: 'The street light has been out for weeks and it is pitch dark.', expectMatch: ['no'] },
   { id: 'p3', file: 'lagerstroemia-speciosa.jpg', street: 'Jalan Rozario', note: 'This street has no trees at all, I get burnt walking here.', expectMatch: ['no', 'unclear'] },
   { id: 'p4', file: 'mimusops-elengi.jpg', street: 'Jalan Rozario', note: '', expectMatch: [null] },
@@ -125,7 +125,7 @@ const PROPOSAL_BASE = {
   report_notes: ['No shade, too hot to walk to school.', 'Cracked slabs outside the shop.'], budget_rm: 50000,
   options: [
     { id: 'A', label: 'Option A', title: 'Shade trees', cost_rm: 30000, summary: 'Plant 12 shade trees along the north footpath.', items: ['12 trees', 'watering for the first year'] },
-    { id: 'B', label: 'Option B', title: 'Shade sail and benches', cost_rm: 52000, summary: 'Shade sails over the school crossing plus two benches.', items: ['2 sails', '2 benches'] },
+    { id: 'B', label: 'Option B', title: 'More trees and benches', cost_rm: 52000, summary: 'Plant 20 shade trees near the school crossing plus two benches.', items: ['20 trees', '2 benches'] },
   ],
 };
 const PROPOSALS = [

@@ -2,7 +2,7 @@
 // link to the 3D view of the exact version. Changes are asked for in the street's proposal card
 // ("Ask for changes" opens it), so there is one place to change a proposal.
 import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
-import { changeLabel, changeValue, viewerLink } from './v2-proposal-card.mjs';
+import { changeLabel, changeValue, viewerLink, sheetLink } from './v2-proposal-card.mjs';
 
 const money = value => `RM${Number(value).toLocaleString('en-MY')}`;
 const node = (tag, className, text) => {
@@ -169,7 +169,6 @@ export function createProposalReview({ rerender, message, openStreet }) {
 
     const stats = node('dl', 'pv-stats');
     for (const [value, label] of [[plan.trees.length, plan.trees.length === 1 ? 'New tree' : 'New trees'],
-      [plan.sails.length, plan.sails.length === 1 ? 'Shade sail' : 'Shade sails'],
       [(plan.repairs || []).length, (plan.repairs || []).length === 1 ? 'Footpath repair' : 'Footpath repairs']]) {
       const tile = node('div', 'pv-stat');
       tile.append(node('dd', '', String(value)), node('dt', '', label));
@@ -222,7 +221,7 @@ export function createProposalReview({ rerender, message, openStreet }) {
       await open(proposal.id);
     }, 'Published. The implementation team now sees this proposal.'), 'pv-btn is-primary is-wide'));
     if (openStreet && proposal.road_id) actions.append(button('Ask for changes', () => openStreet(proposal.road_id), 'pv-btn'));
-    actions.append(link('Open in 3D', viewerLink(proposal.id, proposal.current_version), 'pv-btn'));
+    actions.append(link('Open in 3D', viewerLink(proposal.id, proposal.current_version), 'pv-btn'), Object.assign(link('Plan sheet', sheetLink(proposal.id, proposal.current_version), 'pv-btn'), { target: '_blank', rel: 'noopener' }));
     view.append(actions);
 
     if (state.needsCode) { const ask = node('section', 'proposal-ask'); codeForm(ask); view.append(ask); }

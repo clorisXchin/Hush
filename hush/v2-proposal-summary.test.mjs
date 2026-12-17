@@ -23,8 +23,8 @@ test('a six-section draft gives six short sections, with the inputs counted', ()
 });
 
 test('a long AI draft is cut to a sentence or a word, never to a wall of text', () => {
-  const long = 'Install one 5 m × 3 m shade sail at a suitable walking point on the street. Total cost RM 8,000 within the RM 15,000 budget, with siting and contingency, subject to survey.';
-  assert.equal(brief(long, 90), 'Install one 5 m × 3 m shade sail at a suitable walking point on the street.');
+  const long = 'Plant eight young trees along the street, starting where the walkway has least shade. Total cost RM 4,000 within the RM 15,000 budget, subject to a site check.';
+  assert.equal(brief(long, 90), 'Plant eight young trees along the street, starting where the walkway has least shade.');
   assert.equal(brief('short'), 'short');
   const words = brief('word '.repeat(60), 40);
   assert.ok(words.length <= 41 && words.endsWith('…'));

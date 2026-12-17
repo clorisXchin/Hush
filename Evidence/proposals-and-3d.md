@@ -19,14 +19,13 @@ The plan holds:
 - the street, its road id and the walkway line (up to 300 points inside the Brickfields bounds);
 - **problems** found by code (section 2);
 - **new trees** (`along` 0 to 1 along the walkway, `offset_m` from its centre line, species, young or mature, `addresses` = problem ids);
-- **shade sails** (position, width and length, `addresses`);
 - **footpath repairs** (`from_m`, `to_m`, 2 m wide, `addresses`);
 - budget, cost breakdown, timeline, priority area, accessibility notes;
 - the AI draft text (why, option assessments, recommendation, steps, KPIs, checks);
 - `walkers_day_estimate`: the planner's own hourly walker estimate summed over 8:00 to 17:00. It is a planning estimate, not a count.
 
 **Costs are computed by code, never by the model:**
-- RM500 a tree, RM7,000 a sail, RM2,000 site work with trees (RM1,000 for a sail only). These match the planner's packages A, B and C; a test checks it.
+- RM500 a tree. Plans A, B and C are two, four and eight trees (RM1,000, RM2,000 and RM4,000); a test checks it.
 - Footpath repair: **RM150 per m², an assumed rate** (no council rate was available). It is one constant, `UNIT.path_repair_rm_per_m2` in `backend/ai/intervention.mjs`, and the cost line says "assumed".
 
 **Versions are append-only.**
@@ -39,12 +38,12 @@ Code finds two kinds of problem on the street (`detectProblems` in `hush/v2-site
 - **Little shade:** the walkway is split into segments of about 20 m (S1, S2, …). Runs of segments whose estimated shade, averaged over 9:00, 12:00 and 15:00, is below 40% become a problem. Heat reports on the street are attached as evidence.
 - **Damaged footpath:** each `broken` report within 40 m of the walkway becomes a stretch of ±10 m around the report, merged when stretches overlap. Each one gets a repair item.
 
-New trees and sails are placed by code (`findSpot`), worst-shaded stretches first, on the first spot that:
+New trees are placed by code (`findSpot`), worst-shaded stretches first, on the first spot that:
 - is not in or against a building;
-- is at least 2 m from the walking line for a tree, with sail posts clear of it;
+- is at least 2 m from the walking line;
 - is at least 6 m from a mapped crossing and 2.5 m from a road;
 - is at least 4 m from a mapped tree;
-- is at least 6 m from another new tree (8 m between sails).
+- is at least 6 m from another new tree.
 
 Each problem gets a table written by code from the numbers, never by the model: **Problem identified, Location, Impact, Proposed solution, How it fixes the problem, Expected outcome.** For shade, the outcome is the estimated shade on that stretch before and after (average of 9:00, 12:00 and 15:00), labelled as an estimate and not a temperature. For a repair, the outcome is the metres of level footpath where damage was reported, labelled as the expected result and not a measurement.
 
@@ -62,13 +61,12 @@ It makes no temperature, health or travel-time claim.
 
 ## 3. Asking for a change (in the proposal card)
 
-The **Ask for changes** box sits at the bottom of the "AI draft for council review" card in the planner. The proposals list has an **Ask for changes** button that opens that card. Example requests: "Move the trees to the stretch with least shade", "Replace the shade sail with trees", "Add two trees near the crossing", "Keep within RM5,000 without removing the path repair", "Why was this location chosen?".
+The **Ask for changes** box sits at the bottom of the "AI draft for council review" card in the planner. The proposals list has an **Ask for changes** button that opens that card. Example requests: "Move the trees to the stretch with least shade", "Plant four more trees on the sunniest stretch", "Add two trees near the crossing", "Keep within RM5,000 without removing the path repair", "Why was this location chosen?".
 
 `POST /api/proposals/{id}/refine`:
 1. **Guardrails check.** The instruction (3 to 500 characters) passes the same Bedrock Guardrails check as report notes. Prompt attacks and abuse are refused with 422.
 2. **What the model gets.** The model receives the plan's items, problems and walkway segments with their estimated shade. It gets no coordinates and no costs to recompute. The instruction is passed as data. `REFINE_SYSTEM_PROMPT` (prompt version 2026-12-17b) allows at most 12 **operations**:
    - Trees: `add_trees`, `remove_trees`, `move_trees`, `set_trees`.
-   - Sails: `add_sail`, `remove_sail`, `move_sail`, `resize_sail`.
    - Repairs: `add_repair`, `remove_repair`.
    - Plan fields: `set_budget`, `set_timeline_months`, `set_priority_area`, `add_accessibility_note`.
    - Text: `set_recommendation`, `set_steps`, `set_kpis`.
@@ -95,15 +93,36 @@ The save route (`POST /api/proposals/{id}/versions`) checks the operations again
 - **Read-only.** The view has no editing; changes are requested through the council in the planner. **Open in planner** goes back to the street's card (`v2-map.html?portal=brickfields&street=<road id>`).
 
 What it shows:
-- **Distinct looks.** Existing (mapped) trees are muted grey-green 3D models in both views. New trees are bright green, with a teal ring on the ground and a **NEW** tag. New shade sails are orange with a ring and a NEW tag. A damaged footpath is a dashed red-brown band labelled "Damaged footpath" in Before. A repaired footpath is a solid blue-grey band labelled "Repaired, 20 m" in After. A legend lists all of them.
+- **Distinct looks.** Existing (mapped) trees are muted grey-green 3D models in both views. New trees are bright green, with a teal ring on the ground and a **NEW** tag. A damaged footpath is a dashed red-brown band labelled "Damaged footpath" in Before. A repaired footpath is a solid blue-grey band labelled "Repaired, 20 m" in After. A legend lists all of them.
 - **Before / After.** The toggle uses the same camera. Before has no new item; After adds the saved proposal.
 - **Compare side by side** (screens wider than 768 px): a second map, synced to the first, shows Before on the left of a draggable divider (also moves with the arrow keys).
-- **Time and shade.** A time-of-day slider (8:00 to 17:00), shade shapes, walkway samples in sun or shade, and an hourly chart of before against after.
+- **Time and shade.** A time-of-day slider (8:00 to 17:00), shade shapes (buildings and mapped trees in grey, new trees in green), walkway samples in sun or shade, and an hourly chart.
+- **Trees today / Trees grown.** The switch keeps every position and sets the new trees to the assumed full size (9 m tall, crown 8 m wide). The bars show Before, After with young trees and After with grown trees for the chosen hour, and the chart shows all three for every hour. It is a size assumption, not a forecast, and no number of years is claimed. At 8:00 grown trees can shade less than young ones, because a taller tree throws its low-sun shadow farther from the walkway; the note on the screen says so. The figures come from `hush/v2-shade-compare.mjs`, which the tests cover.
+- **Plan sheet.** The header links to the sheet of the version on show (see below).
 - **Panels.** "What changes after", "Problems and fixes" (with **Show on map**), and possible issues found by geometry.
 
+**In the plan dialog** (Set budget for changes, then the three plans). The plans are three large buttons with the plan name, the price and the number of trees; there are no photos, pros or cons, and the chosen plan is filled green. Under them, for the plan that is selected, two panels show where its trees would stand before anything is saved (`hush/v2-plan-check.mjs`):
+- **Check the shade, today and grown.** The street map with the plan's trees numbered T1, T2 and so on, the shade of buildings and trees at the chosen hour, and the walkway coloured green where it is shaded and amber where it is in sun. A time-of-day slider (8:00 to 17:00), a Trees today / Trees grown switch, three bars (Before, After with young trees, After with grown trees) and a chart for the whole day.
+- **Plan sheet.** The sheet below, for that plan, as a blueprint. Its title block says "Not saved as a proposal yet". Printing is done from the saved proposal's sheet (`plan-sheet.html`, see below).
+- **Preview changes in 3D** (the button in the dialog's footer, for the featured street) opens `map-3d.html?preview=featured&budget=<RM>&plan=<a|b|c>&road=<way id>`: the plan's trees on that exact street, at the same positions as the panels above (not evenly spaced on a line, as before), with two sliders (`hush/v2-preview-3d.mjs`):
+  - **Tree growth**, from "As planted" (about 3.5 m tall, crown 2.4 m wide) to "Fully grown" (about 9 m, crown 8 m). The 3D trees get bigger (scale 0.65 to 1.9, the same two sizes the implementation view uses) and the shade they cast grows with them (`crownAt()` in `v2-intervention.mjs` interpolates the crown between the two assumed sizes). It is a size assumption, not a forecast.
+  - **Time of day**, 7:00 AM to 7:00 PM in quarter hours, with the same clock icon and "12:00 PM" readout as the map's time slider. It moves the sun (the light on the trees follows the sun's direction) and the shade on the walkway.
+  - A **Shade** switch, and two bars: the walkway in shade before, and with these trees at this time and growth. When the sun is too low, it says so instead of giving a figure. The camera frames the busiest group of trees; pan along the street for the rest.
+- **Same trees as a saved proposal.** The positions come from `hush/v2-plan-build.mjs`, the placement code the server runs when a plan is saved. A copy lives in `backend/ai/geo/` and a test fails if the copy is out of date. `hush/v2-plan-layout.mjs` uses the same street line as the proposal card, and a test checks that the dialog's trees equal the trees a saved proposal gets on three real streets.
+- **Short streets.** If a street has room for fewer trees than the plan calls for (73 of 346 named walkable streets cannot fit all eight), the panel says how many fit and what that costs, and the drawings show those trees only. The card above is still priced for the full plan. A street with no room, or outside the pilot area, gets a plain message instead of a drawing.
+- **Plans nest.** Plan A's two trees are the first two of Plan C, so choosing a bigger plan only adds trees.
+
+**Plan sheet** (`hush/plan-sheet.html?proposal=<id>&version=<n>`, linked from the proposal card, the proposal detail, each version in the history and the implementation view). One saved version drawn as a page for the work crew, from `hush/v2-plan-sheet.mjs`:
+- A key plan of the street with the mapped buildings, roads, crossings and trees, the new trees to scale (solid circle as planted, dashed circle the assumed full-size crown), footpath repairs hatched, and a scale bar and north arrow.
+- Up to two enlarged details, one for each of the two busiest groups of trees that stand within 45 m of each other. Each shows every tree's mark, the distance between neighbours along the street and the first tree's distance from the walking line. Trees outside a detail are tagged on the key plan with their chainage (metres from the start of the street).
+- A schedule of every tree and repair with position, chainage and allowance. It adds up to the plan cost. Ten rows fit on the first sheet and a longer schedule continues on further sheets, with the total on the last.
+- A table of the walkway shade at 9:00, 12:00 and 15:00: before, after with young trees, after with grown trees.
+- A title block with the street, plan, version and whether it is published, what the distances are measured from, and the status **Draft for site review, not for construction**. The notes say that verge width, utilities and root space need a site check, and that allowances are planning figures.
+- The sheet is always the blueprint: there is no paper look and no switch. **Print or save as PDF** uses the browser's print dialog, A4 landscape, one sheet per page. On a phone the sheet stays readable and the page scrolls sideways.
+- It reads the saved version only, so it shows what the proposal says. It draws no position of its own and changes nothing.
 **Shade estimate** (`hush/v2-shade.mjs`):
 - The walkway centre line is sampled every 2 m.
-- A sample is shaded if it falls inside the shadow of a building (mapped heights, some estimated), a mapped tree (assumed 7 m tall, 3 m crown radius), a new tree (young: 3.5 m crown height, 1.2 m radius; mature: 9 m and 4 m) or a sail (3.7 m high).
+- A sample is shaded if it falls inside the shadow of a building (mapped heights, some estimated), a mapped tree (assumed 7 m tall, 3 m crown radius), a new tree (young: 3.5 m crown height, 1.2 m radius; mature: 9 m and 4 m).
 - The sun position is for 21 March 2026 in Kuala Lumpur. Below 8° sun altitude no figure is given.
 - The same three summary hours are used on every screen, so the card and the 3D view give the same figure.
 
@@ -129,8 +148,8 @@ The live site still shows the old wording until this change is deployed.
 
 | Check | Kind | Result (17 Dec 2026) |
 |---|---|---|
-| `node --test backend/ai/*.test.mjs`: operations, placement clear of buildings, crossings, roads and the walking line on real Jalan Scott and Jalan Berhala data, problems from reports, repair cost, one proposal per street, preview never saved, accept, stale 409, restore, publish, staff gate, geometry copies match, browser text has no model names | Local, fake store and fake model | 81 of 81 pass |
-| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 34 of 34 pass |
+| `node --test backend/ai/*.test.mjs`: operations, placement clear of buildings, crossings, roads and the walking line on real Jalan Scott and Jalan Berhala data, problems from reports, repair cost, one proposal per street, preview never saved, accept, stale 409, restore, publish, staff gate, geometry copies match, browser text has no model names | Local, fake store and fake model | 132 of 132 pass |
+| `cd hush && node --test`: prices match the planner, scene, shade, issues, Before has no new item, the same figure whatever the hours, benefits carry their basis, draft request, wording scan | Local | 116 of 116 pass |
 | `node hush/scripts/check-resident-app.mjs` | Local | pass |
 | Browser, `hush/scripts/dev-api.mjs` (real handler, in-memory table, **scripted** model), steps below | Local, fake-backed | pass |
 | Real Bedrock answers to change requests, DynamoDB transactions, the deployed site | Live | **not run**: needs a push and deploy |
@@ -141,9 +160,13 @@ Browser steps:
 3. "Keep within RM5,000 without removing the path repair" got a preview with the removals. Concerns said the cost was still over budget and shade went down.
 4. "and extend the timeline to 6 months" refined the preview, then **Accept** saved version 2, and the card showed version 2. This step found and fixed a bug where the card was redrawn as version 1.
 5. Reload: version 2 kept.
-6. Jalan Scott: "Replace the shade sail with trees" → accept → version 2; "Add two trees near the crossing" → **Reject** → nothing saved.
+6. Jalan Scott: "Plant four more trees on the sunniest stretch" → accept → version 2; "Add two trees near the crossing" → **Reject** → nothing saved.
 7. 3D, Berhala version 1: NEW rings, "Repaired, 20 m"; Before shows "Damaged footpath" and no new items. **Compare side by side** at 1280 px: drag works. This step found and fixed the Before side drawing before its layers existed.
 8. List mode after publishing Jalan Scott version 2.
+9a. Plan dialog on Jalan Tun Sambanthan, RM15,000: both panels appear under the cards. Choosing Plan A, B and C gives 2, 4 and 8 trees on the map and in the sheet (RM1,000, RM2,000 and RM4,000); the grown switch draws full-size crowns; the slider changes the bars and the sentence under it; on a 390 px phone the panels stack to one column with no sideways overflow.
+9b. Preview changes in 3D from the dialog (Jalan Tun Sambanthan, Plan C, then Plan B): the trees stand on the dialog's street. Moving the growth slider from "As planted" to "Fully grown" makes the trees about three times taller and the shade bars rise (29% to 44% at 10:00 AM); the time slider moves the shade and the 10:00 AM and 12:00 PM readouts follow; on a 390 px phone the panel sits at the bottom with both sliders usable and no sideways overflow. This step found the camera framing the whole 368 m street so the trees were specks, and it now frames the busiest group.
+9. 3D, Jalan Scott version 1: **Trees grown** marks the grown bar active, the three bars and the three-series chart show, and moving the slider to 9:00 updates the figures.
+10. Plan sheet, Jalan Scott and Jalan Berhala version 1: key plan, details, schedule (RM4,000 and RM10,000 with the repair), shade table and title block all fit one A4 landscape sheet; print emulation hides the toolbar and shows the sheet at full size; on a 390 px phone the sheet scrolls sideways and the page does not overflow. This step found the title block clipping and a detail view hiding a tree mark and a distance, and both were fixed.
 
 The scripted model recognises the example phrasings only. It shows that the screens and checks work, not how well the real model follows requests.
 
