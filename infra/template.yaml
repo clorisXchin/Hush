@@ -78,6 +78,9 @@ Parameters:
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+  # AWS::Budgets::Budget is not available as a CloudFormation resource in ap-southeast-5 (Malaysia), so the budget
+  # is only created in regions that support it. In Malaysia, create the budget in the Billing console instead.
+  CanCreateBudget: !And [!Condition HasAlertEmail, !Not [!Equals [!Ref 'AWS::Region', ap-southeast-5]]]
 
 Resources:
   SiteBucket:
@@ -350,7 +353,7 @@ Resources:
   # Budgets email the address directly. Credits are not netted off, so credit-paid usage still counts.
   MonthlyBudget:
     Type: AWS::Budgets::Budget
-    Condition: HasAlertEmail
+    Condition: CanCreateBudget
     Properties:
       Budget:
         BudgetName: !Sub '${AWS::StackName}-monthly'
