@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Footbridges on the route map | Hush storyboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../hush/vendor/leaflet.css">
+<style>
+:root{
+  --bg:#f3f5f1;--surface:#fbfcfa;--ink:#17211c;--sub:#4a5850;--rule:#d5dcd4;--link:#0a6b5d;--link-hover:#064d43;
+  --bridge:#1f2933;--shade:#1b8a5a;--sun:#f59e0b;
+  --serif:"Iowan Old Style","Charter","Palatino Linotype",Georgia,serif;
+  --sans:"Helvetica Neue",Roboto,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scrollbar-color:#9fb0a6 var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.62 var(--serif);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:#bfe3d8;color:#0b1a14}
+a{color:var(--link);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{color:var(--link-hover);text-decoration-thickness:2px}
+:focus-visible{outline:3px solid #1a73e8;outline-offset:3px;border-radius:3px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 32px}
+header.top{padding:56px 0 8px;border-bottom:1px solid var(--rule)}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(2rem,4.6vw,3.4rem);line-height:1.08;letter-spacing:-.02em;margin:0 0 18px;max-width:20ch;text-wrap:balance}
+h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.5rem,2.6vw,2.1rem);line-height:1.15;letter-spacing:-.01em;margin:72px 0 14px;text-wrap:balance}
+h3{font:600 1.15rem/1.3 var(--sans);margin:36px 0 8px}
+p{margin:0 0 1em;max-width:68ch}
+.lead{font-size:1.25rem;line-height:1.55;max-width:62ch;margin-bottom:14px}
+.status{font:500 .9rem/1.5 var(--sans);color:var(--sub);margin:0 0 24px;max-width:none}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 22px;padding:14px 0 18px;font:500 .95rem var(--sans)}
+nav.toc a{text-decoration:none;padding:4px 0}
+nav.toc a:hover{text-decoration:underline}
+section{scroll-margin-top:16px}
+.note{font:.95rem/1.55 var(--sans);color:var(--sub)}
+table{border-collapse:collapse;width:100%;font:.95rem/1.45 var(--sans);font-variant-numeric:tabular-nums;margin:14px 0 24px;background:var(--surface)}
+caption{text-align:left;font-weight:600;padding:0 0 8px;color:var(--ink)}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{background:#e8eee7;font-weight:600;border-bottom:1px solid #b9c5bb}
+tbody th{font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right}
+.table-scroll{overflow-x:auto;margin:0 -2px;padding:0 2px}
+.yes{color:#0a6b3a;font-weight:600}.no{color:#8a3b12;font-weight:600}
+dl.facts{display:grid;grid-template-columns:minmax(0,26ch) 1fr;gap:0;margin:20px 0 8px;font:1rem/1.5 var(--sans);background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden;max-width:880px}
+dl.facts dt,dl.facts dd{margin:0;padding:11px 16px;border-bottom:1px solid var(--rule)}
+dl.facts dt{font-weight:600}
+dl.facts>*:nth-last-child(-n+2){border-bottom:0}
+dl.facts dd{font-variant-numeric:tabular-nums}
+@media (max-width:620px){dl.facts{grid-template-columns:1fr}dl.facts dt{border-bottom:0;padding-bottom:0}}
+
+/* frames */
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(318px,1fr));gap:40px 28px;margin:28px 0 8px;align-items:start}
+.frames.four{grid-template-columns:repeat(auto-fill,minmax(318px,1fr))}
+figure.frame{margin:0;max-width:340px}
+.frame-label{font:600 1.05rem/1.3 var(--sans);margin:0 0 22px;display:flex;gap:10px;align-items:baseline}
+.frame-label .tag{font:700 .8rem var(--sans);background:var(--ink);color:#fff;border-radius:5px;padding:2px 7px;letter-spacing:.02em}
+figcaption{font:.93rem/1.5 var(--sans);color:var(--sub);margin-top:14px;max-width:34ch}
+figcaption b{color:var(--ink)}
+figcaption ul{margin:8px 0 0;padding-left:1.1em}
+figcaption li{margin:0 0 4px}
+.phone-wrap{width:306px;height:664px;position:relative}
+.phone-wrap.is-recommended{outline:3px solid var(--link);outline-offset:8px;border-radius:44px}
+.phone{position:absolute;left:0;top:0;width:393px;height:852px;border-radius:48px;overflow:hidden;background:#fff;box-shadow:0 0 0 12px #111,0 24px 40px -18px rgba(0,0,0,.45);transform:scale(.78);transform-origin:0 0;
+  --blue:#1a73e8;--teal:#0b806f;--ink:#202124;--sub:#5f6368;--line:#e8eaed;--red:#ea4335;
+  font-family:Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;line-height:normal;color:#202124}
+.phone *{box-sizing:border-box}
+.phone button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:default}
+.frame-map{position:absolute;inset:0;background:#e5e9e6}
+.leaflet-container{font-family:inherit}
+.leaflet-control-attribution{font-size:9px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.leaflet-bottom.leaflet-right{right:8px}
+.ui{position:absolute;inset:0;z-index:500;pointer-events:none}
+.ui>*{pointer-events:none}
+.clock{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
+.gm-pin,.route-tag{background:none;border:0}
+
+/* app styles reproduced from hush/moovit-app.html (as merged in PR #6) */
+.route-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:baseline;gap:8px;white-space:nowrap;padding:6px 11px;border-radius:9px;background:#14221b;color:#fff;font:600 12px/1.3 Roboto,Arial,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35);opacity:.85}
+.route-label.on{opacity:1;box-shadow:0 0 0 2px #1b8a5a,0 2px 6px rgba(0,0,0,.35)}
+.route-label.above{transform:translate(-50%,calc(-100% - 10px))}
+.route-label.below{transform:translate(-50%,10px)}
+.route-label .pct{font-size:18px;font-weight:700;color:#6fd6a2}
+.route-label.usual .pct{color:#fbbf24}
+.route-label b{display:block;font-size:11.5px}
+.route-label small{display:block;font-weight:400;font-size:11px;color:#bdc1c6}
+.route-card{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;align-items:center;padding:6px 10px 6px 4px;border-radius:16px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28)}
+.iconbtn{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;color:#3c4043}
+.ends{flex:1;min-width:0;font-size:15px}
+.end{display:flex;align-items:center;gap:12px;width:100%;height:34px;padding:0 8px 0 6px;white-space:nowrap;overflow:hidden}
+.end span:last-child{overflow:hidden;text-overflow:ellipsis}
+.end+.end{border-top:1px solid var(--line)}
+.dot-you{width:12px;height:12px;flex:none;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px #d2e3fc}
+.dot-to{width:12px;height:12px;flex:none;border-radius:50%;background:var(--red)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14);display:flex;flex-direction:column;z-index:600;overflow:hidden}
+.grab{height:26px;flex:none;display:grid;place-items:center}
+.grab::before{content:"";width:36px;height:4px;border-radius:2px;background:#dadce0}
+.sheet-body{flex:1;min-height:0;overflow:hidden;padding:4px 16px 24px}
+.sheet-title{margin:6px 0 10px;font-size:20px;font-weight:500}
+.opts{list-style:none;margin:0;padding:0}
+.opt{width:100%;display:flex;align-items:center;gap:14px;padding:12px 4px;border-bottom:1px solid var(--line);text-align:left}
+.opt-ico{width:36px;height:36px;flex:none;display:grid;place-items:center;color:var(--sub)}
+.opt-txt{flex:1;min-width:0;display:grid;gap:2px}
+.opt-txt b{font-size:16px;font-weight:500}
+.opt-txt small{font-size:13px;color:var(--sub);line-height:1.35}
+.opt-txt small.bridge-line{display:flex;align-items:center;gap:6px;color:var(--bridge);font-weight:600;font-size:13px}
+.opt-txt small.bridge-line svg{flex:none}
+.opt-time{font-size:16px;color:var(--sub)}
+.opt.on .opt-txt b,.opt.on .opt-time,.opt.on .opt-ico{color:var(--teal)}
+.opt .check{flex:none;color:var(--teal)}
+.start{margin-top:12px;width:100%;height:50px;border-radius:25px;background:var(--blue);color:#fff;font-size:16px;font-weight:600}
+.navcard{position:absolute;z-index:600;top:56px;left:12px;right:12px;display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:16px;background:#202124;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.navcard b{display:block;font-size:17px;font-weight:500;line-height:1.25}
+.navcard small{display:block;font-size:13px;color:#c4c7c5;margin-top:2px;line-height:1.35}
+.nav-ico{width:40px;height:40px;flex:none;display:grid;place-items:center;color:#fff}
+.navbar{position:absolute;left:0;right:0;bottom:0;z-index:600;height:116px;display:flex;align-items:center;justify-content:space-between;padding:0 20px 24px;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14)}
+.navinfo b{display:block;font-size:24px;font-weight:500;color:#188038}
+.navinfo small{font-size:14px;color:var(--sub)}
+.navctl{display:flex;align-items:center;gap:8px}
+.round{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:#f1f3f4;color:#3c4043}
+.exit{height:44px;padding:0 22px;border-radius:22px;background:#f1f3f4;color:#d93025;font-size:15px;font-weight:600;display:grid;place-items:center}
+.searchbar{position:absolute;top:56px;left:12px;right:12px;display:flex;gap:10px;align-items:center;z-index:600}
+.search{flex:1;height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:24px;background:#fff;box-shadow:0 1px 6px rgba(32,33,36,.28);color:var(--sub);font-size:16px}
+.hush-logo{display:block;width:28px;height:28px;flex:none}
+.avatar{width:42px;height:42px;flex:none;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;box-shadow:0 1px 6px rgba(32,33,36,.28)}
+
+/* proposed pieces (new in this storyboard) */
+.chiprow{position:absolute;top:116px;left:12px;right:12px;display:flex;gap:8px;z-index:600}
+.map-chip{height:36px;padding:0 14px 0 10px;border-radius:18px;background:#fff;box-shadow:0 1px 5px rgba(32,33,36,.3);display:flex;align-items:center;gap:7px;font-size:14px;font-weight:500;color:#3c4043}
+.map-chip[aria-pressed="true"]{background:#e2f1ed;color:#064d43;box-shadow:0 0 0 1.5px #0b806f,0 1px 5px rgba(32,33,36,.2)}
+.map-chip .n{font-variant-numeric:tabular-nums;color:#5f6368;font-weight:600}
+.bridge-badge{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;white-space:nowrap;padding:4px 9px 4px 6px;border-radius:999px;background:var(--bridge);color:#fff;font:600 12px/1.2 Roboto,Arial,sans-serif;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.4)}
+.bridge-dot{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:var(--bridge);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2.5px #fff,0 2px 6px rgba(0,0,0,.45)}
+.stair-badge{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#fff;color:var(--bridge);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bridge),0 1px 4px rgba(0,0,0,.35)}
+.info-card{position:absolute;left:0;right:0;bottom:0;z-index:600;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14);padding:12px 16px 28px}
+.info-card .grab{margin:0 -16px 4px}
+.info-card h4{margin:2px 0 2px;font-size:20px;font-weight:500;display:flex;gap:10px;align-items:center}
+.info-card p{margin:0;font-size:14px;color:var(--sub);line-height:1.45;max-width:none}
+.info-card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0 0;font-size:14px}
+.info-card dt{color:var(--sub)}.info-card dd{margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 4px;font:.85rem var(--sans);color:var(--sub)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:26px;height:12px;border-radius:6px;border:2px solid var(--bridge);background:#fff;position:relative}
+.sw.deck{background:#fff}
+.sw.dot{width:16px;height:16px;border-radius:50%;background:var(--bridge);border:2px solid #fff;box-shadow:0 0 0 1px var(--bridge)}
+svg.sw-tread{flex:none;width:26px;height:12px;color:var(--bridge)}
+
+/* code */
+.code{position:relative;margin:12px 0 26px;background:#17211c;color:#e6efe9;border-radius:10px;max-width:1000px;overflow:hidden}
+.code pre{margin:0;padding:18px 20px;overflow:auto;font:13px/1.55 var(--mono);tab-size:2;scrollbar-color:#51655a #17211c}
+.code .label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 8px 8px 20px;border-bottom:1px solid #2c3b33;font:600 .82rem var(--sans);color:#b9cbc0}
+.copy{height:30px;padding:0 12px;border-radius:7px;background:#2a3a31;color:#e6efe9;font:600 .82rem var(--sans);cursor:pointer;border:1px solid #3d5145}
+.copy:hover{background:#355044}
+.copy:focus-visible{outline-color:#8bd6bd}
+.copy.done{background:#1b6b4f;border-color:#2b8f6c}
+.diff-add{color:#8fe3b3}.diff-del{color:#f0a0a0}.diff-hunk{color:#9bb7c9}
+details.long{margin:12px 0 26px;max-width:1000px}
+details.long>summary{cursor:pointer;font:600 1rem var(--sans);padding:10px 0;color:var(--link)}
+details.long>summary:hover{color:var(--link-hover)}
+details.long[open]>summary{margin-bottom:6px}
+code.inline{font:.88em var(--mono);background:#e3eae3;padding:.1em .35em;border-radius:4px}
+ol.steps{margin:18px 0 0;padding:0;list-style:none;counter-reset:s;max-width:1052px}
+ol.steps>li{counter-increment:s;padding:0 0 26px 52px;position:relative}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:-2px;width:34px;height:34px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 .95rem var(--sans)}
+ol.steps h3{margin:0 0 6px;font:600 1.15rem/1.3 var(--sans)}
+.callout{background:var(--surface);border:1px solid #c6d3c9;border-radius:10px;padding:16px 20px;margin:20px 0;max-width:78ch;font:1rem/1.55 var(--sans)}
+.callout h3{margin:0 0 6px;font:600 1.05rem var(--sans)}
+.callout p{margin:0 0 .7em;max-width:none}.callout p:last-child{margin:0}
+footer{margin:80px 0 56px;padding-top:20px;border-top:1px solid var(--rule);font:.9rem/1.5 var(--sans);color:var(--sub)}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (max-width:620px){.wrap{padding:0 16px}h2{margin-top:56px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>Footbridges on the route map</h1>
+  <p class="lead">The map data already knows where 22 footbridges cross roads and railways in the Brickfields routing area. The route map draws a footbridge exactly like the road beneath it. This page compares four ways to show them and lays out how to build the one we recommend.</p>
+  <p class="status">Proposal for review. Nothing here is in the app yet. Facts are computed from the OpenStreetMap extract of <span id="extract-date"></span>, and every map below is drawn live from that data with the same ribbon code the app uses.</p>
+  <nav class="toc" aria-label="On this page">
+    <a href="#know">What the data holds</a>
+    <a href="#options">Design options</a>
+    <a href="#story">Storyboard</a>
+    <a href="#build">How to build it</a>
+    <a href="#limits">Limits</a>
+  </nav>
+</header>
+
+<main>
+<section id="know">
+  <h2>What the data holds</h2>
+  <p>OpenStreetMap tags a footway as <code class="inline">bridge=yes</code>, but a bridge tag also covers station corridors and mall links. To find real crossovers, the generator keeps a bridge-tagged footway only when its line crosses a road or railway at a lower layer.</p>
+  <dl class="facts" id="facts"></dl>
+  <p class="note">Stairs are mapped on the stair segments beside a bridge, not on the bridge. A bridge with no stairs mapped might still have stairs, a ramp or a lift that nobody has drawn. The map cannot tell us which, so no design below claims a bridge is step-free.</p>
+</section>
+
+<section id="options">
+  <h2>Design options</h2>
+  <p>Five frames show the same shaded route from Little India to Taman Dusun Bandar, 1.8 km, zoomed to the point where it crosses Jalan Tun Sambanthan 4 on an 87 m footbridge. The first is the app today and the last is the recommendation. Option D is a different screen, the Explore map, because it is not about a route.</p>
+  <div class="legend" aria-label="Legend"><span><i class="sw deck"></i>Footbridge deck: white inside a dark rim, with a post at each end</span><span><svg class="sw-tread" viewBox="0 0 26 12" aria-hidden="true"><path d="M1 6h24" fill="none" stroke="currentColor" stroke-width="9" stroke-dasharray="1.8 3.4"/></svg>Stairs mapped in OpenStreetMap</span><span><i class="sw dot"></i>Footbridge icon, shown when zoomed out</span></div>
+  <div class="frames" id="option-frames"></div>
+
+  <h3>How the options compare</h3>
+  <div class="table-scroll">
+  <table>
+    <caption>Four designs against the same questions</caption>
+    <thead><tr><th>Question</th><th>A. Deck</th><th>B. Badge</th><th>C. Stair ends</th><th>D. Map layer</th></tr></thead>
+    <tbody>
+      <tr><th>Shows where the bridge starts and ends</th><td class="yes">Yes</td><td class="no">No, one point</td><td class="yes">Yes, at the stairs</td><td class="yes">Yes</td></tr>
+      <tr><th>Shows how long it is</th><td class="no">No</td><td class="yes">Yes</td><td class="no">No</td><td class="no">On tap</td></tr>
+      <tr><th>Shows that stairs are mapped</th><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+      <tr><th>Helps choose between two routes</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
+      <tr><th>Keeps the shade colours readable</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+      <tr><th>Works on the dimmed route</th><td class="yes">Yes</td><td class="no">Hide it</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+      <tr><th>Extra data</th><td>Spans</td><td>Spans</td><td>Spans and stairs</td><td>All 22 structures</td></tr>
+      <tr><th>Build size</th><td>Small</td><td>Small</td><td>Medium</td><td>Medium</td></tr>
+      <tr><th>Main risk</th><td>Rim blends into road casings below zoom 16</td><td>Collides with the route label</td><td>Absence of treads read as step-free</td><td>Clutter, and it ignores the chosen route</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout">
+    <h3>Recommendation: A and C together on the route, D later</h3>
+    <p>Draw the footbridge as a deck (A) with stair treads where stairs are mapped (C), as in the last frame. Add the plain-language line to the route option and to navigation (storyboard below). Hold D, the all-footbridges layer, for a second release: it answers "where are the crossovers" rather than "which route should I take", and it needs a tap card and a minimum zoom.</p>
+    <p>B is cheap but it hides the one thing worth seeing, which is the exact stretch that leaves the road.</p>
+  </div>
+</section>
+
+<section id="story">
+  <h2>Storyboard</h2>
+  <p>Four moments, in order. The first two use Klinik Mediviron to KG15 Muzium Negara, where the choice is real: the shortest route crosses two footbridges and the shaded route crosses none. The last two follow the walk over the 87 m footbridge on the Little India to Taman Dusun Bandar route. In the app the map turns with the walking direction; these frames are north-up so the bridge can be read.</p>
+  <div class="frames" id="story-frames"></div>
+  <ol class="steps" style="margin-top:36px">
+    <li><h3>1. See that a route avoids bridges</h3><p>The shaded route is selected. Its row has no footbridge line. The dimmed shortest route still shows its two decks, so the cost of the shorter path is visible before anyone taps it.</p></li>
+    <li><h3>2. Choose the route with the bridges</h3><p>Selecting the shortest route raises its decks and adds "2 footbridges, stairs mapped" to its row. Nothing else on the screen changes.</p></li>
+    <li><h3>3. Be told before the bridge</h3><p>The turn card names the road being crossed and how far the bridge is. The line under it says whether stairs are mapped at the ends. The walker is still on the road.</p></li>
+    <li><h3>4. Be told while on it</h3><p>On the deck the card changes to what is left of the bridge. When the walker steps off, the normal turn card returns.</p></li>
+  </ol>
+</section>
+
+<section id="build">
+  <h2>How to build it</h2>
+  <div class="callout">
+    <h3>Fix a routing bug first</h3>
+    <p>Testing the bridge spans exposed an existing off-by-one in <code class="inline">shortestPath</code>. The spread in <code class="inline">steps.unshift({ node, ...previous.get(node) })</code> overwrites <code class="inline">node</code> with the previous node, so each step records where the walker came from instead of where they arrived. On the shipped Little India route this leaves the drawn line 26 m short of the destination (943 m drawn for a 969 m route), duplicates the first point, and shifts per-segment shade and bridge flags one segment along. The bridge deck would be drawn one segment too far back, so this fix is a prerequisite.</p>
+    <p>The fix is one line (below). Measured on all 182 place-to-place pairs: route lengths and shade percentages do not change, the drawn line becomes the full route length on all 364 routes, and <b>crossing counts change on 155 of 364 routes</b>, including the demo route's shortest route (3 marked crossings becomes 2). That is a visible change to shipped numbers, so it should be agreed and tested on its own.</p>
+  </div>
+
+  <ol class="steps">
+    <li>
+      <h3>Generate the footbridge data</h3>
+      <p>A build script reads the same OpenStreetMap extract as the walking graph and writes <code class="inline">brickfields-bridges.json</code> (about 15 KB). Each structure has its lines, length, the roads it crosses, whether it is mapped covered, and the stair segments beside it. The generator below is the one that produced this page's data.</p>
+      <details class="long"><summary>Show the generator (scripts/build-bridges.mjs)</summary>
+        <div class="code"><div class="label"><span>scripts/build-bridges.mjs</span><button class="copy" type="button" data-copy="code-gen">Copy</button></div><pre id="code-gen"><code></code></pre></div>
+      </details>
+    </li>
+    <li>
+      <h3>Teach the router to report bridge spans</h3>
+      <p>Give <code class="inline">createWalkRouter</code> a lookup from OpenStreetMap way to structure. Each route then carries <code class="inline">bridgeSpans</code>: the run of segments on one structure, its start and end as indexes into <code class="inline">coordinates</code>, and its length. This diff includes the bug fix above. On all 364 place-to-place routes, every span lies on the mapped bridge and its length matches the drawn line.</p>
+      <div class="code"><div class="label"><span>hush/v2-walk-router.mjs (diff)</span><button class="copy" type="button" data-copy="code-router">Copy</button></div><pre id="code-router"><code></code></pre></div>
+    </li>
+    <li>
+      <h3>Draw the deck and the stairs</h3>
+      <p>Decks go in their own map panes: the dark rim just under the route ribbon, posts and stair marks just above it. The ribbon's white casing and shade fill then sit on top of the rim, so only a dark edge shows, and <code class="inline">ribbonLayers</code> needs no change. Below zoom 17 the deck is swapped for one icon, because a 20 to 40 m footbridge is under 30 px long at route-overview zoom. The functions below are the ones that drew the frames above.</p>
+      <div class="code"><div class="label"><span>ribbonLayers, unchanged from the app</span><button class="copy" type="button" data-copy="code-ribbon">Copy</button></div><pre id="code-ribbon"><code></code></pre></div>
+      <div class="code"><div class="label"><span>Design A: deck and end posts, with their panes</span><button class="copy" type="button" data-copy="code-deck">Copy</button></div><pre id="code-deck"><code></code></pre></div>
+      <div class="code"><div class="label"><span>Zoom rule: icon when zoomed out, deck when close</span><button class="copy" type="button" data-copy="code-zoom">Copy</button></div><pre id="code-zoom"><code></code></pre></div>
+      <div class="code"><div class="label"><span>Design C: stair treads where stairs are mapped</span><button class="copy" type="button" data-copy="code-stairs">Copy</button></div><pre id="code-stairs"><code></code></pre></div>
+      <details class="long"><summary>Designs B and D, for reference</summary>
+        <div class="code"><div class="label"><span>Design B: badge</span><button class="copy" type="button" data-copy="code-badge">Copy</button></div><pre id="code-badge"><code></code></pre></div>
+        <div class="code"><div class="label"><span>Design D: all footbridges as a map layer</span><button class="copy" type="button" data-copy="code-layer">Copy</button></div><pre id="code-layer"><code></code></pre></div>
+      </details>
+    </li>
+    <li>
+      <h3>Say it in words</h3>
+      <p>The map is not enough on its own: colour and shape alone fail for some people, and a screen reader skips the map. Three pieces of text carry the same facts.</p>
+      <div class="code"><div class="label"><span>Route option line, turn card and on-bridge card</span><button class="copy" type="button" data-copy="code-copy">Copy</button></div><pre id="code-copy"><code></code></pre></div>
+    </li>
+    <li>
+      <h3>Tests to add</h3>
+      <ul>
+        <li>The generator finds 22 crossovers and 24 ways in the shipped extract, and none of them is a station corridor.</li>
+        <li>For every place-to-place route, each bridge span lies on its mapped structure, and its length matches the drawn line within 1.5 m. This is the check that exposed the bug.</li>
+        <li>A route's drawn line equals its length and has no duplicated first point.</li>
+        <li>Stairs near a span end are found for the structures in this page's table, and none is reported where nothing is mapped.</li>
+        <li>Browser: select a route that crosses a footbridge and assert a deck path exists in the deck pane at zoom 17 and above, and a bridge icon exists below it; select one that does not and assert neither. Zoom across 17 and assert only one of the two is on the map.</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="limits">
+  <h2>Limits and open questions</h2>
+  <ul class="limits" style="max-width:72ch;padding-left:1.2em">
+    <li><b>Step-free access is unknown.</b> No lift is mapped anywhere in the extract and no footbridge carries a <code class="inline">wheelchair</code> tag. Stairs are mapped beside 15 of the 22. The wording says "stairs mapped", never "stairs" or "no stairs". An "avoid stairs" option would need a decision on what unknown means.</li>
+    <li><b>Most footbridges never appear on a route.</b> Only 4 of the 22 lie on any place-to-place route, and one (109 m over Jalan Tun Sambanthan 4) carries 26 of the 32 pairs that cross any. The Little India demo route crosses none. The design earns its keep on custom start and destination pins, and on the one real choice in the demo set.</li>
+    <li><b>The footbridges have no names.</b> None of the 22 is named in OpenStreetMap, so the card says "the footbridge over Jalan Syed Putra", using the road the generator found under it. That is a description built from geometry, not a recorded name.</li>
+    <li><b>Street names carry OpenStreetMap's spelling.</b> The long footbridge is recorded over "Jalan Tun Sambantthan 4", with an extra t, and the card above shows it as mapped. Correct it in OpenStreetMap, or decide to override names in the app.</li>
+    <li><b>Shade on a bridge is a guess.</b> Only 2 of the 22 are mapped covered. The shade figure comes from nearby buildings and trees, which may not shade a deck at height.</li>
+    <li><b>The rotating map.</b> In navigation the map turns. Ribbons and posts are map layers and turn with it. Badge and stair markers are HTML and should be tested for upright text during rotation before they ship.</li>
+    <li><b>The ribbon styling is borrowed from the app.</b> The frames use the white-cased green and amber ribbons merged in PR #6 (<code class="inline">SHADE_COLOUR</code>, <code class="inline">SHADE_WEIGHT</code>, <code class="inline">ribbonLayers</code> and <code class="inline">shadeRuns</code> are copied unchanged). If that styling changes, the deck weight here (<code class="inline">ROUTE_CASING + 5</code>) should change with it.</li>
+  </ul>
+</section>
+</main>
+
+<footer>Data: OpenStreetMap contributors. Maps: © OpenStreetMap contributors. This file is self-contained apart from the vendored Leaflet in <code class="inline">../hush/vendor/</code> and map tiles from the network.</footer>
+</div>
+
+<script src="../hush/vendor/leaflet.js"></script>
+<script>
+const DATA = {"bridges":{"extract":"2026-12-07T03:07:01Z","counts":{"pedestrianBridgeWays":49,"crossoverWays":24,"crossoverStructures":22,"linkStructures":18,"crossoversWithStairsMapped":15,"crossoversWithEscalatorMapped":0,"crossoversMappedCovered":2,"liftsMappedInExtract":0,"wheelchairTagsOnBridges":0},"structures":[{"id":157664318,"kind":"crossover","wayIds":[157664318,669387361],"lines":[[[101.6791682,3.1268788],[101.6789086,3.1270489],[101.6788402,3.1270937],[101.6786842,3.1271964],[101.6786631,3.1272103]],[[101.6789086,3.1270489],[101.67902,3.127195],[101.679602,3.1279586],[101.6799279,3.1276701]]],"metres":242,"over":["Jalan Bangsar","Jalan Ang Seng"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6791113,3.1267932],"line":[[101.6791682,3.1268788],[101.6791113,3.1267932]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6786965,3.1272573],"line":[[101.6786631,3.1272103],[101.6786965,3.1272573]],"count":32,"handrail":null,"escalator":false,"ramp":null},{"at":[101.679916,3.1275456],"line":[[101.6799284,3.1274812],[101.679955,3.1275156],[101.679916,3.1275456],[101.6799279,3.1276701]],"count":null,"handrail":"yes","escalator":false,"ramp":"no"},{"at":[101.678861,3.1269795],"line":[[101.6789086,3.1270489],[101.678861,3.1269795],[101.6787991,3.126889]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":388358145,"kind":"link","wayIds":[388358145,803218650,803218651,803218652,803218653,1081465423],"lines":[[[101.6869683,3.135246],[101.6869046,3.1353713],[101.6868646,3.1354429],[101.6870597,3.1355333],[101.687042,3.1355855],[101.6870407,3.1356677],[101.687041,3.1357842],[101.6869608,3.1361162],[101.6869327,3.1362065],[101.6869076,3.136287]],[[101.6866903,3.1355335],[101.6866547,3.1355908]],[[101.6868067,3.135541],[101.6867186,3.1354878],[101.6866903,3.1355335]],[[101.6868646,3.1354429],[101.6868067,3.135541]],[[101.6872747,3.1356457],[101.6874136,3.1357211]],[[101.6870597,3.1355333],[101.6871591,3.1355834],[101.6872747,3.1356457]]],"metres":216,"over":[],"name":"MRT Linkway","layer":2,"covered":false,"stairs":[{"at":[101.6869046,3.1353713],"line":[[101.6868041,3.1353324],[101.6869046,3.1353713]],"count":null,"handrail":null,"escalator":true,"ramp":null},{"at":[101.6869683,3.135246],"line":[[101.6868615,3.1351889],[101.6869683,3.135246]],"count":null,"handrail":null,"escalator":true,"ramp":null}]},{"id":1136521908,"kind":"crossover","wayIds":[1136521908],"lines":[[[101.6822376,3.1246479],[101.6825082,3.1242918],[101.6829759,3.1236999]]],"metres":133,"over":["Jalan Syed Putra"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":540197140,"kind":"link","wayIds":[540197140],"lines":[[[101.6865212,3.1367562],[101.6863602,3.1367155],[101.6861862,3.1366405],[101.6860581,3.1365317],[101.6860094,3.1364375],[101.6860216,3.1363138],[101.6860769,3.1362143],[101.6862073,3.136138],[101.6863133,3.1361292]]],"metres":125,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":162773948,"kind":"crossover","wayIds":[162773948],"lines":[[[101.6920455,3.1314498],[101.691855,3.1315088],[101.6915583,3.1315976],[101.6911053,3.1317326]]],"metres":109,"over":["Jalan Tun Sambantthan 4","Jalan Syed Putra"],"name":null,"layer":2,"covered":false,"stairs":[{"at":[101.6911136,3.1317583],"line":[[101.6911053,3.1317326],[101.6911136,3.1317583]],"count":5,"handrail":"yes","escalator":false,"ramp":"no"},{"at":[101.691855,3.1315088],"line":[[101.6918165,3.1313861],[101.691855,3.1315088]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6915583,3.1315976],"line":[[101.6915332,3.1314906],[101.6915583,3.1315976]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":1410550611,"kind":"crossover","wayIds":[1410550611],"lines":[[[101.6954293,3.1368509],[101.6953973,3.1368513],[101.6952206,3.1368139],[101.6950916,3.1367504],[101.6949874,3.1366463],[101.6948866,3.1364705],[101.6948562,3.136399],[101.6948318,3.1363241],[101.6948231,3.1362649]]],"metres":102,"over":["Jalan Syed Putra"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":1317124316,"kind":"link","wayIds":[1317124316,1317124317,1317124318],"lines":[[[101.6892754,3.1285152],[101.6892907,3.1285268],[101.6893351,3.1285603]],[[101.6894677,3.1282068],[101.6892584,3.1285017],[101.6892754,3.1285152]],[[101.6893351,3.1285603],[101.6893409,3.1285667],[101.689541,3.128276],[101.6895774,3.1282635]]],"metres":95,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":1410550612,"kind":"crossover","wayIds":[1410550612],"lines":[[[101.6949608,3.1362597],[101.6949802,3.1364],[101.6950502,3.1365949],[101.6951949,3.1367329],[101.6953099,3.1367841],[101.6954238,3.1367785]]],"metres":87,"over":["Jalan Syed Putra"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":323295032,"kind":"crossover","wayIds":[323295032],"lines":[[[101.6856771,3.1367582],[101.6857033,3.1367061],[101.6857868,3.1365185],[101.6858887,3.1363256],[101.6859863,3.1361915]]],"metres":72,"over":["Jalan Travers"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6857479,3.1367369],"line":[[101.6857033,3.1367061],[101.6857479,3.1367369]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":773020147,"kind":"crossover","wayIds":[773020147],"lines":[[[101.6902015,3.1374691],[101.689984,3.137668],[101.6897821,3.1378472]]],"metres":63,"over":["Jalan Sultan Hishamuddin"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6897783,3.1377997],"line":[[101.6897256,3.1377531],[101.6897233,3.137785],[101.6897783,3.1377997],[101.6897676,3.1378425],[101.6897821,3.1378472]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6901182,3.1374731],"line":[[101.6900369,3.1374528],[101.6901182,3.1374731],[101.6902015,3.1374691]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":899625649,"kind":"link","wayIds":[899625649],"lines":[[[101.6945248,3.138],[101.6949555,3.1379888],[101.6950693,3.1379824]]],"metres":61,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":899625644,"kind":"link","wayIds":[899625644],"lines":[[[101.6945386,3.1383079],[101.6950819,3.1382784]]],"metres":60,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":899625624,"kind":"link","wayIds":[899625624],"lines":[[[101.6929863,3.1385858],[101.6934568,3.1383473]]],"metres":59,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":918653401,"kind":"link","wayIds":[918653401],"lines":[[[101.684055,3.1252093],[101.6837551,3.1256481]]],"metres":59,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":899625620,"kind":"link","wayIds":[899625620],"lines":[[[101.6928682,3.1384046],[101.69333,3.1381554]]],"metres":58,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":605102603,"kind":"crossover","wayIds":[605102603],"lines":[[[101.6881385,3.1265706],[101.6878906,3.1269122]]],"metres":47,"over":["Jalan Robson","Jalan Syed Putra"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6881385,3.1265706],"line":[[101.6880067,3.1264621],[101.6881385,3.1265706]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.68798,3.1269864],"line":[[101.6878906,3.1269122],[101.68798,3.1269864]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":773663262,"kind":"crossover","wayIds":[773663262],"lines":[[[101.6878926,3.1385288],[101.6878897,3.1389432]]],"metres":46,"over":["Jalan Damansara"],"name":null,"layer":1,"covered":true,"stairs":[{"at":[101.6878926,3.1385288],"line":[[101.6878942,3.1382908],[101.6878926,3.1385288]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":236260006,"kind":"link","wayIds":[236260006],"lines":[[[101.6949844,3.1291008],[101.6945936,3.1291072]]],"metres":43,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":467550545,"kind":"crossover","wayIds":[467550545],"lines":[[[101.6850205,3.1339976],[101.6853597,3.1341916]]],"metres":43,"over":["Jalan Stesen Sentral"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6853597,3.1341916],"line":[[101.6853795,3.134142],[101.6853597,3.1341916]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6850205,3.1339976],"line":[[101.6850664,3.1339184],[101.6850205,3.1339976]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":1125447216,"kind":"link","wayIds":[1125447216],"lines":[[[101.6824754,3.1315622],[101.6827406,3.1312844]]],"metres":43,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":899625627,"kind":"crossover","wayIds":[899625627],"lines":[[[101.693654,3.1382666],[101.6936786,3.138255],[101.6939966,3.1382461]]],"metres":38,"over":["Jalan Tun Sambanthan"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":605105196,"kind":"crossover","wayIds":[605105196],"lines":[[[101.683555,3.1275631],[101.6832691,3.1277185]]],"metres":36,"over":["Jalan Tun Sambanthan"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.683555,3.1275631],"line":[[101.6834952,3.1274315],[101.683555,3.1275631]],"count":null,"handrail":"yes","escalator":false,"ramp":null},{"at":[101.6832691,3.1277185],"line":[[101.6832,3.1275976],[101.6832691,3.1277185]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":484180106,"kind":"crossover","wayIds":[484180106],"lines":[[[101.6851136,3.1279774],[101.6849258,3.1282159]]],"metres":34,"over":["Jalan Sultan Abdul Samad"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":1464950683,"kind":"link","wayIds":[1464950683],"lines":[[[101.6937727,3.138025],[101.6940754,3.138021]]],"metres":34,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":899625630,"kind":"crossover","wayIds":[899625630,1464950684],"lines":[[[101.6934771,3.1380316],[101.6935907,3.1380324],[101.6936634,3.1380288]],[[101.6936634,3.1380288],[101.6937727,3.138025]]],"metres":33,"over":["Jalan Tun Sambanthan"],"name":null,"layer":1,"covered":true,"stairs":[]},{"id":1420715131,"kind":"crossover","wayIds":[1420715131],"lines":[[[101.6940903,3.1403627],[101.693815,3.1404483]]],"metres":32,"over":["railway"],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":388357282,"kind":"crossover","wayIds":[388357282],"lines":[[[101.682922,3.1314544],[101.6827601,3.1312591]]],"metres":28,"over":["Jalan Rakyat"],"name":null,"layer":2,"covered":false,"stairs":[{"at":[101.682922,3.1314544],"line":[[101.68299,3.1315246],[101.682922,3.1314544]],"count":null,"handrail":"no","escalator":false,"ramp":null}]},{"id":1482218766,"kind":"crossover","wayIds":[1482218766],"lines":[[[101.6853169,3.1301439],[101.6855007,3.1303064]]],"metres":27,"over":["Jalan Rozario"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.685413,3.1303926],"line":[[101.6855007,3.1303064],[101.685413,3.1303926]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":169403653,"kind":"link","wayIds":[169403653],"lines":[[[101.6952452,3.1295851],[101.6952031,3.1298127]]],"metres":26,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":1412890371,"kind":"link","wayIds":[1412890371],"lines":[[[101.6859863,3.1361915],[101.6860545,3.1361528],[101.6861837,3.1361027]]],"metres":24,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]},{"id":178451405,"kind":"crossover","wayIds":[178451405],"lines":[[[101.6856017,3.1311708],[101.6857447,3.1310222]]],"metres":23,"over":["Jalan Stesen Sentral 3","Jalan Tun Sambanthan"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6855098,3.1310831],"line":[[101.6856017,3.1311708],[101.6855098,3.1310831]],"count":null,"handrail":"yes","escalator":false,"ramp":"no"},{"at":[101.6857,3.130983],"line":[[101.6857447,3.1310222],[101.6857,3.130983],[101.6857163,3.1309685]],"count":null,"handrail":"yes","escalator":false,"ramp":"no"}]},{"id":466004757,"kind":"crossover","wayIds":[466004757],"lines":[[[101.6897505,3.1323525],[101.6898789,3.1322144]]],"metres":21,"over":["Jalan Sultan Abdul Samad"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6897964,3.1321401],"line":[[101.6898789,3.1322144],[101.6897964,3.1321401]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6897505,3.1323525],"line":[[101.689668,3.1322782],[101.6897505,3.1323525]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":323295034,"kind":"crossover","wayIds":[323295034],"lines":[[[101.6854271,3.1368459],[101.6852586,3.1367756]]],"metres":20,"over":[],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.68521,3.1368803],"line":[[101.6852586,3.1367756],[101.68521,3.1368803]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6854271,3.1368459],"line":[[101.6854607,3.1367652],[101.6854271,3.1368459]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":570633023,"kind":"link","wayIds":[570633023],"lines":[[[101.6786842,3.1271964],[101.6787872,3.1273448]]],"metres":20,"over":[],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6786965,3.1272573],"line":[[101.6786631,3.1272103],[101.6786965,3.1272573]],"count":32,"handrail":null,"escalator":false,"ramp":null}]},{"id":467858432,"kind":"crossover","wayIds":[467858432],"lines":[[[101.6864442,3.129443],[101.6865568,3.1293113]]],"metres":19,"over":["Jalan Sultan Abdul Samad"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6864071,3.1293996],"line":[[101.6864442,3.129443],[101.6864071,3.1293996]],"count":null,"handrail":null,"escalator":false,"ramp":null},{"at":[101.6865921,3.1293375],"line":[[101.6865568,3.1293113],[101.6865921,3.1293375]],"count":null,"handrail":null,"escalator":false,"ramp":null}]},{"id":467341958,"kind":"crossover","wayIds":[467341958],"lines":[[[101.6879814,3.1307446],[101.6880846,3.1306207]]],"metres":18,"over":["Jalan Sultan Abdul Samad"],"name":null,"layer":1,"covered":false,"stairs":[{"at":[101.6879093,3.1306857],"line":[[101.6879814,3.1307446],[101.6879093,3.1306857]],"count":null,"handrail":"yes","escalator":false,"ramp":null},{"at":[101.6880159,3.1305671],"line":[[101.6880846,3.1306207],[101.6880159,3.1305671]],"count":null,"handrail":"yes","escalator":false,"ramp":null}]},{"id":773660220,"kind":"link","wayIds":[773660220],"lines":[[[101.6876687,3.1375952],[101.687669,3.1374619]]],"metres":15,"over":[],"name":"Old Malay Bridge","layer":1,"covered":false,"stairs":[]},{"id":1464950682,"kind":"link","wayIds":[1464950682],"lines":[[[101.6939966,3.1382461],[101.6940966,3.138247]]],"metres":11,"over":[],"name":null,"layer":1,"covered":true,"stairs":[]},{"id":803164614,"kind":"link","wayIds":[803164614],"lines":[[[101.686731,3.1336709],[101.6867725,3.1335942]]],"metres":10,"over":["Jalan Stesen Sentral"],"name":"KL Sentral - Nu Sentral - KL Sentral Monorail Pedestrian Corridor","layer":1,"covered":false,"stairs":[{"at":[101.686731,3.1336709],"line":[[101.686681,3.1337636],[101.686731,3.1336709]],"count":null,"handrail":null,"escalator":true,"ramp":null}]},{"id":597078863,"kind":"link","wayIds":[597078863],"lines":[[[101.6859507,3.1357936],[101.6859896,3.1357581]]],"metres":6,"over":[],"name":null,"layer":1,"covered":false,"stairs":[]}]},"routes":{"demo":{"from":{"id":"kl-sentral","name":"KL Sentral station","c":[101.68652,3.13411]},"to":{"id":"little-india","name":"Little India, Jalan Tun Sambanthan","c":[101.68404,3.12905]},"same":false,"shaded":{"id":"cool","label":"Hush shaded route","metres":969,"minutes":13,"shadePercent":72,"crossings":{"signals":2,"marked":2,"unmarked":1},"coordinates":[[101.6865153,3.1341106],[101.686513,3.1340745],[101.6865752,3.1339593],[101.6862502,3.1337753],[101.6859845,3.1336405],[101.6859966,3.1336255],[101.6861104,3.1335795],[101.6862115,3.1335342],[101.6863595,3.1336029],[101.6865313,3.1336838],[101.6867356,3.1337934],[101.6867582,3.1337503],[101.6867776,3.1337121],[101.6868102,3.1337288],[101.6868198,3.1337108],[101.686823,3.1337048],[101.6869156,3.1337509],[101.686929,3.1337263],[101.6863908,3.1334307],[101.6862172,3.1333271],[101.6861293,3.1332746],[101.6859442,3.1331653],[101.6858369,3.1331051],[101.6857642,3.133062],[101.6857156,3.1330262],[101.6856638,3.1329595],[101.6855811,3.13284],[101.6855276,3.1327731],[101.6851984,3.1324653],[101.6850362,3.1323037],[101.6850221,3.132281],[101.6850087,3.1322511],[101.6850035,3.1322187],[101.6848978,3.1322071],[101.6843074,3.1317433],[101.6837179,3.1312879],[101.6836508,3.1311124],[101.6836412,3.1309093],[101.6837089,3.1306666],[101.6837164,3.1306681],[101.6837921,3.1305252],[101.683838,3.1304865],[101.6839117,3.1304433],[101.6839684,3.1304075],[101.6840983,3.13037],[101.6840936,3.1303405],[101.6840792,3.1302626],[101.6840691,3.1302085],[101.6840225,3.1301369],[101.6839769,3.1300669],[101.6840353,3.1300137],[101.6840729,3.1299454],[101.6841187,3.1298554],[101.6841689,3.1296971],[101.6841779,3.1296507],[101.6841814,3.1296058],[101.6841848,3.1295212],[101.6840696,3.1291856],[101.6839915,3.1289663]],"segmentShade":[1,1,1,1,1,1,1,1,1,1,1,1,0.6,0.6,0.6,1,0.3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"steps":[{"at":0,"text":"Head south on the covered walkway"},{"at":93,"text":"Turn sharp left onto Indoor Walking Corridor"},{"at":196,"text":"Turn left onto the footpath"},{"at":215,"text":"Turn right onto the footpath"},{"at":490,"text":"Cross at the marked crossing"},{"at":743,"text":"Cross at the marked crossing"},{"at":803,"text":"Cross at the signalised crossing"},{"at":828,"text":"Cross at the signalised crossing"},{"at":837,"text":"Turn left onto Jalan Rakyat"},{"at":854,"text":"Cross with care: there is no marked crossing here"},{"at":904,"text":"Continue onto Jalan Tun Sambanthan"},{"at":969,"text":"You have arrived"}],"bridgeSpans":[]},"shortest":{"id":"usual","label":"Shortest route","metres":798,"minutes":10,"shadePercent":29,"crossings":{"signals":0,"marked":2,"unmarked":0},"coordinates":[[101.6865153,3.1341106],[101.686513,3.1340745],[101.6865752,3.1339593],[101.686681,3.1337636],[101.686731,3.1336709],[101.6867725,3.1335942],[101.6868015,3.1335429],[101.6869335,3.1333898],[101.6872686,3.1332047],[101.6874996,3.1331292],[101.687621,3.1329865],[101.6875713,3.1329385],[101.6873613,3.1327534],[101.6873487,3.1327423],[101.6872902,3.1326922],[101.6872931,3.1325596],[101.6872024,3.1324663],[101.6870727,3.1323492],[101.6869939,3.1322788],[101.6866836,3.1319981],[101.6866127,3.1319341],[101.6863829,3.1317268],[101.6863707,3.1317158],[101.6862936,3.1316461],[101.6861207,3.1314902],[101.6858709,3.1312647],[101.6858254,3.1312241],[101.6857238,3.1311334],[101.6855709,3.1309951],[101.6854414,3.130878],[101.6853725,3.1308157],[101.6851889,3.1306496],[101.6850738,3.1305455],[101.684968,3.1304501],[101.6848986,3.1303874],[101.6846873,3.1302178],[101.6845481,3.1300882],[101.6844063,3.129932],[101.684357,3.129861],[101.6843015,3.1297851],[101.6842659,3.1297374],[101.6842423,3.1296949],[101.6841848,3.1295212],[101.6840696,3.1291856],[101.6839915,3.1289663]],"segmentShade":[1,1,1,1,1,1,1,1,1,1,1,1,1,0.3,0.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"steps":[{"at":0,"text":"Head south on the covered walkway"},{"at":55,"text":"Take the pedestrian bridge (10 m)"},{"at":184,"text":"Turn right onto the covered walkway"},{"at":224,"text":"Cross at the marked crossing"},{"at":233,"text":"Bear left onto the road"},{"at":247,"text":"Bear right onto Jalan Tun Sambanthan"},{"at":690,"text":"Cross at the marked crossing"},{"at":798,"text":"You have arrived"}],"bridgeSpans":[]}},"choice":{"from":{"id":"klinik-mediviron","name":"Klinik Mediviron","c":[101.68362,3.13017]},"to":{"id":"kg15-muzium-negara","name":"Muzium Negara (KG15)","c":[101.68706,3.13721]},"same":false,"shaded":{"id":"cool","label":"Hush shaded route","metres":1306,"minutes":17,"shadePercent":86,"crossings":{"signals":2,"marked":2,"unmarked":0},"coordinates":[[101.683777,3.1301341],[101.6839271,3.1299905],[101.6839769,3.1300669],[101.6840225,3.1301369],[101.6840691,3.1302085],[101.6840792,3.1302626],[101.6840936,3.1303405],[101.6840983,3.13037],[101.6839684,3.1304075],[101.6839117,3.1304433],[101.683838,3.1304865],[101.6837921,3.1305252],[101.6837164,3.1306681],[101.6837089,3.1306666],[101.6836412,3.1309093],[101.6836508,3.1311124],[101.6837179,3.1312879],[101.6843074,3.1317433],[101.6848978,3.1322071],[101.6850035,3.1322187],[101.6850087,3.1322511],[101.6850221,3.132281],[101.6850362,3.1323037],[101.6851984,3.1324653],[101.6855276,3.1327731],[101.6855811,3.13284],[101.6856638,3.1329595],[101.6857156,3.1330262],[101.6857642,3.133062],[101.6858369,3.1331051],[101.6859442,3.1331653],[101.6861293,3.1332746],[101.6862172,3.1333271],[101.6863908,3.1334307],[101.686929,3.1337263],[101.6869156,3.1337509],[101.686823,3.1337048],[101.6868198,3.1337108],[101.6868102,3.1337288],[101.6867776,3.1337121],[101.6867582,3.1337503],[101.6867356,3.1337934],[101.6865313,3.1336838],[101.6863595,3.1336029],[101.6862115,3.1335342],[101.6861104,3.1335795],[101.6859966,3.1336255],[101.6859845,3.1336405],[101.6858044,3.1339731],[101.685595,3.1343761],[101.6855427,3.1344768],[101.6861265,3.1347896],[101.686458,3.134968],[101.6868615,3.1351889],[101.6869683,3.135246],[101.6869046,3.1353713],[101.6868646,3.1354429],[101.6870597,3.1355333],[101.687042,3.1355855],[101.6870407,3.1356677],[101.687041,3.1357842],[101.6869608,3.1361162],[101.6869327,3.1362065],[101.6869076,3.136287],[101.686881,3.1364663],[101.6868732,3.1365609],[101.6868702,3.1366328],[101.6868665,3.1367208],[101.686861,3.1368514],[101.6870586,3.1368835],[101.6870487,3.1369878],[101.6870372,3.1371093]],"segmentShade":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.3,1,0.6,0.6,0.6,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.6,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"steps":[{"at":0,"text":"Head south-east on the footpath"},{"at":23,"text":"Cross at the signalised crossing"},{"at":52,"text":"Cross at the signalised crossing"},{"at":127,"text":"Cross at the marked crossing"},{"at":376,"text":"Cross at the marked crossing"},{"at":652,"text":"Turn left onto the footpath"},{"at":667,"text":"Turn right onto the footpath"},{"at":775,"text":"Continue onto Indoor Walking Corridor"},{"at":819,"text":"Continue onto the covered walkway"},{"at":1048,"text":"Continue onto the steps"},{"at":1062,"text":"Take the pedestrian bridge (134 m)"},{"at":1196,"text":"Continue onto the covered walkway"},{"at":1306,"text":"You have arrived"}],"bridgeSpans":[]},"shortest":{"id":"usual","label":"Shortest route","metres":1145,"minutes":15,"shadePercent":38,"crossings":{"signals":0,"marked":1,"unmarked":1},"coordinates":[[101.683777,3.1301341],[101.6834337,3.1305052],[101.6831321,3.130789],[101.682886,3.1310811],[101.6827601,3.1312591],[101.682922,3.1314544],[101.68299,3.1315246],[101.6832772,3.1318176],[101.6831489,3.1320116],[101.6832423,3.1319474],[101.6833267,3.131942],[101.6834016,3.1319716],[101.6834713,3.1320265],[101.6839089,3.1325656],[101.6845575,3.1333237],[101.6848208,3.133681],[101.6849523,3.1338595],[101.6849788,3.1339158],[101.6850664,3.1339184],[101.6850205,3.1339976],[101.6853597,3.1341916],[101.6853795,3.134142],[101.685369,3.1341211],[101.6853342,3.134191],[101.6852805,3.1342863],[101.6851906,3.1344459],[101.6860618,3.1349092],[101.686412,3.1350947],[101.6866722,3.1352428],[101.686723,3.1352748],[101.6867885,3.1353213],[101.6868041,3.1353324],[101.6869046,3.1353713],[101.6868646,3.1354429],[101.6870597,3.1355333],[101.687042,3.1355855],[101.6870407,3.1356677],[101.687041,3.1357842],[101.6869608,3.1361162],[101.6869327,3.1362065],[101.6869076,3.136287],[101.686881,3.1364663],[101.6868732,3.1365609],[101.6868702,3.1366328],[101.6868665,3.1367208],[101.686861,3.1368514],[101.6870586,3.1368835],[101.6870487,3.1369878],[101.6870372,3.1371093]],"segmentShade":[0,0,0,0,0,0,1,0,0,0,0,0,0.3,0,0.9,0.3,0.3,0,0,0,1,1,0.9,0,0,0.3,0.3,0.3,0.3,0.3,0.3,0.6,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"steps":[{"at":0,"text":"Head north-west on the footpath"},{"at":102,"text":"Cross with care: there is no marked crossing here"},{"at":168,"text":"Take the pedestrian bridge (28 m)"},{"at":197,"text":"Continue onto the steps"},{"at":207,"text":"Cross at the marked crossing"},{"at":253,"text":"Turn left onto Jalan Stesen Sentral 5"},{"at":279,"text":"Make a U-turn onto the road"},{"at":587,"text":"Turn right onto the footpath"},{"at":597,"text":"Turn sharp left onto the steps"},{"at":607,"text":"Take the pedestrian bridge (43 m)"},{"at":651,"text":"Turn right onto the covered walkway"},{"at":680,"text":"Continue onto the steps"},{"at":700,"text":"Turn right onto the footpath"},{"at":905,"text":"Continue onto the steps"},{"at":917,"text":"Take the pedestrian bridge (119 m)"},{"at":1035,"text":"Continue onto the covered walkway"},{"at":1145,"text":"You have arrived"}],"bridgeSpans":[{"structure":388357282,"from":4,"to":5,"at":168,"metres":28},{"structure":467550545,"from":19,"to":20,"at":607,"metres":43}]}},"long":{"from":{"id":"little-india","name":"Little India, Jalan Tun Sambanthan","c":[101.68404,3.12905]},"to":{"id":"taman-dusun-bandar","name":"Taman Dusun Bandar","c":[101.6944,3.13016]},"same":false,"shaded":{"id":"cool","label":"Hush shaded route","metres":1799,"minutes":23,"shadePercent":28,"crossings":{"signals":6,"marked":8,"unmarked":0},"coordinates":[[101.6839915,3.1289663],[101.6839854,3.1289492],[101.6841086,3.1289055],[101.6839874,3.1286562],[101.6838469,3.1283672],[101.6838102,3.1283103],[101.683777,3.1282424],[101.6837829,3.1282015],[101.6837937,3.1281756],[101.6838344,3.128152],[101.6838702,3.128139],[101.6838293,3.1280573],[101.6837989,3.1279964],[101.6838339,3.1279869],[101.6839881,3.1279056],[101.6841697,3.1278103],[101.6842652,3.1277652],[101.6843355,3.1277426],[101.6843999,3.1277326],[101.6844627,3.1277293],[101.6845229,3.1277287],[101.684603,3.127743],[101.6846925,3.1277612],[101.6847842,3.1277958],[101.6848518,3.1278295],[101.6848889,3.1278631],[101.6851351,3.1280352],[101.6851656,3.1280518],[101.6851929,3.1280794],[101.6852499,3.128137],[101.6852742,3.1281616],[101.6854562,3.1283406],[101.6855516,3.1284345],[101.6856585,3.1284333],[101.6857393,3.1285212],[101.6857976,3.1285922],[101.6858227,3.1286444],[101.6860898,3.1289157],[101.6862026,3.129005],[101.6863348,3.1291221],[101.6865821,3.1293494],[101.6868095,3.1295727],[101.6871657,3.1298842],[101.6876667,3.1303233],[101.6877742,3.1304127],[101.6878604,3.1304545],[101.6880037,3.1305781],[101.6881636,3.1306878],[101.6883907,3.1308943],[101.6883249,3.130968],[101.6883514,3.1309902],[101.6883243,3.1310219],[101.6886692,3.1313357],[101.6887038,3.1313087],[101.6887849,3.131249],[101.6888467,3.1312908],[101.6889602,3.131414],[101.6889893,3.1314456],[101.6893906,3.1318037],[101.6897799,3.1321607],[101.6898754,3.1322491],[101.6900004,3.1323711],[101.6900253,3.1323487],[101.6903826,3.1320033],[101.6904944,3.1319017],[101.6906217,3.1318006],[101.690658,3.1317715],[101.6908775,3.1316827],[101.6908976,3.1317293],[101.6909159,3.1317777],[101.690941,3.1317757],[101.6909797,3.1318127],[101.6910145,3.1318967],[101.6910803,3.1318728],[101.6911445,3.1318495],[101.6911136,3.1317583],[101.6911053,3.1317326],[101.6915583,3.1315976],[101.691855,3.1315088],[101.6918165,3.1313861],[101.6918457,3.1313779],[101.6919077,3.1315246],[101.6919634,3.1315786],[101.6920304,3.1315934],[101.6921028,3.1315935],[101.6922024,3.1316384],[101.6922716,3.1316234],[101.692413,3.1316109],[101.6925475,3.1316375],[101.6926298,3.1316773],[101.692675,3.1317112],[101.6927352,3.1317524],[101.6928044,3.1317489],[101.6928637,3.1317106],[101.6929142,3.1316622],[101.6929767,3.1316017],[101.6930077,3.13153],[101.6930212,3.1311147],[101.6930354,3.1306961],[101.6931234,3.1307139],[101.6935976,3.1308499],[101.6940133,3.130938],[101.6941615,3.1309521],[101.6942722,3.1309118],[101.6942234,3.1307929],[101.6941973,3.130732],[101.6941658,3.130422],[101.6941765,3.1303588]],"segmentShade":[0,0,0,0,0,0,0.3,0.3,0,0.3,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0.3,0.3,0.3,0.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"steps":[{"at":0,"text":"Head south on Jalan Tun Sambanthan"},{"at":17,"text":"Turn right onto the footpath"},{"at":116,"text":"Cross at the marked crossing"},{"at":126,"text":"Cross at the marked crossing"},{"at":137,"text":"Continue onto the covered walkway"},{"at":240,"text":"Continue onto the footpath"},{"at":374,"text":"Cross at the marked crossing"},{"at":387,"text":"Cross at the marked crossing"},{"at":680,"text":"Cross at the marked crossing"},{"at":696,"text":"Cross at the marked crossing"},{"at":706,"text":"Continue onto the covered walkway"},{"at":783,"text":"Turn left onto the road"},{"at":794,"text":"Turn right onto Jalan Sultan Abdul Samad"},{"at":854,"text":"Cross at the signalised crossing"},{"at":870,"text":"Turn left onto the covered walkway"},{"at":1179,"text":"Cross at the signalised crossing"},{"at":1209,"text":"Cross at the signalised crossing"},{"at":1235,"text":"Continue onto the steps"},{"at":1325,"text":"Turn right onto the steps"},{"at":1339,"text":"Turn left onto the footpath"},{"at":1360,"text":"Cross at the marked crossing"},{"at":1369,"text":"Cross at the marked crossing"},{"at":1384,"text":"Continue onto the steps"},{"at":1397,"text":"Bear right onto the footpath"},{"at":1547,"text":"Continue onto Lorong Bellamy"},{"at":1735,"text":"Turn right onto the road"},{"at":1799,"text":"You have arrived"}],"bridgeSpans":[{"structure":162773948,"from":76,"to":78,"at":1238,"metres":87}]},"shortest":{"id":"usual","label":"Shortest route","metres":1681,"minutes":22,"shadePercent":19,"crossings":{"signals":2,"marked":12,"unmarked":2},"coordinates":[[101.6839915,3.1289663],[101.6840696,3.1291856],[101.6841848,3.1295212],[101.6842423,3.1296949],[101.6842659,3.1297374],[101.6843015,3.1297851],[101.6843359,3.1297702],[101.6843713,3.1298214],[101.6843904,3.1298261],[101.6844207,3.1298335],[101.6844649,3.1298443],[101.6845234,3.1298438],[101.6847307,3.1299819],[101.6848344,3.1299346],[101.6852895,3.1302758],[101.6853034,3.1303051],[101.6853325,3.1302966],[101.6859004,3.1296622],[101.6859264,3.1296876],[101.6862729,3.1293114],[101.6863581,3.1293494],[101.686384,3.129319],[101.6864573,3.1293797],[101.6867464,3.1296382],[101.6868928,3.1297663],[101.6871055,3.1299562],[101.6874689,3.1302705],[101.6877252,3.130466],[101.6877742,3.1304127],[101.6878604,3.1304545],[101.6880037,3.1305781],[101.6881636,3.1306878],[101.6883907,3.1308943],[101.6887209,3.1312056],[101.6887849,3.131249],[101.6888467,3.1312908],[101.6889602,3.131414],[101.6889893,3.1314456],[101.6893906,3.1318037],[101.6897799,3.1321607],[101.6898754,3.1322491],[101.6900004,3.1323711],[101.6900253,3.1323487],[101.6900623,3.1323841],[101.6903221,3.132135],[101.6903707,3.1321814],[101.6904371,3.1321066],[101.690571,3.1319768],[101.6906941,3.1318846],[101.6907962,3.131826],[101.6909159,3.1317777],[101.690941,3.1317757],[101.6909797,3.1318127],[101.6910145,3.1318967],[101.6910803,3.1318728],[101.6911445,3.1318495],[101.6911136,3.1317583],[101.6911053,3.1317326],[101.6915583,3.1315976],[101.691855,3.1315088],[101.6918165,3.1313861],[101.6918457,3.1313779],[101.6919077,3.1315246],[101.6919634,3.1315786],[101.6920304,3.1315934],[101.6921028,3.1315935],[101.6922024,3.1316384],[101.6922716,3.1316234],[101.692413,3.1316109],[101.6925475,3.1316375],[101.6926298,3.1316773],[101.692675,3.1317112],[101.6927352,3.1317524],[101.6928044,3.1317489],[101.6928637,3.1317106],[101.6929142,3.1316622],[101.6929767,3.1316017],[101.6930077,3.13153],[101.6930212,3.1311147],[101.6930354,3.1306961],[101.6931234,3.1307139],[101.6935976,3.1308499],[101.6940133,3.130938],[101.6941615,3.1309521],[101.6942722,3.1309118],[101.6942234,3.1307929],[101.6941973,3.130732],[101.6941658,3.130422],[101.6941765,3.1303588]],"segmentShade":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"steps":[{"at":0,"text":"Head north on Jalan Tun Sambanthan"},{"at":91,"text":"Cross at the marked crossing"},{"at":110,"text":"Cross at the marked crossing"},{"at":166,"text":"Turn left onto the road"},{"at":229,"text":"Cross at the marked crossing"},{"at":330,"text":"Turn left onto the road"},{"at":391,"text":"Cross at the marked crossing"},{"at":406,"text":"Turn left onto Jalan Sultan Abdul Samad"},{"at":602,"text":"Turn right onto Jalan Berhala"},{"at":620,"text":"Continue onto the covered walkway"},{"at":697,"text":"Cross with care: there is no marked crossing here"},{"at":943,"text":"Cross at the marked crossing"},{"at":989,"text":"Turn left onto the road"},{"at":1091,"text":"Cross at the signalised crossing"},{"at":1117,"text":"Continue onto the steps"},{"at":1207,"text":"Turn right onto the steps"},{"at":1221,"text":"Turn left onto the footpath"},{"at":1242,"text":"Cross at the marked crossing"},{"at":1251,"text":"Cross at the marked crossing"},{"at":1266,"text":"Continue onto the steps"},{"at":1279,"text":"Bear right onto the footpath"},{"at":1430,"text":"Continue onto Lorong Bellamy"},{"at":1617,"text":"Turn right onto the road"},{"at":1681,"text":"You have arrived"}],"bridgeSpans":[{"structure":162773948,"from":57,"to":59,"at":1120,"metres":87}]}},"shadedBridge":{"from":{"id":"klinik-mediviron","name":"Klinik Mediviron","c":[101.68362,3.13017]},"to":{"id":"pasar-malam-berhala","name":"Pasar Malam Jalan Berhala","c":[101.68841,3.13009]},"same":false,"shaded":{"id":"cool","label":"Hush shaded route","metres":732,"minutes":10,"shadePercent":14,"crossings":{"signals":2,"marked":5,"unmarked":0},"coordinates":[[101.683777,3.1301341],[101.6839271,3.1299905],[101.6839769,3.1300669],[101.6840225,3.1301369],[101.6840691,3.1302085],[101.6840792,3.1302626],[101.6840936,3.1303405],[101.6842563,3.1302954],[101.6843677,3.1303604],[101.6844385,3.1304204],[101.6845629,3.130415],[101.6846173,3.1304469],[101.6846701,3.1304613],[101.6847866,3.13055],[101.6849151,3.1306644],[101.6849619,3.1307116],[101.6849631,3.1306893],[101.6850738,3.1305455],[101.6851889,3.1306496],[101.6852693,3.1305534],[101.6853366,3.1304393],[101.6858649,3.1298614],[101.685891,3.1298328],[101.6861758,3.1295389],[101.6863581,3.1293494],[101.6863874,3.1293806],[101.6864071,3.1293996],[101.6864442,3.129443],[101.6865568,3.1293113],[101.6865921,3.1293375],[101.6865821,3.1293494],[101.6868095,3.1295727],[101.6871657,3.1298842],[101.6876667,3.1303233],[101.6877742,3.1304127],[101.6878604,3.1304545],[101.6883926,3.1298335]],"segmentShade":[0,0,0,0,0,0,0,0,0,0,0,0,0.3,0.3,0.3,0.3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"steps":[{"at":0,"text":"Head south-east on the footpath"},{"at":23,"text":"Cross at the signalised crossing"},{"at":52,"text":"Cross at the signalised crossing"},{"at":110,"text":"Bear right onto the road"},{"at":202,"text":"Turn left onto Jalan Tun Sambanthan"},{"at":219,"text":"Cross at the marked crossing"},{"at":384,"text":"Cross at the marked crossing"},{"at":414,"text":"Cross at the marked crossing"},{"at":447,"text":"Turn left onto the steps"},{"at":615,"text":"Cross at the marked crossing"},{"at":631,"text":"Cross at the marked crossing"},{"at":641,"text":"Turn right onto the covered walkway"},{"at":732,"text":"You have arrived"}],"bridgeSpans":[{"structure":467858432,"from":27,"to":28,"at":428,"metres":19}]},"shortest":{"id":"usual","label":"Shortest route","metres":682,"minutes":9,"shadePercent":0,"crossings":{"signals":2,"marked":3,"unmarked":0},"coordinates":[[101.683777,3.1301341],[101.6839271,3.1299905],[101.6839769,3.1300669],[101.6840225,3.1301369],[101.6840691,3.1302085],[101.6840792,3.1302626],[101.6841639,3.1302371],[101.6842556,3.130229],[101.684386,3.1302174],[101.6845044,3.1302265],[101.6845528,3.1302383],[101.6845809,3.1302452],[101.68466,3.1302676],[101.6848986,3.1303874],[101.684968,3.1304501],[101.6851774,3.1304495],[101.6852448,3.1304224],[101.6852933,3.130368],[101.6853665,3.1303151],[101.6858368,3.1297846],[101.6859264,3.1296876],[101.6862729,3.1293114],[101.6863581,3.1293494],[101.686384,3.129319],[101.6864573,3.1293797],[101.6867464,3.1296382],[101.6868928,3.1297663],[101.6871055,3.1299562],[101.6874689,3.1302705],[101.6877252,3.130466],[101.6877742,3.1304127],[101.6883437,3.1297949],[101.6883926,3.1298335]],"segmentShade":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"steps":[{"at":0,"text":"Head south-east on the footpath"},{"at":23,"text":"Cross at the signalised crossing"},{"at":52,"text":"Cross at the signalised crossing"},{"at":153,"text":"Continue onto Jalan Tun Sambanthan"},{"at":164,"text":"Cross at the marked crossing"},{"at":306,"text":"Cross at the marked crossing"},{"at":363,"text":"Cross at the marked crossing"},{"at":378,"text":"Turn left onto Jalan Sultan Abdul Samad"},{"at":574,"text":"Turn right onto Jalan Berhala"},{"at":675,"text":"Turn left onto the road"},{"at":682,"text":"You have arrived"}],"bridgeSpans":[]}}},"usage":{"pairs":182,"pairsUsing":32,"structuresUsed":4},"code":{"generator":"// Classifies the pedestrian bridges in the Brickfields OpenStreetMap extract and groups them into structures.\n// crossover: a footway on a bridge that passes over a road or railway (found by geometry, not by a tag).\n// link: any other pedestrian bridge or corridor (station and mall links, indoor corridors).\n// Input: data/osm-brickfields.json. Output: JSON on stdout.\nimport { readFileSync } from 'node:fs';\nconst raw = JSON.parse(readFileSync(process.argv[2], 'utf8'));\nconst kx = 111320 * Math.cos(3.13 * Math.PI / 180), ky = 110574;\nconst ways = raw.elements.filter(e => e.type === 'way' && e.geometry && e.tags);\nconst round = v => Math.round(v * 1e7) / 1e7;\nconst xy = p => [p.lon * kx, p.lat * ky];\nconst PED = new Set(['footway', 'path', 'pedestrian', 'steps', 'corridor']);\nconst layerOf = w => Number(w.tags.layer || 0);\nconst lengthOf = pts => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);\nconst cross = (a, b, c, d) => {\n  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);\n  return o(c, d, a) * o(c, d, b) \u003c 0 && o(a, b, c) * o(a, b, d) \u003c 0;\n};\n// What lies under a way: roads and railways at a lower layer that its line crosses.\nconst underKind = o => o.tags.railway ? 'rail'\n  : o.tags.highway && !PED.has(o.tags.highway) && !['cycleway', 'service'].includes(o.tags.highway) ? 'road'\n  : o.tags.highway === 'service' ? 'service' : null;\nfunction under(bridge) {\n  const pts = bridge.geometry.map(xy), found = new Map();\n  for (const o of ways) {\n    if (o === bridge || o.tags.tunnel) continue;\n    const kind = underKind(o);\n    if (!kind) continue;\n    if (o.tags.bridge && layerOf(o) >= layerOf(bridge)) continue;\n    if (o.tags.layer && layerOf(o) >= layerOf(bridge) && layerOf(bridge) > 0) continue;\n    const q = o.geometry.map(xy);\n    let hit = false;\n    for (let i = 1; i \u003c pts.length && !hit; i++) for (let j = 1; j \u003c q.length; j++) if (cross(pts[i - 1], pts[i], q[j - 1], q[j])) { hit = true; break; }\n    if (hit) { const set = found.get(kind) ?? new Set(); if (o.tags.name) set.add(o.tags.name); found.set(kind, set); }\n  }\n  return found;\n}\nconst bridgeWays = ways.filter(w => w.tags.bridge && PED.has(w.tags.highway));\nconst items = bridgeWays.map(w => {\n  const hits = under(w);\n  const overRoadOrRail = hits.has('road') || hits.has('rail');\n  const crossover = overRoadOrRail && w.tags.highway !== 'corridor' && w.tags.indoor !== 'yes';\n  return { w, crossover, over: [...(hits.get('road') ?? []), ...(hits.get('rail') ? ['railway'] : [])] };\n});\n// Group ways into structures: ways that share an OpenStreetMap node are one structure.\nconst parent = new Map(items.map(i => [i.w.id, i.w.id]));\nconst find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };\nconst owner = new Map();\nfor (const { w, crossover } of items) for (const n of w.nodes) {\n  const key = n;\n  const prev = owner.get(key);\n  if (prev && prev.crossover === crossover) parent.set(find(w.id), find(prev.id));\n  else if (!prev) owner.set(key, { id: w.id, crossover });\n}\nconst stairs = ways.filter(w => w.tags.highway === 'steps');\nconst endNear = (stair, pts) => stair.geometry.some(s => pts.some(p => Math.hypot((s.lon - p.lon) * kx, (s.lat - p.lat) * ky) \u003c= 4));\nconst groups = new Map();\nfor (const i of items) { const k = find(i.w.id); (groups.get(k) ?? groups.set(k, []).get(k)).push(i); }\nconst structures = [];\nfor (const members of groups.values()) {\n  const crossover = members.some(m => m.crossover);\n  const nodeIds = new Set(members.flatMap(m => m.w.nodes));\n  const pts = members.flatMap(m => m.w.geometry);\n  const near = stairs.filter(s => s.nodes.some(n => nodeIds.has(n)) || endNear(s, pts));\n  const mid = s => s.geometry[Math.floor(s.geometry.length / 2)];\n  structures.push({\n    id: Math.min(...members.map(m => m.w.id)),\n    kind: crossover ? 'crossover' : 'link',\n    wayIds: members.map(m => m.w.id),\n    // One polyline per OpenStreetMap way, [lng, lat], rounded the same way as the walking graph so route segments match.\n    lines: members.map(m => m.w.geometry.map(p => [round(p.lon), round(p.lat)])),\n    metres: Math.round(members.reduce((s, m) => s + lengthOf(m.w.geometry.map(xy)), 0)),\n    over: [...new Set(members.flatMap(m => m.over))],\n    name: members.map(m => m.w.tags.name).find(Boolean) ?? null,\n    layer: Math.max(...members.map(m => layerOf(m.w))),\n    covered: members.some(m => m.w.tags.covered === 'yes'),\n    // Stairs mapped at an end of the structure: where they are, and how many steps if OpenStreetMap says.\n    stairs: near.map(s => ({ at: [round(mid(s).lon), round(mid(s).lat)], line: s.geometry.map(p => [round(p.lon), round(p.lat)]),\n      count: Number(s.tags.step_count) || null, handrail: s.tags.handrail ?? null, escalator: Boolean(s.tags.conveying), ramp: s.tags.ramp ?? null })),\n  });\n}\nstructures.sort((a, b) => b.metres - a.metres);\nconst out = {\n  extract: raw.osm3s?.timestamp_osm_base ?? null,\n  counts: {\n    pedestrianBridgeWays: bridgeWays.length,\n    crossoverWays: items.filter(i => i.crossover).length,\n    crossoverStructures: structures.filter(s => s.kind === 'crossover').length,\n    linkStructures: structures.filter(s => s.kind === 'link').length,\n    crossoversWithStairsMapped: structures.filter(s => s.kind === 'crossover' && s.stairs.length).length,\n    crossoversWithEscalatorMapped: structures.filter(s => s.kind === 'crossover' && s.stairs.some(x => x.escalator)).length,\n    crossoversMappedCovered: structures.filter(s => s.kind === 'crossover' && s.covered).length,\n    liftsMappedInExtract: raw.elements.filter(e => e.type === 'node' && (e.tags?.highway === 'elevator' || e.tags?.elevator === 'yes')).length,\n    wheelchairTagsOnBridges: bridgeWays.filter(w => w.tags.wheelchair).length,\n  },\n  structures,\n};\nconsole.log(JSON.stringify(out));\n","routerDiff":"--- hush/v2-walk-router.mjs\n+++ hush/v2-walk-router.mjs\n@@ -74,7 +74,7 @@\n   get size() { return this.items.length; }\n }\n \n-export function createWalkRouter(graph) {\n+export function createWalkRouter(graph, { crossovers = new Map() } = {}) {\n   const { nodes } = graph;\n   const trees = graph.trees ?? [];\n   const crossingNodes = graph.crossingNodes ?? {};\n@@ -131,7 +131,7 @@\n     }\n     if (!previous.has(goal)) throw new WalkRouteError('No walking route was found between these places.', 'no-route');\n     const steps = [];\n-    for (let node = goal; node !== start; node = previous.get(node).node) steps.unshift({ node, ...previous.get(node) });\n+    for (let node = goal; node !== start; node = previous.get(node).node) steps.unshift({ ...previous.get(node), node });\n     return steps;\n   }\n \n@@ -173,12 +173,24 @@\n       shades.push(Math.round(step.edge.shade * 100) / 100);\n       coordinates.push(to);\n     });\n+    // Footbridges over roads and rail: runs of consecutive segments that lie on the same structure.\n+    // from and to index route.coordinates (segment i joins coordinates[i] and coordinates[i + 1]); at is metres along the route.\n+    const bridgeSpans = [];\n+    let open = null, along = 0;\n+    steps.forEach((step, index) => {\n+      const structure = crossovers.get(step.edge.way);\n+      if (structure && open?.structure === structure) { open.to = index + 1; open.metres += step.edge.length; }\n+      else if (structure) { open = { structure, from: index, to: index + 1, at: Math.round(along), metres: step.edge.length }; bridgeSpans.push(open); }\n+      else open = null;\n+      along += step.edge.length;\n+    });\n+    for (const span of bridgeSpans) span.metres = Math.round(span.metres);\n     instructions.push({ at: Math.round(length), text: 'You have arrived' });\n     // Mapped trees within 20 m of the route, shown as tree icons beside it.\n     const treePoints = trees.filter(tree => coordinates.some(point => metres(tree, point) \u003c= 20)).map(tree => tree.map(round));\n     const merged = instructions.filter((item, index) => index === 0 || item.at - instructions[index - 1].at > 8 || index === instructions.length - 1);\n     return { id, label, metres: Math.round(length), minutes: Math.max(1, Math.ceil(length / 80)), wayIds: [...new Set(steps.map(step => step.edge.way))],\n-      shadePercent: length ? Math.round(100 * shadedLength / length) : 0, crossings, crossingPoints, bridgePoints, treePoints, coordinates,\n+      shadePercent: length ? Math.round(100 * shadedLength / length) : 0, crossings, crossingPoints, bridgePoints, bridgeSpans, treePoints, coordinates,\n       segmentShade: shades, steps: merged };\n   }\n \n"}};
+const BRIDGES = DATA.bridges.structures;
+const ROUTES = DATA.routes;
+const BY_ID = new Map(BRIDGES.map(s => [s.id, s]));
+const CROSSOVERS = BRIDGES.filter(s => s.kind === 'crossover');
+document.getElementById('extract-date').textContent = DATA.bridges.extract ? DATA.bridges.extract.slice(0, 10) : 'an unknown date';
+
+/* ---------- facts, from the generated counts ---------- */
+(function facts() {
+  const c = DATA.bridges.counts, lengths = CROSSOVERS.map(s => s.metres), onRoutes = DATA.usage;
+  const rows = [
+    ['Crossover footbridges', `${c.crossoverStructures} structures made of ${c.crossoverWays} OpenStreetMap ways, ${Math.min(...lengths)} m to ${Math.max(...lengths)} m long`],
+    ['Station and mall links', `${c.linkStructures} more bridge-tagged corridors, not counted as crossovers`],
+    ['Stairs mapped at an end', `${c.crossoversWithStairsMapped} of ${c.crossoverStructures}`],
+    ['Lifts mapped in the extract', `${c.liftsMappedInExtract}`],
+    ['Wheelchair tag on a bridge', `${c.wheelchairTagsOnBridges}`],
+    ['Mapped as covered', `${c.crossoversMappedCovered} of ${c.crossoverStructures}`],
+    ['Used by a place-to-place route', `${onRoutes.structuresUsed} of ${c.crossoverStructures}, across ${onRoutes.pairsUsing} of ${onRoutes.pairs} ordered pairs of the app's 14 places`],
+  ];
+  document.getElementById('facts').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+})();
+
+/* ---------- icons: one stroke style, as in the app ---------- */
+const ic = (p, s = 24, sw = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ICON = {
+  bridge: s => ic('<path d="M3 15h18M4.5 15c2-7 13-7 15 0M9.5 9.8V15M14.5 9.8V15M6 15v4M18 15v4"/>', s),
+  stairs: s => ic('<path d="M4 19h5v-5h5V9h6"/>', s),
+  turn: s => ic('<path d="M9 20V12a3 3 0 0 1 3-3h8M17 5l3 4-3 4"/>'),
+  back: s => ic('<path d="M15 5 8 12l7 7"/>'),
+  check: s => ic('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 24, 2.6),
+  walk: s => ic('<path d="M13 4.5a1.8 1.8 0 1 0 0-.01M9.5 21l1.8-6.2 2.7 1.7V21M8 10.5l2.2-2.5 3.6 1 2.5 2.5"/>'),
+  pause: s => ic('<path d="M8 5v14M16 5v14"/>', 24, 2.6),
+  gps: s => ic('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+};
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- copied from hush/moovit-app.html (as merged in PR #6) ---------- */
+const ll = c => [c[1], c[0]];
+const SHADE_COLOUR = { shade: '#1b8a5a', sun: '#f59e0b', plain: '#1a73e8', walked: '#9aa0a6' };
+const SHADE_WEIGHT = { shade: 9, sun: 10, plain: 9, walked: 9 };
+const ROUTE_CASING = 16, SUN_WALL = 3;
+const mPerLng = lat => 111320 * Math.cos(lat * Math.PI / 180), mPerLat = 110574;
+const metres = (a, b) => Math.hypot((a[0] - b[0]) * mPerLng(a[1]), (a[1] - b[1]) * mPerLat);
+const fmtDist = m => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
+function shadeRuns(coords, shade, startAt = 0, startPt = null) {
+  const runs = [], known = shade.length > 0;
+  for (let k = startAt; k < coords.length - 1; k++) {
+    const kind = !known ? 'plain' : (shade[k] ?? 0) >= .5 ? 'shade' : 'sun';
+    const from = k === startAt && startPt ? startPt : coords[k];
+    if (!runs.length || runs.at(-1).kind !== kind) runs.push({ kind, pts: [from] });
+    runs.at(-1).pts.push(coords[k + 1]);
+  }
+  return runs;
+}
+function routeCum(coords) { const cum = [0]; for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + metres(coords[i - 1], coords[i])); return cum; }
+function pointAt(coords, cum, dist) {
+  const total = cum.at(-1), d = Math.max(0, Math.min(total, dist)); let i = 1;
+  while (i < cum.length - 1 && cum[i] < d) i++;
+  const a = coords[i - 1], b = coords[i], f = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+  return { point: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], index: i };
+}
+const crossText = c => { const safe = c.signals + c.marked; return `${safe} marked or signalised crossing${safe === 1 ? '' : 's'}${c.unmarked ? ` · ${c.unmarked} without markings` : ''}`; };
+function pinIcon(big) {
+  const w = big ? 34 : 26, h = big ? 44 : 34;
+  return L.divIcon({ className: 'gm-pin', iconSize: [w, h], iconAnchor: [w / 2, h],
+    html: `<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big ? '#c5221f' : '#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>` });
+}
+
+/* ---------- ribbonLayers: unchanged from the app ---------- */
+function ribbonLayers(runs, { pane, plain } = {}) {
+  const mk = (run, i, colour, weight, cap) => { const l = L.polyline(run.pts.map(ll), { color: colour, weight, opacity: 1, lineCap: cap, lineJoin: 'round', ...(pane ? { pane } : {}) }); l.runIndex = i; return l; };
+  const fill = run => run.kind === 'plain' && plain ? plain : SHADE_COLOUR[run.kind];
+  return [...runs.map((r, i) => mk(r, i, '#fff', ROUTE_CASING, 'round')),
+    ...runs.map((r, i) => mk(r, i, fill(r), SHADE_WEIGHT[r.kind], 'round')),
+    ...runs.flatMap((r, i) => r.kind === 'sun' ? [mk(r, i, '#fff', SHADE_WEIGHT.sun - 2 * SUN_WALL, 'butt')] : [])];
+}
+
+/* ---------- bridge helpers ---------- */
+const BRIDGE_EDGE = '#1f2933';
+// A span is { structure, from, to, at, metres }. from and to index route.coordinates.
+const spanPoints = (route, span) => route.coordinates.slice(span.from, span.to + 1);
+const structureOf = span => BY_ID.get(span.structure);
+
+/* ---------- Design A: deck and end posts ---------- */
+// Panes: the deck rim sits just under the route ribbon, so the ribbon's white casing and shade fill stay on top of it
+// and only a dark edge shows on each side. Posts and stairs sit above the ribbon. Routes that are not selected use the dim set.
+const BRIDGE_PANES = {
+  deck: { z: 395 }, deckDim: { z: 394, dim: true },
+  stairs: { z: 420 }, posts: { z: 450 },
+};
+function panesFor(selected) {
+  return { deck: selected ? 'deck' : 'deckDim', stairs: selected ? 'stairs' : 'routeDim', posts: selected ? 'posts' : 'routeDim' };
+}
+function deckLayers(route, pane) {
+  return route.bridgeSpans.map(span => L.polyline(spanPoints(route, span).map(ll),
+    { color: BRIDGE_EDGE, weight: ROUTE_CASING + 5, lineCap: 'butt', lineJoin: 'round', pane }));
+}
+function postLayers(route, pane) {
+  return route.bridgeSpans.flatMap(span => [span.from, span.to].map(i =>
+    L.circleMarker(ll(route.coordinates[i]), { radius: 5.5, color: BRIDGE_EDGE, weight: 3, fillColor: '#fff', fillOpacity: 1, pane })));
+}
+
+/* ---------- Zoom rule: one icon when zoomed out, the deck when close ---------- */
+// A footbridge of 20 to 40 m is under 30 px long at route-overview zoom, so a rim and posts cannot be read.
+// Below DECK_MIN_ZOOM each bridge is one icon at its middle. At or above it, the deck, posts and stairs are drawn.
+const DECK_MIN_ZOOM = 17;
+function overviewIcons(route, selected) {
+  return route.bridgeSpans.map(span => L.marker(ll(pointAlong(spanPoints(route, span), span.metres / 2)), {
+    interactive: false, keyboard: false, opacity: selected ? 1 : .6,
+    icon: L.divIcon({ className: 'route-tag', iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="bridge-dot">${ICON.bridge(16)}</div>` }) }));
+}
+// Both sets are built once. A zoom change swaps which one is on the map, so the route is never redrawn.
+function bridgeDetail(map, route, selected = true) {
+  const pane = panesFor(selected);
+  const close = [...deckLayers(route, pane.deck), ...stairLayers(route, pane.stairs), ...postLayers(route, pane.posts), ...(selected ? stairBadges(route) : [])];
+  const far = overviewIcons(route, selected);
+  const show = () => {
+    const near = map.getZoom() >= DECK_MIN_ZOOM;
+    for (const l of close) near ? l.addTo(map) : l.remove();
+    for (const l of far) near ? l.remove() : l.addTo(map);
+  };
+  map.on('zoomend', show);
+  show();
+}
+
+/* ---------- Design B: badge ---------- */
+function pointAlong(points, dist) {
+  const cum = routeCum(points);
+  return pointAt(points, cum, dist).point;
+}
+function badgeMarkers(route) {
+  return route.bridgeSpans.map(span => L.marker(ll(pointAlong(spanPoints(route, span), span.metres / 2)), {
+    interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'route-tag', iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="bridge-badge">${ICON.bridge(16)}<span>${span.metres} m</span></div>` }) }));
+}
+
+/* ---------- Design C: stair treads where stairs are mapped ---------- */
+// Stairs that touch a span end: any mapped stair segment with a point within 6 m of the span's first or last point.
+function stairsAtEnds(route, span) {
+  const ends = [route.coordinates[span.from], route.coordinates[span.to]];
+  return structureOf(span).stairs.filter(stair => stair.line.some(p => ends.some(e => metres(p, e) <= 6)));
+}
+function stairLayers(route, pane) {
+  const opts = { lineCap: 'butt', lineJoin: 'round', pane };
+  return route.bridgeSpans.flatMap(span => stairsAtEnds(route, span).flatMap(stair => {
+    const pts = stair.line.map(ll);
+    return [L.polyline(pts, { ...opts, color: '#fff', weight: ROUTE_CASING - 1 }),
+      L.polyline(pts, { ...opts, color: BRIDGE_EDGE, weight: ROUTE_CASING - 3, dashArray: '1.8 3.4' })];
+  }));
+}
+function stairBadges(route) {
+  return route.bridgeSpans.flatMap(span => stairsAtEnds(route, span).map(stair => L.marker(ll(stair.at), {
+    interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'route-tag', iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="stair-badge">${ICON.stairs(15)}</div>` }) })));
+}
+
+/* ---------- Design D: every crossover as a layer ---------- */
+function allCrossoverLayers(selectedId) {
+  return CROSSOVERS.flatMap(s => {
+    const picked = s.id === selectedId;
+    const lines = s.lines.map(line => line.map(ll));
+    const stairs = s.stairs.map(st => st.line.map(ll));
+    return [
+      ...lines.map(l => L.polyline(l, { color: picked ? '#0b806f' : '#fff', weight: picked ? 14 : 11, lineCap: 'butt' })),
+      ...lines.map(l => L.polyline(l, { color: BRIDGE_EDGE, weight: 7, lineCap: 'butt' })),
+      ...lines.map(l => L.polyline(l, { color: '#fff', weight: 3.5, lineCap: 'butt' })),
+      ...stairs.map(l => L.polyline(l, { color: BRIDGE_EDGE, weight: 8, dashArray: '1.5 3', lineCap: 'butt' })),
+    ];
+  });
+}
+
+/* ---------- words ---------- */
+// The route option line, the turn card and the on-bridge card. Wording never says a bridge has, or lacks, stairs: only that stairs are mapped.
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+function bridgeSummary(route) {
+  const n = route.bridgeSpans.length;
+  if (!n) return '';
+  const stairs = route.bridgeSpans.some(span => stairsAtEnds(route, span).length);
+  return `${plural(n, 'footbridge', 'footbridges')}${stairs ? ', stairs mapped' : ''}`;
+}
+function turnCardText(route, span, metresAway) {
+  const over = structureOf(span).over.slice(0, 2).join(' and ');
+  const stairs = stairsAtEnds(route, span).length;
+  return { title: over ? `Take the footbridge over ${over}` : 'Take the footbridge',
+    sub: `in ${Math.max(5, Math.round(metresAway / 5) * 5)} m · ${span.metres} m long${stairs ? ' · stairs mapped at the ends' : ''}` };
+}
+function onBridgeText(route, span, metresLeft) {
+  const stairs = stairsAtEnds(route, span).length;
+  return { title: 'On the footbridge', sub: `${Math.max(5, Math.round(metresLeft / 5) * 5)} m to the far end${stairs ? ' · stairs mapped' : ''}` };
+}
+
+/* ---------- frames ---------- */
+const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const AREA = [[3.1215, 101.6775], [3.1405, 101.6955]];
+const E = (route, id) => route.id === id;
+function newMap(el, { fit, pad, zoom, center, attrBottom = 0 }) {
+  const map = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false, zoomSnap: .25, fadeAnimation: false, zoomAnimation: false });
+  L.tileLayer(OSM, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  map.createPane('routeDim').style.cssText = 'z-index:399;opacity:.45';
+  el.querySelector('.leaflet-bottom.leaflet-right').style.bottom = attrBottom + 'px';
+  for (const [name, o] of Object.entries(BRIDGE_PANES)) { const el = map.createPane(name); el.style.zIndex = o.z; if (o.dim) el.style.opacity = .45; }
+  if (fit) map.fitBounds(fit, { paddingTopLeft: [pad[0], pad[1]], paddingBottomRight: [pad[2], pad[3]], maxZoom: zoom ?? 18, animate: false });
+  else map.setView(center, zoom, { animate: false });
+  return map;
+}
+// Draws one route the way the app does, plus the chosen bridge design.
+function drawRoute(map, route, { selected = true, design = 'none' } = {}) {
+  const dim = selected ? undefined : 'routeDim';
+  const pane = panesFor(selected);
+  const layers = ribbonLayers(shadeRuns(route.coordinates, route.segmentShade || []), { pane: dim, plain: '#9aa0a6' });
+  if (design === 'A') layers.push(...deckLayers(route, pane.deck), ...postLayers(route, pane.posts));
+  if (design === 'B' && selected) layers.push(...badgeMarkers(route));
+  if (design === 'C') layers.push(...stairLayers(route, pane.stairs));
+  if (design === 'C' && selected) layers.push(...stairBadges(route));
+  for (const l of layers) l.addTo(map);
+  if (design === 'R') bridgeDetail(map, route, selected);
+}
+function endpoints(map, from, to) {
+  L.circleMarker(ll(from.c), { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false }).addTo(map);
+  L.marker(ll(to.c), { icon: pinIcon(true), interactive: false, keyboard: false }).addTo(map);
+}
+// Picks where along each route to put its label so the two boxes are as far apart on screen as the routes allow.
+function spreadLabels(map, a, b) {
+  const px = (r, f) => { const cum = routeCum(r.coordinates); return map.latLngToContainerPoint(ll(pointAt(r.coordinates, cum, cum.at(-1) * f).point)); };
+  let best = { d: -1, fa: .5, fb: .5 };
+  for (let fa = .15; fa <= .85; fa += .05) for (let fb = .15; fb <= .85; fb += .05) {
+    const d = px(a, fa).distanceTo(px(b, fb));
+    if (d > best.d) best = { d, fa, fb };
+  }
+  return best;
+}
+function labelMarker(map, route, selected, side = 'above', at = .5) {
+  const cum = routeCum(route.coordinates), p = pointAt(route.coordinates, cum, cum.at(-1) * at).point;
+  L.marker(ll(p), { interactive: false, keyboard: false, icon: L.divIcon({ className: 'route-tag', iconSize: [0, 0], iconAnchor: [0, 0],
+    html: `<div class="route-label ${route.id === 'usual' ? 'usual ' : ''}${selected ? 'on ' : ''}${side}"><span class="pct">${route.shadePercent}%</span><span><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min</small></span></div>` }) }).addTo(map);
+}
+
+/* UI overlays copied from the app's markup */
+const clockHtml = `<div class="clock" aria-hidden="true"><span>10:41</span><span></span></div>`;
+function routeCardHtml(from, to) {
+  return `<div class="route-card"><span class="iconbtn">${ICON.back()}</span><div class="ends"><div class="end"><span class="dot-you"></span><span>${esc(from)}</span></div><div class="end"><span class="dot-to"></span><span>${esc(to)}</span></div></div></div>`;
+}
+function optionsHtml(rows, sheetH, selectedId, showBridge = false) {
+  const li = r => { const bridge = showBridge ? bridgeSummary(r) : ''; const on = r.id === selectedId;
+    return `<li><div class="opt${on ? ' on' : ''}"><span class="opt-ico">${ICON.walk()}</span><span class="opt-txt"><b>${esc(r.label)}</b><small>${fmtDist(r.metres)} · ${r.shadePercent}% shaded · ${esc(crossText(r.crossings))}</small>${bridge ? `<small class="bridge-line">${ICON.bridge(16)}<span>${esc(bridge)}</span></small>` : ''}</span><span class="opt-time">${r.minutes} min</span>${on ? `<span class="check">${ICON.check()}</span>` : ''}</div></li>`; };
+  return `<section class="sheet" style="height:${sheetH}px"><div class="grab"></div><div class="sheet-body"><h2 class="sheet-title" style="font-family:inherit">Route options</h2><ul class="opts">${rows.map(li).join('')}</ul><div class="start" style="display:grid;place-items:center">Start</div></div></section>`;
+}
+function navHtml({ title, sub, mins, eta, icon }) {
+  return `<div class="navcard"><span class="nav-ico">${icon}</span><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+  <div class="navbar"><div class="navinfo"><b>${mins} min</b><small>${esc(eta)}</small></div><div class="navctl"><span class="round">${ICON.gps()}</span><span class="round">${ICON.pause()}</span><span class="exit">Exit</span></div></div>`;
+}
+
+function mount(host, { id, title, tag, caption, ariaLabel, recommended }) {
+  const fig = document.createElement('figure');
+  fig.className = 'frame';
+  fig.id = 'frame-' + id;
+  fig.innerHTML = `<p class="frame-label">${tag ? `<span class="tag">${tag}</span>` : ''}<span>${esc(title)}</span></p>
+    <div class="phone-wrap${recommended ? ' is-recommended' : ''}" role="img" aria-label="${esc(ariaLabel)}"><div class="phone" inert><div class="frame-map"></div>${clockHtml}<div class="ui"></div></div></div>
+    <figcaption>${caption}</figcaption>`;
+  host.appendChild(fig);
+  return { map: fig.querySelector('.frame-map'), ui: fig.querySelector('.ui') };
+}
+
+/* ---------- option frames: one route, six treatments ---------- */
+const LONG = ROUTES.long, LONG_ROUTE = LONG.shaded, LONG_SPAN = LONG_ROUTE.bridgeSpans[0];
+function optionFrame({ id, title, tag, design, caption, aria, recommended }) {
+  const { map: mapEl, ui } = mount(document.getElementById('option-frames'), { id, title, tag, caption, ariaLabel: aria, recommended });
+  const sheetH = 296;
+  const bounds = L.latLngBounds(spanPoints(LONG_ROUTE, LONG_SPAN).map(ll));
+  const map = newMap(mapEl, { fit: bounds, pad: [60, 190, 60, sheetH + 56], zoom: 18.5, attrBottom: sheetH });
+  drawRoute(map, LONG_ROUTE, { selected: true, design });
+  ui.innerHTML = routeCardHtml('Little India, Jalan Tun Sambanthan', 'Taman Dusun Bandar') + optionsHtml([LONG_ROUTE], sheetH, LONG_ROUTE.id, design === 'R');
+}
+const optionSpec = [
+  { id: 'base', title: 'Today', tag: '', design: 'none',
+    aria: 'Map of the route today. The 87 metre footbridge is drawn the same as a road.',
+    caption: '<b>The bridge is invisible.</b> The ribbon over the footbridge looks the same as the ribbon on the road beneath it. The turn card does say "Take the pedestrian bridge", but the map gives no hint of where it starts.' },
+  { id: 'A', title: 'Deck', tag: 'A', design: 'A',
+    aria: 'Map with the footbridge drawn as a raised deck with a dark rim and a post at each end.',
+    caption: '<b>A dark rim and a post at each end.</b> The ribbon keeps its shade colours inside the rim, so the bridge stays readable as shaded or sunny.<ul><li>Shows exactly where the route leaves the road.</li><li>Blends into dark road casings at low zoom.</li></ul>' },
+  { id: 'B', title: 'Badge', tag: 'B', design: 'B',
+    aria: 'Map with a round badge showing the footbridge length at the middle of the bridge.',
+    caption: '<b>One badge with the length.</b> Cheapest to build and says "87 m" at a glance.<ul><li>Does not show where the bridge starts or ends.</li><li>Competes with the route label on short routes.</li></ul>' },
+  { id: 'C', title: 'Stair ends', tag: 'C', design: 'C',
+    aria: 'Map with stair tread marks and a stairs badge where stairs are mapped at the ends of the footbridge.',
+    caption: '<b>Treads where stairs are mapped.</b> Draws the mapped stair segments as tread marks with a stairs badge.<ul><li>Answers "will I climb?" for the ends that are mapped.</li><li>Missing treads mean "not mapped", not "step-free".</li></ul>' },
+  { id: 'D', title: 'Map layer', tag: 'D', design: 'D',
+    aria: 'Explore map with every footbridge drawn and a card describing the tapped one.',
+    caption: '' },
+  { id: 'R', title: 'Recommended: A and C', tag: 'A+C', design: 'R', recommended: true,
+    aria: 'Map with the footbridge drawn as a deck with end posts, stair treads and badges at the mapped stairs.',
+    caption: '<b>Deck plus mapped stairs.</b> The route reads as a normal ribbon, then rises onto a rimmed deck between two posts. Stairs show only where OpenStreetMap maps them.<ul><li>Dimmed routes keep their decks, so the cost of a route is visible before choosing it.</li></ul>' },
+];
+for (const spec of optionSpec) {
+  if (spec.id === 'D') continue;
+  optionFrame(spec);
+}
+// Frame D is a different screen: Explore with a chip, every crossover, and a card for the tapped one.
+(function frameD() {
+  const spec = optionSpec.find(s => s.id === 'D');
+  const picked = CROSSOVERS.find(s => s.id === 1136521908);
+  const caption = `<b>Every footbridge, route or not.</b> A chip on Explore turns the layer on. Tapping a deck opens a card.<ul><li>Answers "where are the crossovers?" for the whole area.</li><li>Does not help choose a route, and 22 decks make the base map busier at zoom 16.</li></ul>`;
+  const { map: mapEl, ui } = mount(document.getElementById('option-frames'), { id: 'D', title: spec.title, tag: 'D', caption, ariaLabel: spec.aria });
+  const map = newMap(mapEl, { fit: L.latLngBounds(AREA), pad: [10, 150, 10, 250], zoom: 16, attrBottom: 230 });
+  for (const l of allCrossoverLayers(picked.id)) l.addTo(map);
+  const names = picked.over.join(', ');
+  ui.innerHTML = `<div class="searchbar"><div class="search"><img class="hush-logo" src="../hush/assets/hush-icon-navbar.svg" alt="" width="28" height="28"><span>Search here</span></div><div class="avatar">${ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}</div></div>
+    <div class="chiprow"><span class="map-chip" aria-pressed="true">${ICON.bridge(18)}Footbridges <span class="n">${CROSSOVERS.length}</span></span></div>
+    <div class="info-card"><div class="grab"></div><h4>${ICON.bridge(26)}<span>Footbridge over ${esc(names)}</span></h4><p>${picked.metres} m long</p>
+    <dl><dt>Stairs</dt><dd>${picked.stairs.length ? plural(picked.stairs.length, 'stair segment', 'stair segments') + ' mapped' : 'None mapped at either end'}</dd><dt>Lifts and ramps</dt><dd>Not recorded in OpenStreetMap</dd><dt>Roof</dt><dd>${picked.covered ? 'Mapped as covered' : 'Not mapped as covered'}</dd></dl></div>`;
+})();
+
+/* ---------- story frames ---------- */
+const CHOICE = ROUTES.choice;
+function storyRoutes(selectedId) {
+  const sheetH = 330;
+  const all = [CHOICE.shaded, CHOICE.shortest];
+  return { sheetH, all, selected: all.find(r => r.id === selectedId) };
+}
+function storyOptions({ id, title, caption, selectedId, aria }) {
+  const { map: mapEl, ui } = mount(document.getElementById('story-frames'), { id, title, tag: '', caption, ariaLabel: aria });
+  const { sheetH, all, selected } = storyRoutes(selectedId);
+  const pts = all.flatMap(r => r.coordinates.map(ll));
+  const map = newMap(mapEl, { fit: L.latLngBounds(pts), pad: [44, 200, 44, sheetH + 40], zoom: 17, attrBottom: sheetH });
+  for (const r of all) if (r !== selected) drawRoute(map, r, { selected: false, design: 'R' });
+  drawRoute(map, selected, { selected: true, design: 'R' });
+  endpoints(map, CHOICE.from, CHOICE.to);
+  const spread = spreadLabels(map, CHOICE.shaded, CHOICE.shortest);
+  labelMarker(map, CHOICE.shaded, selectedId === 'cool', 'above', spread.fa);
+  labelMarker(map, CHOICE.shortest, selectedId === 'usual', 'below', spread.fb);
+  ui.innerHTML = routeCardHtml(CHOICE.from.name, CHOICE.to.name) + optionsHtml(all, sheetH, selectedId, true);
+}
+storyOptions({ id: 's1', title: '1. The shaded route is selected', selectedId: 'cool',
+  aria: 'Route options with the shaded route selected. The dimmed shortest route shows two footbridge decks.',
+  caption: `<b>No footbridge line on the selected row.</b> The dimmed shortest route still shows its ${CHOICE.shortest.bridgeSpans.length} decks, so the trade is visible before it is chosen.` });
+storyOptions({ id: 's2', title: '2. The shortest route is selected', selectedId: 'usual',
+  aria: 'Route options with the shortest route selected. Its two footbridge decks are drawn at full strength and its row says 2 footbridges, stairs mapped.',
+  caption: `<b>The decks come forward and the row says so.</b> "${bridgeSummary(CHOICE.shortest)}" appears under the route name. It is ${CHOICE.shaded.metres - CHOICE.shortest.metres} m shorter and ${CHOICE.shaded.shadePercent - CHOICE.shortest.shadePercent} points less shaded.` });
+
+function navFrame({ id, title, caption, aria, dist, text, icon }) {
+  const { map: mapEl, ui } = mount(document.getElementById('story-frames'), { id, title, tag: '', caption, ariaLabel: aria });
+  const route = LONG_ROUTE, cum = routeCum(route.coordinates);
+  const at = pointAt(route.coordinates, cum, dist);
+  const map = newMap(mapEl, { center: ll(at.point), zoom: 18, attrBottom: 116 });
+  // Same split as the app's walk: grey behind the walker, ribbon ahead. The deck sits under both.
+  const ahead = shadeRuns(route.coordinates, route.segmentShade, Math.max(0, at.index - 1), at.point);
+  const walked = [...route.coordinates.slice(0, at.index), at.point].map(ll);
+  const pane = panesFor(true);
+  const layers = [...deckLayers(route, pane.deck), L.polyline(walked, { color: '#fff', weight: ROUTE_CASING, lineCap: 'round' }),
+    L.polyline(walked, { color: SHADE_COLOUR.walked, weight: SHADE_WEIGHT.walked, lineCap: 'round' }),
+    ...ribbonLayers(ahead), ...stairLayers(route, pane.stairs), ...postLayers(route, pane.posts), ...stairBadges(route)];
+  for (const l of layers) l.addTo(map);
+  L.marker(ll(at.point), { interactive: false, keyboard: false, icon: L.divIcon({ className: 'gm-pin', iconSize: [44, 62], iconAnchor: [22, 25],
+    html: '<img src="../hush/assets/walker/walk-1.png" alt="" style="width:44px;height:62px;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.45))">' }) }).addTo(map);
+  map.panBy([0, -150], { animate: false });
+  const left = route.metres - dist, mins = Math.ceil(left / 80);
+  ui.innerHTML = navHtml({ ...text, mins, eta: `${fmtDist(left)} · 10:${41 + mins}`, icon });
+}
+navFrame({ id: 's3', title: '3. Before the bridge', dist: LONG_SPAN.at - 55,
+  aria: 'Navigation card saying Take the footbridge over Jalan Tun Sambanthan 4 in 55 metres. The walker is on the road before the deck.',
+  caption: '<b>The card names the road and the distance.</b> The line under it says stairs are mapped at the ends, never that there are none.',
+  icon: ICON.bridge(30), text: turnCardText(LONG_ROUTE, LONG_SPAN, 55) });
+navFrame({ id: 's4', title: '4. On the bridge', dist: LONG_SPAN.at + 38,
+  aria: 'Navigation card saying On the footbridge, 50 metres to the far end. The walker is on the deck.',
+  caption: '<b>The card counts down the deck.</b> The walked part turns grey, the deck stays rimmed. Past the far post the normal turn card returns.',
+  icon: ICON.bridge(30), text: onBridgeText(LONG_ROUTE, LONG_SPAN, LONG_SPAN.at + LONG_SPAN.metres - (LONG_SPAN.at + 38)) });
+
+/* ---------- code blocks: the functions above, verbatim ---------- */
+const show = (id, text) => { document.querySelector('#' + id + ' code').textContent = text; };
+show('code-gen', DATA.code.generator);
+(function colourDiff() {
+  const code = document.querySelector('#code-router code');
+  code.innerHTML = DATA.code.routerDiff.split('\n').map(line => {
+    const cls = line.startsWith('+') && !line.startsWith('+++') ? 'diff-add' : line.startsWith('-') && !line.startsWith('---') ? 'diff-del' : line.startsWith('@@') ? 'diff-hunk' : '';
+    return cls ? `<span class="${cls}">${esc(line)}</span>` : esc(line);
+  }).join('\n');
+})();
+show('code-ribbon', ribbonLayers.toString());
+show('code-deck', ['const BRIDGE_PANES = ' + JSON.stringify(BRIDGE_PANES, null, 2).replace(/"(\w+)":/g, '$1:') + ';', panesFor, deckLayers, postLayers].map(f => String(f)).join('\n\n'));
+show('code-zoom', ['const DECK_MIN_ZOOM = ' + DECK_MIN_ZOOM + ';', overviewIcons, bridgeDetail].map(f => String(f)).join('\n\n'));
+show('code-stairs', [stairsAtEnds, stairLayers, stairBadges].map(f => f.toString()).join('\n\n'));
+show('code-badge', [pointAlong, badgeMarkers].map(f => f.toString()).join('\n\n'));
+show('code-layer', allCrossoverLayers.toString());
+show('code-copy', [plural, bridgeSummary, turnCardText, onBridgeText].map(f => f.toString()).join('\n\n'));
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.copy');
+  if (!b) return;
+  const text = document.getElementById(b.dataset.copy).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const before = b.textContent; b.textContent = 'Copied'; b.classList.add('done');
+    setTimeout(() => { b.textContent = before; b.classList.remove('done'); }, 1600);
+  }, () => { b.textContent = 'Select and copy'; });
+});
+</script>
+<div aria-live="polite" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
+</body>
+</html>

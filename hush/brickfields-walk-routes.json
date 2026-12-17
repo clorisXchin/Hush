@@ -69,21 +69,21 @@
      "type": "marked",
      "at": 490,
      "coordinates": [
-      101.6850087,
-      3.1322511
+      101.6850035,
+      3.1322187
      ]
     },
     {
      "type": "marked",
      "at": 743,
      "coordinates": [
-      101.6837089,
-      3.1306666
+      101.6837164,
+      3.1306681
      ]
     },
     {
      "type": "signals",
-     "at": 812,
+     "at": 803,
      "coordinates": [
       101.6840792,
       3.1302626
@@ -91,7 +91,7 @@
     },
     {
      "type": "signals",
-     "at": 837,
+     "at": 828,
      "coordinates": [
       101.6839769,
       3.1300669
@@ -99,7 +99,7 @@
     },
     {
      "type": "unmarked",
-     "at": 866,
+     "at": 854,
      "coordinates": [
       101.6841187,
       3.1298554
@@ -107,12 +107,9 @@
     }
    ],
    "bridgePoints": [],
+   "bridgeSpans": [],
    "treePoints": [],
    "coordinates": [
-    [
-     101.6865153,
-     3.1341106
-    ],
     [
      101.6865153,
      3.1341106
@@ -344,6 +341,10 @@
     [
      101.6840696,
      3.1291856
+    ],
+    [
+     101.6839915,
+     3.1289663
     ]
    ],
    "segmentShade": [
@@ -409,19 +410,19 @@
    "steps": [
     {
      "at": 0,
-     "text": "Head north on the covered walkway"
+     "text": "Head south on the covered walkway"
     },
     {
      "at": 93,
-     "text": "Continue onto Indoor Walking Corridor"
+     "text": "Turn sharp left onto Indoor Walking Corridor"
     },
     {
      "at": 196,
-     "text": "Continue onto the footpath"
+     "text": "Turn left onto the footpath"
     },
     {
      "at": 215,
-     "text": "Turn left onto the footpath"
+     "text": "Turn right onto the footpath"
     },
     {
      "at": 490,
@@ -432,15 +433,19 @@
      "text": "Cross at the marked crossing"
     },
     {
-     "at": 812,
+     "at": 803,
+     "text": "Cross at the signalised crossing"
+    },
+    {
+     "at": 828,
      "text": "Cross at the signalised crossing"
     },
     {
      "at": 837,
-     "text": "Cross at the signalised crossing"
+     "text": "Turn left onto Jalan Rakyat"
     },
     {
-     "at": 866,
+     "at": 854,
      "text": "Cross with care: there is no marked crossing here"
     },
     {
@@ -480,7 +485,7 @@
    "shadePercent": 29,
    "crossings": {
     "signals": 0,
-    "marked": 3,
+    "marked": 2,
     "unmarked": 0
    },
    "crossingPoints": [
@@ -488,21 +493,13 @@
      "type": "marked",
      "at": 224,
      "coordinates": [
-      101.6873487,
-      3.1327423
-     ]
-    },
-    {
-     "type": "marked",
-     "at": 233,
-     "coordinates": [
       101.6872902,
       3.1326922
      ]
     },
     {
      "type": "marked",
-     "at": 700,
+     "at": 690,
      "coordinates": [
       101.6843015,
       3.1297851
@@ -514,11 +511,12 @@
      "at": 55,
      "metres": 10,
      "coordinates": [
-      101.686681,
-      3.1337636
+      101.686731,
+      3.1336709
      ]
     }
    ],
+   "bridgeSpans": [],
    "treePoints": [
     [
      101.6872464,
@@ -530,10 +528,6 @@
     ]
    ],
    "coordinates": [
-    [
-     101.6865153,
-     3.1341106
-    ],
     [
      101.6865153,
      3.1341106
@@ -709,6 +703,10 @@
     [
      101.6840696,
      3.1291856
+    ],
+    [
+     101.6839915,
+     3.1289663
     ]
    ],
    "segmentShade": [
@@ -760,7 +758,7 @@
    "steps": [
     {
      "at": 0,
-     "text": "Head north on the covered walkway"
+     "text": "Head south on the covered walkway"
     },
     {
      "at": 55,
@@ -768,7 +766,7 @@
     },
     {
      "at": 184,
-     "text": "Bear right onto the covered walkway"
+     "text": "Turn right onto the covered walkway"
     },
     {
      "at": 224,
@@ -776,14 +774,14 @@
     },
     {
      "at": 233,
-     "text": "Cross at the marked crossing"
+     "text": "Bear left onto the road"
     },
     {
      "at": 247,
-     "text": "Bear left onto Jalan Tun Sambanthan"
+     "text": "Bear right onto Jalan Tun Sambanthan"
     },
     {
-     "at": 700,
+     "at": 690,
      "text": "Cross at the marked crossing"
     },
     {

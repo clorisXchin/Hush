@@ -7,7 +7,7 @@
 <title>Hush | Moovit integration</title>
 <link rel="stylesheet" href="./vendor/leaflet.css">
 <style>
-:root{--blue:#1a73e8;--teal:#0b806f;--ink:#202124;--sub:#5f6368;--line:#e8eaed;--red:#ea4335}
+:root{--bridge:#1f2933;--blue:#1a73e8;--teal:#0b806f;--ink:#202124;--sub:#5f6368;--line:#e8eaed;--red:#ea4335}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:#dfe2e6;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
@@ -31,6 +31,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .route-label.usual .pct{color:#fbbf24}
 .route-label b{display:block;font-size:11.5px}
 .route-label small{display:block;font-weight:400;font-size:11px;color:#bdc1c6}
+.bridge-dot{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:var(--bridge);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2.5px #fff,0 2px 6px rgba(0,0,0,.45)}
+.bridge-dot.on{background:var(--teal)}
+.stair-badge{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#fff;color:var(--bridge);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bridge),0 1px 4px rgba(0,0,0,.35)}
+.chiprow{position:absolute;top:116px;left:12px;right:12px;display:flex;gap:8px;z-index:600}
+.map-chip{height:36px;padding:0 14px 0 10px;border-radius:18px;background:#fff;box-shadow:0 1px 5px rgba(32,33,36,.3);display:flex;align-items:center;gap:7px;font-size:14px;font-weight:500;color:#3c4043}
+.map-chip[aria-pressed="true"]{background:#e2f1ed;color:#064d43;box-shadow:0 0 0 1.5px var(--teal),0 1px 5px rgba(32,33,36,.2)}
+.map-chip .n{font-variant-numeric:tabular-nums;color:var(--sub);font-weight:600}
+.info-card{position:absolute;left:0;right:0;bottom:84px;z-index:600;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.14);padding:18px 16px 20px}
+.info-card h4{margin:0 40px 2px 0;font-size:20px;font-weight:500;display:flex;gap:10px;align-items:center}
+.info-card p{margin:0;font-size:14px;color:var(--sub);line-height:1.45}
+.info-card dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0 0;font-size:14px}
+.info-card dt{color:var(--sub)}
+.info-card dd{margin:0}
+.info-close{position:absolute;top:8px;right:8px}
 .leaflet-control-attribution{font-size:9px}
 .status{position:absolute;top:0;left:0;right:0;height:50px;z-index:1000;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 44px;font-size:16px;font-weight:600;pointer-events:none}
 .sicons{display:flex;gap:6px;align-items:center}
@@ -113,6 +127,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .opt-txt{flex:1;min-width:0;display:grid;gap:2px}
 .opt-txt b{font-size:16px;font-weight:500}
 .opt-txt small{font-size:13px;color:var(--sub)}
+.opt-txt small.bridge-line{display:flex;align-items:center;gap:6px;color:var(--bridge);font-weight:600}
+.opt-txt small.bridge-line svg{flex:none}
 .opt-time{font-size:16px;color:var(--sub)}
 .opt.on .opt-txt b,.opt.on .opt-time,.opt.on .opt-ico{color:var(--teal)}
 .opt .check{flex:none;color:var(--teal)}
@@ -257,10 +273,12 @@ const I={
  gps:ic('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
  g:'<img class="hush-logo" src="./assets/hush-icon-navbar.svg" width="28" height="28" alt="" aria-hidden="true">',
 };
+const ICO_BRIDGE=sz=>ic('<path d="M3 15h18M4.5 15c2-7 13-7 15 0M9.5 9.8V15M14.5 9.8V15M6 15v4M18 15v4"/>',sz);
+const ICO_STAIRS=sz=>ic('<path d="M4 19h5v-5h5V9h6"/>',sz);
 const TABS=[['explore','Explore',I.pin],['you','You',I.book],['contribute','Contribute',I.plus]];
 
 const S={fromId:null,pickFor:null,pickAt:null,pickPoint:null,screen:'explore',sheetScreen:null,sheetH:200,query:'',cat:'All',placeId:null,destId:null,mode:'walk',
- saved:new Set(loadSaved()),pos:HERE,navWatch:null,frameKey:null,remote:{},sending:false,submitError:''};
+ bridgeLayer:false,bridgeId:null,saved:new Set(loadSaved()),pos:HERE,navWatch:null,frameKey:null,remote:{},sending:false,submitError:''};
 function loadSaved(){try{return JSON.parse(localStorage.getItem('gm-saved')||'[]');}catch(e){return [];}}
 function persistSaved(){try{localStorage.setItem('gm-saved',JSON.stringify([...S.saved]));}catch(e){}}
 
@@ -315,7 +333,80 @@ function ribbonLayers(runs,{pane,plain}={}){
   ...runs.flatMap((r,i)=>r.kind==='sun'?[mk(r,i,'#fff',SHADE_WEIGHT.sun-2*SUN_WALL,'butt')]:[])];}
 function drawShadedRoute(route,selected){
  const layers=ribbonLayers(shadeRuns(route.coordinates,route.segmentShade||[]),selected?{}:{pane:'routeDim',plain:'#9aa0a6'});
- for(const l of layers)routeLines.push(l.addTo(map));}
+ for(const l of layers)routeLines.push(l.addTo(map));
+ routeLines.push(routeBridges(route,selected));}
+// ---- Footbridges ----
+// Footbridges over roads and railways come from brickfields-bridges.json (scripts/build-bridges.mjs, from the same OpenStreetMap extract
+// as the street graph). The router reports where a route crosses one (route.bridgeSpans). Stairs are mapped on the stair segments
+// beside a bridge, so the app says "stairs mapped" and never claims a bridge has, or lacks, stairs or a lift.
+const BRIDGE_EDGE='#1f2933',DECK_MIN_ZOOM=17,LAYER_DECK_MIN_ZOOM=16,BRIDGE_ALERT_M=60;
+// Panes: the deck rim sits just under the route ribbon, so the ribbon's white casing and fill stay on top and only a dark edge shows.
+// Stairs and end posts sit above it. Routes that are not selected use the dimmed set.
+for(const [name,z,dim] of [['deck',395],['deckDim',394,true],['stairs',420],['posts',450]]){const pane=map.createPane(name);pane.style.zIndex=z;if(dim)pane.style.opacity=.45;}
+let bridgeById=new Map(),bridgeLoad=null;
+function loadBridges(){
+ if(!bridgeLoad)bridgeLoad=fetch('./brickfields-bridges.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})
+  .then(b=>{bridgeById=new Map(b.structures.filter(x=>x.kind==='crossover').map(x=>[x.id,x]));return b;}).catch(()=>{bridgeLoad=null;return null;});
+ return bridgeLoad;}
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+const structureOf=span=>bridgeById.get(span.structure);
+const spanPoints=(route,span)=>route.coordinates.slice(span.from,span.to+1);
+function pointAlong(points,dist){const r={coordinates:points};return pointAt(r,routeCum(r),dist).point;}
+const tagMarker=(c,html,opacity=1)=>L.marker(ll(c),{interactive:false,keyboard:false,opacity,icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],html})});
+// Stairs that touch an end of a span: any mapped stair segment with a point within 6 m of the span's first or last point.
+function stairsAtEnds(route,span){const st=structureOf(span);if(!st)return[];
+ const ends=[route.coordinates[span.from],route.coordinates[span.to]];
+ return st.stairs.filter(stair=>stair.line.some(p=>ends.some(e=>metres(p,e)<=6)));}
+// Deck, end posts and stair treads for each footbridge on a route. Below DECK_MIN_ZOOM a footbridge of 20 to 40 m is under 30 px long,
+// so each one is a single icon instead. Both sets are built once and a zoom change swaps which is on the map.
+function routeBridges(route,selected){
+ const spans=(route.bridgeSpans||[]).filter(span=>structureOf(span));
+ const pane={deck:selected?'deck':'deckDim',stairs:selected?'stairs':'routeDim',posts:selected?'posts':'routeDim'};
+ const stairLines=span=>stairsAtEnds(route,span).map(stair=>stair.line.map(ll));
+ const close=[
+  ...spans.map(span=>L.polyline(spanPoints(route,span).map(ll),{interactive:false,color:BRIDGE_EDGE,weight:ROUTE_CASING+5,lineCap:'butt',lineJoin:'round',pane:pane.deck})),
+  ...spans.flatMap(span=>stairLines(span).flatMap(pts=>{const o={interactive:false,lineCap:'butt',lineJoin:'round',pane:pane.stairs};
+   return[L.polyline(pts,{...o,color:'#fff',weight:ROUTE_CASING-1}),L.polyline(pts,{...o,color:BRIDGE_EDGE,weight:ROUTE_CASING-3,dashArray:'1.8 3.4'})];})),
+  ...spans.flatMap(span=>[span.from,span.to].map(i=>L.circleMarker(ll(route.coordinates[i]),{interactive:false,radius:5.5,color:BRIDGE_EDGE,weight:3,fillColor:'#fff',fillOpacity:1,pane:pane.posts}))),
+  ...(selected?spans.flatMap(span=>stairsAtEnds(route,span).map(stair=>tagMarker(stair.at,`<div class="stair-badge">${ICO_STAIRS(15)}</div>`))):[])];
+ const far=spans.map(span=>tagMarker(pointAlong(spanPoints(route,span),span.metres/2),`<div class="bridge-dot">${ICO_BRIDGE(16)}</div>`,selected?1:.6));
+ return zoomSwap(close,far,DECK_MIN_ZOOM);}
+// Puts the detailed layers on the map at or above minZoom and the overview layers below it. remove() takes both off and stops listening.
+function zoomSwap(close,far,minZoom){
+ const show=()=>{const near=map.getZoom()>=minZoom;for(const l of close)near?l.addTo(map):l.remove();for(const l of far)near?l.remove():l.addTo(map);};
+ map.on('zoomend',show);show();
+ return{remove(){map.off('zoomend',show);for(const l of [...close,...far])l.remove();}};}
+// The Explore layer: every footbridge over a road or railway, route or not. Tapping one opens a card.
+const bridgeName=st=>st.over.length?`Footbridge over ${st.over.slice(0,2).join(' and ')}`:'Footbridge';
+function allBridges(){
+ const mid=st=>{const line=[...st.lines].sort((a,b)=>routeCum({coordinates:b}).at(-1)-routeCum({coordinates:a}).at(-1))[0],r={coordinates:line};return pointAt(r,routeCum(r),routeCum(r).at(-1)/2).point;};
+ const close=[],far=[];
+ for(const st of bridgeById.values()){
+  const picked=st.id===S.bridgeId,tap=()=>selectBridge(st.id),lines=st.lines.map(line=>line.map(ll));
+  const o={interactive:false,lineCap:'butt',lineJoin:'round'};
+  close.push(...lines.map(l=>L.polyline(l,{...o,color:picked?'#0b806f':'#fff',weight:picked?14:11})),
+   ...lines.map(l=>L.polyline(l,{...o,color:BRIDGE_EDGE,weight:7})),
+   ...lines.map(l=>L.polyline(l,{...o,color:'#fff',weight:3.5})),
+   ...st.stairs.map(x=>L.polyline(x.line.map(ll),{...o,color:BRIDGE_EDGE,weight:8,dashArray:'1.5 3'})),
+   // A wide invisible line on top, so a thumb can hit a 7 px deck.
+   ...lines.map(l=>L.polyline(l,{color:'#000',weight:26,opacity:0,lineCap:'round',bubblingMouseEvents:false}).on('click',tap)));
+  far.push(L.marker(ll(mid(st)),{keyboard:true,title:bridgeName(st),icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],html:`<div class="bridge-dot${picked?' on':''}">${ICO_BRIDGE(16)}</div>`})}).on('click',tap));}
+ return zoomSwap(close,far,LAYER_DECK_MIN_ZOOM);}
+function selectBridge(id){S.bridgeId=id;render();}
+function bridgeCard(st){
+ return `<section class="info-card" aria-label="${esc(bridgeName(st))}"><button type="button" class="iconbtn info-close" data-act="closeBridge" aria-label="Close">${I.close}</button>
+ <h4>${ICO_BRIDGE(26)}<span>${esc(bridgeName(st))}</span></h4><p>${st.metres} m long</p>
+ <dl><dt>Stairs</dt><dd>${st.stairs.length?plural(st.stairs.length,'stair segment','stair segments')+' mapped':'None mapped at either end'}</dd><dt>Lifts and ramps</dt><dd>Not recorded in OpenStreetMap</dd><dt>Roof</dt><dd>${st.covered?'Mapped as covered':'Not mapped as covered'}</dd></dl></section>`;}
+// The route option line, the turn card and the on-bridge card.
+function bridgeSummary(route){
+ const spans=(route.bridgeSpans||[]).filter(span=>structureOf(span));if(!spans.length)return'';
+ return `${plural(spans.length,'footbridge','footbridges')}${spans.some(span=>stairsAtEnds(route,span).length)?', stairs mapped':''}`;}
+function turnCardText(route,span,metresAway){
+ const over=structureOf(span).over.slice(0,2).join(' and '),stairs=stairsAtEnds(route,span).length;
+ return{title:over?`Take the footbridge over ${over}`:'Take the footbridge',
+  sub:`in ${Math.max(5,Math.round(metresAway/5)*5)} m · ${span.metres} m long${stairs?' · stairs mapped at the ends':''}`};}
+function onBridgeText(route,span,metresLeft){
+ return{title:'On the footbridge',sub:`${Math.max(5,Math.round(metresLeft/5)*5)} m to the far end${stairsAtEnds(route,span).length?' · stairs mapped':''}`};}
 // Route name, distance, time and shade, placed at the midpoint of the route. side ('above' or 'below') sets where the box sits relative to that point.
 function routeMidpoint(route){const cum=routeCum(route);return pointAt(route,cum,cum.at(-1)/2).point;}
 function routeLabelMarker(route,selected,side='above'){
@@ -328,6 +419,7 @@ function syncMap(){
  routeLines.forEach(l=>l.remove());routeLines=[];
  const s=S.screen;
  if(['search','you','contribute','report-kind','report-pin','report-done','pick','pick-map'].includes(s))return;
+ if(s==='explore'&&S.bridgeLayer&&bridgeById.size)routeLines.push(allBridges());
  const shown=s==='explore'?PLACES:[byId(s==='place'?S.placeId:S.destId)];
  for(const p of shown){if(!p)continue;const selected=p.id===S.placeId||p.id===S.destId;
   const m=L.marker(ll(p.c),{icon:pinIcon(selected),keyboard:false,title:p.name}).addTo(map);
@@ -383,8 +475,9 @@ const searchBar=()=>`<div class="searchbar"><button type="button" class="search"
 const VIEWS={
  explore(){
   const sorted=[...PLACES].sort(nearFirst);
-  return `${searchBar()}<button type="button" class="locbtn" data-act="locate" aria-label="Show my location">${I.locate}</button>
-  <section class="sheet tabbed" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body"><h2 class="sheet-title">Nearby</h2><ul class="rows">${sorted.map(rowHtml).join('')}</ul></div></section>${tabsHtml('explore')}`;
+  const bridge=S.bridgeLayer&&S.bridgeId?bridgeById.get(S.bridgeId):null;
+  return `${searchBar()}<div class="chiprow"><button type="button" class="map-chip" data-act="bridges" aria-pressed="${S.bridgeLayer}">${ICO_BRIDGE(18)}Footbridges${bridgeById.size?` <span class="n">${bridgeById.size}</span>`:''}</button></div><button type="button" class="locbtn" data-act="locate" aria-label="Show my location">${I.locate}</button>
+  ${bridge?bridgeCard(bridge):`<section class="sheet tabbed" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body"><h2 class="sheet-title">Nearby</h2><ul class="rows">${sorted.map(rowHtml).join('')}</ul></div></section>`}${tabsHtml('explore')}`;
  },
  search(){
   return `<section class="page"><div class="topbar"><button type="button" class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><input id="q" class="field" type="search" placeholder="Search here" aria-label="Search places" value="${esc(S.query)}" autocomplete="off"></div>
@@ -396,7 +489,7 @@ const VIEWS={
   <div class="ph"><div><h2>${esc(p.name)}</h2><p>${esc(p.cat)} · ${fmtDist(metres(S.pos,p.c))} away</p></div>
    <div class="ph-btns">${p.custom?'':`<button type="button" class="iconbtn" data-act="save" aria-pressed="${saved}" aria-label="${saved?'Remove from saved':'Save place'}">${saved?I.bookFill:I.book}</button>`}<button type="button" class="iconbtn" data-act="share" aria-label="Share">${I.share}</button><button type="button" class="iconbtn" data-act="close" aria-label="Close">${I.close}</button></div></div>
   <div class="actions"><button type="button" class="pill primary" data-act="directions"${inBounds(p.c)?'':' disabled'}>${I.turn}<span>Directions</span></button>${p.custom?'':`<button type="button" class="pill" data-act="save" aria-pressed="${saved}">${saved?I.bookFill:I.book}<span>${saved?'Saved':'Save'}</span></button>`}<button type="button" class="pill" data-act="share">${I.share}<span>Share</span></button></div>
-  ${inBounds(p.c)?'':'<p class="route-error">Outside the walking-route area. Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>'}
+  ${inBounds(p.c)?'':'<p class="route-error">Outside the walking-route area. Walking routes cover Brickfields and KL Sentral only.</p>'}
   <h3>Details</h3><dl class="kv"><dt>Category</dt><dd>${esc(p.cat)}</dd>${p.lines?`<dt>Lines</dt><dd class="lbadges">${lineBadges(p)}</dd>`:''}<dt>Coordinates</dt><dd>${p.c[1].toFixed(5)}, ${p.c[0].toFixed(5)}</dd></dl>
   <a class="link" href="${osmUrl(p)}" target="_blank" rel="noopener">View on OpenStreetMap</a>
   </div></section>`;
@@ -495,7 +588,7 @@ function syncPick(){const pin=$('#pin');if(S.screen!=='pick-map'||!pin)return;
  const near=nearestRoad(S.pickPoint);
  setText('#pm-name',near&&near.distance<=75?`Pin near ${near.name}`:'Dropped pin');
  const out=!inBounds(S.pickPoint),ok=$('[data-act="pickMapOk"]');
- setText('#pm-help',out?'Outside the walking-route area. Move the pin inside the dashed outline.':`${S.pickPoint[1].toFixed(5)}, ${S.pickPoint[0].toFixed(5)}`);
+ setText('#pm-help',out?'Outside the walking-route area. Move the pin back into Brickfields or KL Sentral.':`${S.pickPoint[1].toFixed(5)}, ${S.pickPoint[0].toFixed(5)}`);
  if(ok)ok.disabled=out;}
 function applyEnd(id){if(S.pickFor==='from')S.fromId=id;else S.destId=id;S.screen='route';loadRoutes(byId(S.destId));}
 function renderResults(){
@@ -506,19 +599,19 @@ function renderResults(){
  const list=PLACES.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!q||(p.name+' '+p.cat).toLowerCase().includes(q)))
    .sort(nearFirst);
  results.innerHTML=(list.length?`<ul class="rows">${list.map(rowHtml).join('')}</ul>`:'<div class="empty"><b>No places match</b><p>Try another name or category.</p></div>')+
-   `<p class="note-foot">Results come from the ${PLACES.length} places in this version. Tap the map inside the dashed outline to drop a pin anywhere else.</p>`;
+   `<p class="note-foot">Results come from the ${PLACES.length} places in this version. Tap the map in Brickfields or KL Sentral to drop a pin anywhere else.</p>`;
 }
 
 // Walking routes between any two points inside the Brickfields routing area (v2-route-plan.mjs). Routing runs here, in the
-// browser, on the Brickfields street graph (v2-walk-router.mjs): no key and no server call. Outside the dashed outline
-// on the map there are no routes, and the app says so.
+// browser, on the Brickfields street graph (v2-walk-router.mjs): no key and no server call. Outside the Brickfields and KL Sentral area
+// there are no routes, and the app says so.
 const routeState={key:'',status:'idle',routes:[],source:'',error:'',retry:false,token:0};
 let planModule=null,routerLoad=null;
 const planLoad=()=>planModule||(planModule=import('./v2-route-plan.mjs'));
 // The street graph (660 KB) loads on the first route.
 function loadRouter(){
- if(!routerLoad)routerLoad=Promise.all([import('./v2-walk-router.mjs'),fetch('./brickfields-walk-graph.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})])
-  .then(([m,g])=>m.createWalkRouter(g)).catch(()=>{routerLoad=null;return null;});
+ if(!routerLoad)routerLoad=Promise.all([import('./v2-walk-router.mjs'),fetch('./brickfields-walk-graph.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();}),loadBridges()])
+  .then(([m,g,b])=>m.createWalkRouter(g,{crossovers:m.crossoverIndex(b)})).catch(()=>{routerLoad=null;return null;});
  return routerLoad;}
 async function loadRoutes(p){
  const token=++routeState.token,o=originPlace();
@@ -534,19 +627,19 @@ function crossText(c){const safe=c.signals+c.marked;return `${safe} marked or si
 function routeSub(r){return [fmtDist(r.metres),r.shadePercent!=null?`${r.shadePercent}% shaded`:'',r.crossings?crossText(r.crossings):'',r.shadiest?'Shadiest option':''].filter(Boolean).join(' · ');}
 function routeOptionsHtml(p){
  const st=routeState.key===routeKey(p)?routeState:{status:'idle'},real=walkRoutes(p),d=metres(originPlace().c,p.c),opts=[];
- for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:routeSub(r),time:`${r.minutes} min`});
+ for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:routeSub(r),bridge:bridgeSummary(r),time:`${r.minutes} min`});
  for(const m of MODES.slice(1))opts.push({key:m.id,label:m.label,icon:m.icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,m)} min`});
  // Nothing is selected while walking routes are still loading.
  const loading=st.status==='loading'||st.status==='idle';
  const sel=loading?'':(opts.some(o=>o.key===S.mode)?S.mode:opts[0].key);S.mode=sel;
  const note=loading?'<p class="route-note" role="status">Finding walking routes…</p>'
   :st.status==='error'?`<p class="route-error" role="alert">${esc(st.error)}</p>${st.retry?'<button type="button" class="pill" data-act="retryRoutes">Try again</button>':'<p class="route-note">Tap the start or the destination above to change it.</p>'}`:'';
- return `${note}<ul class="opts">${opts.map(o=>{const on=o.key===sel;return `<li><button type="button" class="opt${on?' on':''}" data-mode="${esc(o.key)}" aria-pressed="${on}"><span class="opt-ico">${ic(o.icon,24,2)}</span><span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></span><span class="opt-time">${o.time}</span>${on?`<span class="check">${I.check}</span>`:''}</button></li>`;}).join('')}</ul>`;
+ return `${note}<ul class="opts">${opts.map(o=>{const on=o.key===sel;return `<li><button type="button" class="opt${on?' on':''}" data-mode="${esc(o.key)}" aria-pressed="${on}"><span class="opt-ico">${ic(o.icon,24,2)}</span><span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small>${o.bridge?`<small class="bridge-line">${ICO_BRIDGE(16)}<span>${esc(o.bridge)}</span></small>`:''}</span><span class="opt-time">${o.time}</span>${on?`<span class="check">${I.check}</span>`:''}</button></li>`;}).join('')}</ul>`;
 }
 function routeFootHtml(p){
  const st=routeState.key===routeKey(p)?routeState:{status:'idle'};
- if(st.status!=='ready')return '<p class="note-foot">Walking routes cover Brickfields and KL Sentral, inside the dashed outline on the map.</p>';
- return '<p class="note-foot">Routes follow streets and paths mapped on OpenStreetMap, © OpenStreetMap contributors, inside the dashed outline. Shade is estimated from mapped trees, covered walkways and buildings, not measured. Drive and Transit times are straight-line estimates.</p>';}
+ if(st.status!=='ready')return '<p class="note-foot">Walking routes cover Brickfields and KL Sentral only.</p>';
+ return '<p class="note-foot">Routes follow streets and paths mapped on OpenStreetMap, © OpenStreetMap contributors. Shade is estimated from mapped trees, covered walkways and buildings, not measured. Drive and Transit times are straight-line estimates.</p>';}
 
 // Step 3: street problem reports, saved in this browser. Nothing is sent to the council yet.
 const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
@@ -652,7 +745,7 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
 
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
 const WALK_M_PER_MIN=95;
-let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[],walkIndex=-1;
+let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkBridge=null,walkLayers=[],walkIndex=-1;
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
  while(i<cum.length-1&&cum[i]<d)i++;
@@ -711,15 +804,17 @@ function startWalk(route){stopWalk();
  const cum=routeCum(route),scale=cum.at(-1)/(route.metres||cum.at(-1));
  // The step distances in the data use the route's own metre count, so scale them to the drawn line.
  walk={route:{...route,steps:route.steps.map(s=>({...s,at:s.at*scale}))},cum,total:cum.at(-1),dist:0,
-  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,headingTarget:segmentHeading(route,1),shown:segmentHeading(route,1),point:null,bearingSet:null,step:null};
+  playing:true,gps:false,gpsWatch:null,gpsTarget:null,arrived:false,headingTarget:segmentHeading(route,1),shown:segmentHeading(route,1),point:null,bearingSet:null,step:null,scale};
  walkMarker=L.marker(ll(route.coordinates[0]),{icon:walkerIcon(),interactive:false,keyboard:false}).addTo(map);
  walkLabel=routeLabelMarker(route,true).addTo(map);
+ walkBridge=routeBridges(route,true);
  walkTimer=setInterval(walkTick,250);startWalkFrames();}
 function stopWalk(){stopCompass();stopWalkFrames();if(walkTimer!=null){clearInterval(walkTimer);walkTimer=null;}
  if(walk&&walk.gpsWatch!=null)navigator.geolocation.clearWatch(walk.gpsWatch);
  walk=null;if(walkMarker){walkMarker.remove();walkMarker=null;}
  map.setBearing(0);
  if(walkLabel){walkLabel.remove();walkLabel=null;}
+ if(walkBridge){walkBridge.remove();walkBridge=null;}
  walkLayers.forEach(l=>l.remove());walkLayers=[];}
 function walkTick(){if(!walk||walk.arrived)return;
  if(walk.gps){if(walk.gpsTarget!=null)walk.dist+=(walk.gpsTarget-walk.dist)*0.3;}
@@ -737,8 +832,14 @@ function updateWalk(){if(!walk||walk.arrived)return;const {route,cum,total}=walk
  drawWalkLayers(at);
  const nextIdx=route.steps.findIndex(s=>s.at>d+3);
  const next=nextIdx>=0?route.steps[nextIdx]:route.steps.at(-1);
- setText('#w-next',next.text);
- setText('#w-dist',nextIdx>=0?`in ${Math.max(5,Math.round((next.at-d)/5)*5)} m`:'');
+ // The card names a footbridge from BRIDGE_ALERT_M before it, unless a turn comes first, and counts it down while the walker is on it.
+ let title=next.text,sub=nextIdx>=0?`in ${Math.max(5,Math.round((next.at-d)/5)*5)} m`:'',onBridge=false;
+ const span=(route.bridgeSpans||[]).find(b=>structureOf(b)&&d<(b.at+b.metres)*walk.scale);
+ if(span){const start=span.at*walk.scale,end=(span.at+span.metres)*walk.scale;
+  if(d>=start){({title,sub}=onBridgeText(route,span,end-d));onBridge=true;}
+  else if(start-d<=BRIDGE_ALERT_M&&(nextIdx<0||next.at>=start-1)){({title,sub}=turnCardText(route,span,start-d));onBridge=true;}}
+ setText('#w-next',title);setText('#w-dist',sub);
+ const ico=$('#w-ico'),kind=onBridge?'bridge':'turn';if(ico&&ico.dataset.kind!==kind){ico.dataset.kind=kind;ico.innerHTML=onBridge?ICO_BRIDGE(30):I.turn;}
  const remaining=Math.max(0,total-d),mins=Math.max(1,Math.ceil(remaining/WALK_M_PER_MIN));
  setText('#w-min',`${mins} min`);
  setText('#w-sub',`${fmtDist(remaining)} · ${clock(new Date(Date.now()+remaining/WALK_M_PER_MIN*60000))}`);}
@@ -770,7 +871,7 @@ function updateWalkControls(){if(!walk)return;const g=$('[data-act="walkGps"]'),
 function walkNavHtml(){
  if(walk.arrived)return `<div class="navcard"><span class="nav-ico">${I.check}</span><div><b>You have arrived</b><small>${esc(walk.route.label)}</small></div></div>
  <div class="navbar"><div class="navinfo"><b>Arrived</b><small>${fmtDist(walk.route.metres)} walked${walk.route.shadePercent!=null?` · ${walk.route.shadePercent}% shaded`:''}</small></div><button type="button" class="exit" data-act="exit">Done</button></div>`;
- return `<div class="navcard"><span class="nav-ico">${I.turn}</span><div><b id="w-next">Starting…</b><small id="w-dist"></small></div></div>
+ return `<div class="navcard"><span class="nav-ico" id="w-ico">${I.turn}</span><div><b id="w-next">Starting…</b><small id="w-dist"></small></div></div>
  <div class="navbar"><div class="navinfo"><b id="w-min">–</b><small id="w-sub"></small></div>
  <div class="navctl"><button type="button" class="round" data-act="walkGps" aria-pressed="${walk.gps}" aria-label="Follow my GPS location">${I.gps}</button><button type="button" class="round" data-act="walkPlay" aria-label="${walk.playing?'Pause walk':'Resume walk'}">${walk.playing?I.pause:I.play}</button><button type="button" class="exit" data-act="exit">Exit</button></div></div>`;
 }
@@ -788,8 +889,8 @@ function render(){
  if(s==='pick'){renderPick();const q=$('#pq');if(q)q.focus();}
  if(s==='search'){renderResults();const q=$('#q');if(q)q.focus();}
 }
-function go(screen){S.screen=screen;render();}
-function openPlace(id){S.placeId=id;S.screen='place';render();}
+function go(screen){S.screen=screen;S.bridgeId=null;render();}
+function openPlace(id){S.placeId=id;S.bridgeId=null;S.screen='place';render();}
 
 function toggleSave(){const id=S.placeId||S.destId;if(!id)return;
  if(S.saved.has(id)){S.saved.delete(id);toast('Removed from saved');}else{S.saved.add(id);toast('Saved');}
@@ -819,6 +920,8 @@ const ACT={
  close(){go('explore');},
  account(){toast('Sign-in is not available in this version');},
  locate(){map.setView(ll(S.pos),16);},
+ bridges(){S.bridgeLayer=!S.bridgeLayer;S.bridgeId=null;render();if(S.bridgeLayer)loadBridges().then(()=>{if(S.screen==='explore'&&S.bridgeLayer)render();});},
+ closeBridge(){S.bridgeId=null;render();},
  save:toggleSave,
  share,
  directions(){S.destId=S.placeId;if(S.fromId===S.destId)S.fromId=null;S.screen='route';loadRoutes(byId(S.destId));},
