@@ -2,15 +2,10 @@
 import { sheetModel, sheetPages, SHEET_W, SHEET_H } from './v2-plan-sheet.mjs';
 import { shadeCases } from './v2-shade-compare.mjs';
 import { siteFromMap, localSite } from './v2-site.mjs';
-import { planLayout } from './v2-plan-layout.mjs';
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const proposalId = params.get('proposal');
 const requestedVersion = params.get('version');
-// Or a plan from the planner's plan dialog that is not saved yet: the street and the plan chosen there.
-const roadId = params.get('road');
-const planId = params.get('plan');
-const budget = Number(params.get('budget')) || 15000;
 let model = null;
 function say(message, isError = false) {
   const box = $('status');
@@ -67,31 +62,16 @@ async function openSavedVersion() {
   $('back-planner').href = `./v2-map.html?portal=brickfields&street=${encodeURIComponent(proposal.road_id || plan.street)}`;
   ready(`Plan sheet · ${plan.street} · version ${selected.version} | Hush`);
 }
-// A plan from the plan dialog: laid out here by the same placement code a saved proposal uses.
-async function openUnsavedPlan() {
-  const mapResponse = await fetch('./brickfields-map.json');
-  if (!mapResponse.ok) throw Error('Brickfields map data unavailable');
-  const data = await mapResponse.json();
-  const road = data.roads.find(item => String(item.id) === roadId);
-  if (!road || !['a', 'b', 'c'].includes(planId)) throw Error('Unknown street or plan');
-  const layout = planLayout(road, planId, siteFromMap(data), { budget });
-  if (!layout.ok) { say(layout.reason === 'outside' ? 'This street is outside the Brickfields planning area, so no plan sheet can be drawn.'
-    : 'No spot on this street passes the placement rules for trees, so no plan sheet can be drawn.', true); return; }
-  model = sheetModel(layout.plan, data, { shade: shadeFor(layout.plan, data), printedAt: printedAt() });
-  $('back-3d').hidden = true;
-  $('back-planner').href = `./v2-map.html?portal=brickfields&street=${encodeURIComponent(road.id)}`;
-  ready(`Plan sheet · ${road.name} · ${model.plan_label} | Hush`);
-}
 async function init() {
-  if (!proposalId && !(roadId && planId)) {
-    say('Open a plan sheet from a saved proposal, or from a plan in the planner. The Implementation view lists saved proposals.', true);
+  if (!proposalId) {
+    say('Open a plan sheet from a saved proposal. The Implementation view lists them.', true);
     return;
   }
   try {
-    if (proposalId) await openSavedVersion(); else await openUnsavedPlan();
+    await openSavedVersion();
   } catch (error) {
     console.error(error);
-    say('This plan sheet could not be loaded. Check the link, or open it again from the planner.', true);
+    say('This plan sheet could not be loaded. Check the link, or open it again from the Implementation view.', true);
   }
 }
 init();

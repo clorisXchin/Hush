@@ -540,7 +540,7 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .plan-check-growth button{min-height:38px;padding:7px 10px;border:0;background:#fff;color:#173029;font:800 12.5px "Figtree","Segoe UI",sans-serif;cursor:pointer}
 .plan-check-growth button+button{border-left:1px solid #d3ddd5}
 .plan-check-growth button[aria-pressed=true]{background:#0b715c;color:#fff}
-.plan-check-growth button:focus-visible,.plan-sheet-open:focus-visible,.plan-check-hour input:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
+.plan-check-growth button:focus-visible,.plan-check-hour input:focus-visible{outline:3px solid #0b715c;outline-offset:2px}
 .plan-check-sentence{margin:0;color:#173029;font-size:12.5px;line-height:1.45}
 .plan-check-bars{display:grid;gap:7px}
 .pc-bar{display:grid;grid-template-columns:116px 1fr 46px;gap:8px;align-items:center;color:#52665b;font-size:12px;font-weight:700}
@@ -594,8 +594,6 @@ ul.proposal-costs{margin:0 0 8px;padding-left:18px;font-size:12px;color:#52665b}
 .plan-check .m-scale text,.plan-check .m-north text{fill:#173029;font:700 10.5px "Figtree","Segoe UI",sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .plan-check .m-north path{fill:#173029}
 /* plan sheet panel */
-.plan-sheet-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px}
-.plan-sheet-open{color:#0b715c;font-size:13px;font-weight:800;text-underline-offset:3px}
 .plan-sheet-scroll{overflow-x:auto;padding-bottom:4px}
 .plan-sheet-fit{position:relative;overflow:hidden;margin:0 auto}
 .plan-sheet-fit .sheet{position:absolute;left:0;top:0;transform-origin:0 0}

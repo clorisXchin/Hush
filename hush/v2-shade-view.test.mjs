@@ -7,7 +7,7 @@ import { streetContext, walkSlice, makeView } from './v2-street-drawing.mjs';
 import { shadeCases } from './v2-shade-compare.mjs';
 import { shadeAnalysis } from './v2-shade.mjs';
 import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
-import { createPlanCheck, sheetLinkFor } from './v2-plan-check.mjs';
+import { createPlanCheck } from './v2-plan-check.mjs';
 const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.meta.url)));
 const site = siteFromMap(map);
 const TUN = map.roads.find(road => road.id === 'way/656394645');
@@ -70,17 +70,14 @@ test('a stretch of the walking line can be cut out by distance', () => {
 test('the legend names every colour the drawing uses', () => {
   assert.deepEqual(shadeLegendItems.map(([, text]) => text), ['New tree', 'Stretch short of shade', 'Walkway in shade', 'Walkway in sun', 'Existing shade', 'Shade added by the plan']);
 });
-test('the plan dialog is wired: mount point, styles, calls, and a link that opens the full sheet', () => {
+test('the plan dialog is wired: mount point, styles and calls', () => {
   const html = readFileSync(new URL('./v2-map.html', import.meta.url), 'utf8');
   assert.ok(html.includes('id="budget-result-check"') && html.includes('./plan-sheet-drawing.css'));
   assert.ok(html.indexOf('budget-plan-options') < html.indexOf('budget-result-check') && html.indexOf('budget-result-check') < html.indexOf('budget-result-items'), 'under the plan cards, above the selected changes');
   const js = readFileSync(new URL('./v2-map.js', import.meta.url), 'utf8');
   assert.match(js, /planCheck\.show\(\{ road: selectedRoad, plan, site: planningSite, data: planningMap, budget: selectedBudget \}\)/);
   assert.match(js, /planningMap = data;/);
-  assert.equal(sheetLinkFor({ id: 'way/12' }, 'c', 15000.4), './plan-sheet.html?road=way%2F12&plan=c&budget=15000');
   assert.equal(typeof createPlanCheck, 'function');
-  const page = readFileSync(new URL('./plan-sheet.js', import.meta.url), 'utf8');
-  assert.ok(page.includes("params.get('road')") && page.includes('planLayout('), 'the full sheet opens an unsaved plan from the dialog');
   assert.ok(readFileSync(new URL('./plan-sheet.css', import.meta.url), 'utf8').includes('page-fit') && readFileSync(new URL('./plan-sheet.html', import.meta.url), 'utf8').includes('plan-sheet-drawing.css'));
 });
 test('the plan buttons show the name, the price and the tree count: no photos, pros and cons or photo credits', () => {
@@ -96,4 +93,10 @@ test('the shade panel carries no explanatory note about grown trees or the model
   const panel = readFileSync(new URL('./v2-plan-check.mjs', import.meta.url), 'utf8');
   assert.ok(!panel.includes('GROWN_NOTE') && !panel.includes('Grown shows') && !panel.includes('assumed full size'));
   assert.ok(panel.includes('Trees grown'), 'the switch itself stays');
+});
+test('the dialog has no link to a full sheet, and the sheet page opens saved proposal versions only', () => {
+  const panel = readFileSync(new URL('./v2-plan-check.mjs', import.meta.url), 'utf8');
+  assert.ok(!panel.includes('Open full sheet') && !panel.includes('plan-sheet.html') && !panel.includes('sheetLinkFor'));
+  const page = readFileSync(new URL('./plan-sheet.js', import.meta.url), 'utf8');
+  assert.ok(!page.includes("params.get('road')") && !page.includes('planLayout') && page.includes("params.get('proposal')"));
 });

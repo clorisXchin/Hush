@@ -11,7 +11,6 @@ import { shadeCases, shadeBars } from './v2-shade-compare.mjs';
 import { shadeViewSVG, shadeChartSVG, shadeLegendItems } from './v2-shade-view.mjs';
 import { sheetModel, sheetPages, SHEET_W, SHEET_H } from './v2-plan-sheet.mjs';
 import { HOURS } from './v2-shade.mjs';
-export const sheetLinkFor = (road, planId, budget) => `./plan-sheet.html?road=${encodeURIComponent(road.id)}&plan=${planId}&budget=${Math.round(budget)}`;
 const node = (tag, className, text) => {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -120,17 +119,10 @@ export function createPlanCheck(container) {
     const sheetHeading = node('h3', '', 'Plan sheet');
     sheetHeading.id = 'plan-sheet-title';
     const sheetLead = node('p', 'plan-check-lead', 'One page for the work crew: a key plan, enlarged details with the distances to measure, a schedule that adds up to the cost, and the shade check. Positions are suggestions from mapped data and need a site review before work.');
-    const tools = node('div', 'plan-sheet-tools');
-    const open = node('a', 'plan-sheet-open', 'Open full sheet to print');
-    open.href = sheetLinkFor(road, plan.id, budget);
-    open.target = '_blank';
-    open.rel = 'noopener';
-    tools.append(open);
     const scroller = node('div', 'plan-sheet-scroll');
     const fit = node('div', 'plan-sheet-fit');
     scroller.append(fit);
-    const pagesNote = node('p', 'plan-check-note');
-    sheet.append(sheetHeading, sheetLead, tools, scroller, pagesNote);
+    sheet.append(sheetHeading, sheetLead, scroller);
     container.replaceChildren(check, sheet);
     // drawing
     function drawMap() {
@@ -155,10 +147,7 @@ export function createPlanCheck(container) {
       chartBox.querySelector('.plan-check-chart-svg').innerHTML = shadeChartSVG(entry.cases, { hour: state.hour });
     }
     function drawSheet() {
-      const pages = sheetPages(entry.model);
-      fit.innerHTML = pages[0];
-      pagesNote.textContent = pages.length > 1 ? `The schedule continues on ${pages.length - 1} more sheet${pages.length === 2 ? '' : 's'}. Open the full sheet to see and print them.` : '';
-      pagesNote.hidden = pages.length < 2;
+      fit.innerHTML = sheetPages(entry.model)[0];
       refit();
     }
     function refit() {
