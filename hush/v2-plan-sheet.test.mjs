@@ -111,12 +111,11 @@ test('the page, its styles and its links exist', () => {
   assert.match(css, /print-color-adjust:exact/);
   assert.match(readFileSync(new URL('./map-3d.js', import.meta.url), 'utf8'), /plan-sheet\.html\?proposal=/);
 });
-test('the proposal card, the detail and each version link to the sheet of that version', () => {
+test('the proposal card and the detail link to the sheet of the current version', () => {
   assert.equal(sheetLink('prop-1', 3), './plan-sheet.html?proposal=prop-1&version=3');
   assert.equal(sheetLink('a b', 1), './plan-sheet.html?proposal=a%20b&version=1');
   assert.equal(viewerLink('prop-1', 3).replace('map-3d', 'plan-sheet'), sheetLink('prop-1', 3), 'same address shape as the 3D view');
   assert.match(readFileSync(new URL('./v2-proposal-card.mjs', import.meta.url), 'utf8'), /sheetLink\(proposal\.id, version\.version\)/);
   const review = readFileSync(new URL('./v2-proposal-review.mjs', import.meta.url), 'utf8');
   assert.match(review, /sheetLink\(proposal\.id, proposal\.current_version\)/);
-  assert.match(review, /sheetLink\(proposal\.id, version\.version\)/);
 });

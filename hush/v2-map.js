@@ -1316,7 +1316,7 @@ proposalArea?.addEventListener('click', event => {
   else if (action === 'retry' || action === 'update') startProposalDraft();
   else if (action === 'undo' && proposalRun?.undo.length) {
     proposalRun.proposal = proposalRun.undo.pop();
-    proposalRun.chat.push({ role: 'note', text: 'Undone. The previous version of the proposal is back.' });
+    proposalRun.chat.push({ role: 'note', text: 'Undone. The previous draft of the proposal is back.' });
     renderProposalArea();
   }
 });
