@@ -10,6 +10,13 @@ export const CROWN = {
   mature: { height_m: 9, radius_m: 4 },
 };
 export const MAPPED_TREE = { height_m: 7, radius_m: 3 };
+// A tree part way between planted (0) and fully grown (1): the crown grows in a straight line between the two assumed
+// sizes. Used by views that let the viewer slide the tree's age; saved plans only say young or mature.
+export const crownAt = growth => {
+  const g = Math.min(1, Math.max(0, Number(growth) || 0));
+  return { height_m: CROWN.young.height_m + (CROWN.mature.height_m - CROWN.young.height_m) * g,
+    radius_m: CROWN.young.radius_m + (CROWN.mature.radius_m - CROWN.young.radius_m) * g };
+};
 
 const metresPerLng = lat => 111320 * Math.cos(lat * Math.PI / 180);
 const METRES_PER_LAT = 110574;
@@ -89,7 +96,8 @@ export function repairBand(corridor, repair) {
 export function sceneFromPlan(plan) {
   const trees = plan.trees.map(tree => {
     const where = pointAlong(plan.corridor, tree.along, tree.offset_m);
-    const size = CROWN[tree.maturity] ?? CROWN.young;
+    // `growth` (0 to 1) is a view setting that overrides the saved young or mature size.
+    const size = Number.isFinite(tree.growth) ? crownAt(tree.growth) : CROWN[tree.maturity] ?? CROWN.young;
     return { id: tree.id, kind: 'tree', status: 'proposed', species: tree.species, maturity: tree.maturity,
       coordinates: where.coordinates, xy: where.xy, offset_m: tree.offset_m, along: tree.along, ...size };
   });

@@ -1,0 +1,56 @@
+// The 3D preview of a plan from the plan dialog: the plan's trees on the street, with two sliders.
+//   Tree growth: from the tree as planted (0) to fully grown (1). The tree gets bigger in the 3D view and its shade grows with it.
+//   Time of day: moves the sun, so the light on the trees and the shade on the walkway change.
+// Pure functions, no map library. Shade is the app's own estimate (v2-shade.mjs), not a measurement.
+import { shadeAnalysis, SIMULATION_DATE } from './v2-shade.mjs';
+import { crownAt, CROWN } from './v2-intervention.mjs';
+import { sunPosition } from './v2-sun.mjs';
+// 7:00 to 19:00 in quarter hours, as on the map's own time slider. The sun is too low for a shade estimate near the ends.
+export const TIME = { min: 7, max: 19, step: .25, start: 12 };
+export const GROWTH = { min: 0, max: 100, step: 1, start: 0 };
+// The 3D tree model is drawn at these two scales: the same two sizes the implementation view uses for young and grown trees.
+export const SCALE = { planted: .65, grown: 1.9 };
+const clamp01 = value => Math.min(1, Math.max(0, Number(value) || 0));
+export const treeScale = growth => SCALE.planted + (SCALE.grown - SCALE.planted) * clamp01(growth);
+// "12:00 PM", as on the map's time slider.
+export function formatClock(hour) {
+  const minutes = Math.round(hour * 60) % 1440;
+  const hours = Math.floor(minutes / 60);
+  return `${hours % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+// Hand angles for the clock icon, as on the map's time slider.
+export const clockHands = hour => ({ minute: Math.round(hour * 60) % 60 * 6, hour: hour * 30 });
+// What the growth slider says: a word, and the assumed size at that point.
+export function growthText(growth) {
+  const g = clamp01(growth), size = crownAt(g);
+  const word = g === 0 ? 'As planted' : g === 1 ? 'Fully grown' : `${Math.round(g * 100)}% grown`;
+  return { word, height_m: Math.round(size.height_m * 10) / 10, crown_m: Math.round(size.radius_m * 2 * 10) / 10,
+    detail: `About ${size.height_m.toFixed(1)} m tall, crown ${(size.radius_m * 2).toFixed(1)} m wide` };
+}
+// The same plan with every tree at one point of growth. The saved plan is not changed.
+export const withGrowth = (plan, growth) => ({ ...plan, trees: plan.trees.map(tree => ({ ...tree, growth: clamp01(growth) })) });
+// The light for the 3D scene: where the sun is (x east, y north, z up) and how strong it is from 0 to 1.
+export function sunLight(hour, latitude, longitude, date = SIMULATION_DATE) {
+  const { altitude, azimuth } = sunPosition(date, hour, latitude, longitude);
+  const a = Math.max(altitude, 0) * Math.PI / 180, z = azimuth * Math.PI / 180;
+  return { x: Math.sin(z) * Math.cos(a), y: Math.cos(z) * Math.cos(a), z: Math.sin(a), strength: Math.min(1, Math.max(0, altitude / 35)), altitude, azimuth };
+}
+// Shade on the walkway at one time and growth: before the trees, and with them. `site` is { buildings, mappedTrees }.
+export function previewShade(plan, site, { hour = TIME.start, growth = 0 } = {}) {
+  const input = scenario => ({ plan: withGrowth(plan, growth), buildings: site.buildings, mappedTrees: site.mappedTrees, hour, scenario });
+  const before = shadeAnalysis(input('existing')), after = shadeAnalysis(input('proposed'));
+  return { before: before.percent, after: after.percent, reason: after.percent === null ? after.reason : null,
+    shapes: after.shapes, samples: after.samples || [], crown: crownAt(growth) };
+}
+// The busiest group of trees: trees no more than `gap` metres apart along the street belong together, and the group with
+// the most trees wins (the first on a tie). The camera frames this group so the trees are big enough to see.
+export function focusTrees(trees, total, gap = 45) {
+  const sorted = [...trees].sort((a, b) => a.along - b.along);
+  const groups = [];
+  for (const tree of sorted) {
+    const last = groups.at(-1);
+    if (last && (tree.along - last.at(-1).along) * total <= gap) last.push(tree); else groups.push([tree]);
+  }
+  return groups.reduce((best, group) => group.length > (best?.length ?? 0) ? group : best, null) ?? [];
+}
+export { CROWN };

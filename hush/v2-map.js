@@ -1567,6 +1567,7 @@ function enter3dPreview() {
   url.searchParams.set('preview', 'featured');
   url.searchParams.set('budget', String(selectedBudget));
   url.searchParams.set('plan', selectedPlanId);
+  url.searchParams.set('road', String(selectedRoad.id));
   budgetResult.hidden = true;
   location.assign(url.href);
 }

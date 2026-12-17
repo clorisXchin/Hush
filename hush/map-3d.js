@@ -5,7 +5,9 @@ import { featuredStreetName } from './v2-street-priority.mjs';
 import { pointAlong, sceneFromPlan, corridorGeometry } from './v2-intervention.mjs';
 import { HOURS, findConflicts, shadeAnalysis } from './v2-shade.mjs';
 import { GROWN_NOTE, grownPlan, canGrow as hasGrowth, shadeCases, shadeBars } from './v2-shade-compare.mjs';
-import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems } from './v2-site.mjs';
+import { siteFromMap, localSite, shadeTable, explainProblems, benefitsOf, viewItems, placeText } from './v2-site.mjs';
+import { planLayout } from './v2-plan-layout.mjs';
+import { TIME, GROWTH, treeScale, formatClock, clockHands, growthText, previewShade, sunLight, focusTrees } from './v2-preview-3d.mjs';
 
 const $ = id => document.getElementById(id);
 const center = [101.6862, 3.1312];
@@ -14,6 +16,7 @@ const previewMode = new URLSearchParams(location.search).get('preview') === 'fea
 const requestedBudget = Number(new URLSearchParams(location.search).get('budget'));
 const previewBudget = Number.isFinite(requestedBudget) && requestedBudget >= budgetMin && requestedBudget <= budgetMax ? requestedBudget : defaultBudget;
 const requestedPlan = new URLSearchParams(location.search).get('plan');
+const requestedRoad = new URLSearchParams(location.search).get('road');
 // Implementation view: one saved proposal version, opened from the council's proposal list.
 const proposalId = new URLSearchParams(location.search).get('proposal');
 const proposalVersion = new URLSearchParams(location.search).get('version');
@@ -59,8 +62,10 @@ function objectFor(item) {
     pole.rotation.x = Math.PI / 2;
     mesh(new THREE.BoxGeometry(1.5, .42, .2), '#f8e6a4', .7, 0, 5.95);
   }
-  if (item.kind === 'tree' && item.maturity === 'young') group.scale.setScalar(.65);
-  if (item.kind === 'tree' && item.maturity === 'mature') group.scale.setScalar(1.9);
+  // A tree with a `growth` (0 to 1) is drawn at that point between planted and fully grown.
+  if (item.kind === 'tree' && Number.isFinite(item.growth)) group.scale.setScalar(treeScale(item.growth));
+  else if (item.kind === 'tree' && item.maturity === 'young') group.scale.setScalar(.65);
+  else if (item.kind === 'tree' && item.maturity === 'mature') group.scale.setScalar(1.9);
   if (Number.isFinite(item.bearing)) group.rotation.z = -item.bearing * Math.PI / 180;
   return group;
 }
@@ -92,6 +97,13 @@ function makeObjectsLayer(initial = () => proposals) {
       const sun = new THREE.DirectionalLight('#fff3d3', 2.5);
       sun.position.set(-80, 30, 120);
       this.scene.add(sun);
+      // The preview moves the sun with the time of day: its direction and strength follow the real sun position.
+      this.setSunHour = hour => {
+        const light = sunLight(hour, center[1], center[0]);
+        sun.position.set(light.x * 150, light.y * 150, Math.max(.15, light.z) * 150);
+        sun.intensity = .4 + 2.1 * light.strength;
+        currentMap.triggerRepaint();
+      };
       this.setItems = items => {
         for (const child of [...this.scene.children]) if (child.userData.fix) {
           this.scene.remove(child);
@@ -140,29 +152,6 @@ function renderRecords() {
 }
 
 async function refreshRecords() {
-  if (previewMode) {
-    const plan = requestedPlan ? fixedPlanForBudget(requestedPlan, previewBudget) : planForBudget(previewBudget);
-    if (!plan) { status('This plan does not fit the selected budget. Return to the map and choose another plan.'); return; }
-    const treeItem = plan.included.find(item => item.id === 'trees');
-    const hasCrossing = plan.included.some(item => item.id === 'crossing');
-    const start = previewRoad.coordinates[0], end = previewRoad.coordinates.at(-1);
-    const along = (fraction, north = 0) => [
-      start[0] + (end[0] - start[0]) * fraction,
-      start[1] + (end[1] - start[1]) * fraction + north,
-    ];
-    proposals = [
-      ...Array.from({ length: treeItem?.count || 0 }, (_, index) => ({
-        id: `preview-tree-${index}`, kind: 'tree', status: 'proposed',
-        maturity: treeItem.maturity,
-        coordinates: along((index + 1) / (treeItem.count + 1), .00007),
-      })),
-      ...(hasCrossing ? [{ id: 'preview-crossing', kind: 'crossing', status: 'proposed', coordinates: along(.65) }] : []),
-    ];
-    reports = [];
-    renderRecords();
-    $('status').hidden = true;
-    return;
-  }
   try {
     const [fixData, reportData] = await Promise.all([api('/api/proposals'), api('/api/reports')]);
     proposals = fixData.proposals;
@@ -198,8 +187,8 @@ async function init() {
   if (previewMode) {
     const length = road => road.coordinates.slice(1).reduce((sum, point, index) =>
       sum + Math.hypot(point[0] - road.coordinates[index][0], point[1] - road.coordinates[index][1]), 0);
-    previewRoad = data.roads.filter(road => road.name === featuredStreetName && road.walkable)
-      .sort((a, b) => length(b) - length(a))[0];
+    previewRoad = data.roads.find(road => road.walkable && String(road.id) === requestedRoad)
+      ?? data.roads.filter(road => road.name === featuredStreetName && road.walkable).sort((a, b) => length(b) - length(a))[0];
     if (!previewRoad) throw Error(`${featuredStreetName} is unavailable`);
     cameraCenter = previewRoad.coordinates[Math.floor(previewRoad.coordinates.length / 2)];
     $('returnToV2').hidden = false;
@@ -275,17 +264,97 @@ async function init() {
   if (simulation) { startSimulation(simulation, data, firstLabel); return; }
   if (proposalId) return;
   if (listMode) { await startList(); return; }
+  if (previewMode) { startPreview(data, firstLabel); return; }
   await refreshRecords();
-  if (previewMode) {
-    map.easeTo({ pitch: 62, bearing: -24,
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 850 });
-  } else {
+  {
     window.addEventListener('storage', event => { if (event.key === 'hush-team-local-v2') refreshRecords(); });
     window.addEventListener('focus', refreshRecords);
     setInterval(refreshRecords, 20_000);
   }
 }
 
+// The shade of buildings and trees on the ground, and the walkway in sun or shade. Shared by the implementation view
+// and the preview, which fill them with setData().
+function addShadeLayers(beforeLayer) {
+  map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
+    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', '#666'],
+    'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
+  map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
+  map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4],
+    'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+}
+// ---- Preview changes in 3D ---------------------------------------------------------------------
+// The plan chosen in the plan dialog, drawn on the street. The trees stand where the placement rules put them (the same
+// code a saved proposal uses). Two sliders: tree growth, from planted to fully grown (the trees get bigger and shade
+// more), and time of day (the sun and the shade move). Nothing here is saved.
+function startPreview(data, beforeLayer) {
+  const planId = ['a', 'b', 'c'].includes(requestedPlan) ? requestedPlan : planForBudget(previewBudget)?.id;
+  const fixed = planId && fixedPlanForBudget(planId, previewBudget);
+  if (!fixed) { status('This plan does not fit the selected budget. Return to the map and choose another plan.'); return; }
+  const layout = planLayout(previewRoad, planId, siteFromMap(data), { budget: previewBudget });
+  if (!layout.ok) {
+    status(layout.reason === 'outside' ? 'This street is outside the Brickfields planning area, so its trees cannot be drawn.'
+      : 'No spot on this street passes the placement rules for trees, so there is nothing to preview.');
+    return;
+  }
+  const plan = layout.plan;
+  const site = localSite(siteFromMap(data), plan.corridor);
+  const scene = sceneFromPlan(plan);
+  const state = { hour: TIME.start, growth: GROWTH.start / 100, shade: true };
+  addShadeLayers(beforeLayer);
+  $('legend').innerHTML = '<span><i class="dot new-tree"></i>New tree</span><span><i class="dot shaded"></i>Walkway in shade</span><span><i class="dot sunny"></i>Walkway in sun</span>';
+  $('preview-title').textContent = plan.street;
+  $('preview-summary').textContent = `${fixed.label} · ${layout.fits} ${layout.fits === 1 ? 'tree' : 'trees'} · ${money(plan.cost_rm)}`
+    + (layout.fits < layout.wanted ? `. This street has room for ${layout.fits} of the ${layout.wanted} trees.` : '');
+  $('preview').hidden = false;
+  const growthInput = $('preview-growth'), timeInput = $('preview-time');
+  Object.assign(growthInput, { min: GROWTH.min, max: GROWTH.max, step: GROWTH.step, value: GROWTH.start });
+  Object.assign(timeInput, { min: TIME.min, max: TIME.max, step: TIME.step, value: TIME.start });
+  const trees = () => scene.trees.map(tree => ({ id: `preview-${tree.id}`, kind: 'tree', status: 'proposed', maturity: 'young', growth: state.growth,
+    coordinates: tree.coordinates, title: `${tree.id.toUpperCase()} · ${tree.species}`,
+    detail: `${placeText(plan, plan.trees.find(item => item.id === tree.id))}. ${growthText(state.growth).detail}.` }));
+  function update() {
+    const grown = growthText(state.growth);
+    $('preview-growth-out').textContent = grown.word;
+    growthInput.setAttribute('aria-valuetext', `${grown.word}, ${grown.detail}`);
+    $('preview-size').textContent = grown.detail;
+    $('preview-time-out').textContent = formatClock(state.hour);
+    timeInput.setAttribute('aria-valuetext', formatClock(state.hour));
+    const hands = clockHands(state.hour);
+    $('preview-clock-minute').setAttribute('transform', `rotate(${hands.minute} 20 20)`);
+    $('preview-clock-hour').setAttribute('transform', `rotate(${hands.hour} 20 20)`);
+    const view = previewShade(plan, site, state);
+    proposals = trees();
+    renderRecords();
+    objects?.setSunHour?.(state.hour);
+    map.getSource('sim-shade').setData(state.shade ? collection(view.shapes.map((shape, index) => feature(index, ring(shape.ring), { type: shape.type }))) : collection([]));
+    map.getSource('sim-walk').setData(state.shade ? collection(view.samples.map((sample, index) =>
+      feature(index, { type: 'Point', coordinates: sample.coordinates }, { shaded: sample.shaded }))) : collection([]));
+    const rows = [['Before', view.before, 'before'], [state.growth > 0 ? 'With these trees' : 'With the trees as planted', view.after, state.growth >= .5 ? 'grown' : 'after']];
+    $('preview-bars').replaceChildren(...rows.map(([label, value, kind]) => {
+      const row = el('div', 'sim-bar is-active'), track = el('i', 'track'), fill = el('b', kind);
+      fill.style.width = `${Math.max(0, Math.min(100, value ?? 0))}%`;
+      track.append(fill);
+      row.append(el('span', '', label), track, el('strong', '', pct(value)));
+      return row;
+    }));
+    $('preview-bars-note').textContent = view.reason ? `${formatClock(state.hour)}: the sun is too low for a shade estimate.` : 'Share of the walkway in shade at this time';
+  }
+  growthInput.addEventListener('input', () => { state.growth = Number(growthInput.value) / 100; update(); });
+  timeInput.addEventListener('input', () => { state.hour = Number(timeInput.value); update(); });
+  $('preview-shade').addEventListener('change', event => { state.shade = event.target.checked; update(); });
+  update();
+  // Frame the busiest group of trees, not the whole street, so they are big enough to see. Pan along to reach the rest.
+  const spots = focusTrees(scene.trees, corridorGeometry(plan.corridor).total).map(tree => tree.coordinates);
+  const lngs = spots.map(point => point[0]), lats = spots.map(point => point[1]);
+  const phone = matchMedia('(max-width: 700px)').matches;
+  map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
+    padding: phone ? { top: 90, bottom: 340, left: 40, right: 40 } : { top: 110, bottom: 90, left: 420, right: 90 },
+    minZoom: 17.6, maxZoom: 19.4, pitch: 62, bearing: -24, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
+  $('status').hidden = true;
+}
 // ---- Implementation view ------------------------------------------------------------------------
 // Everything drawn here comes from the saved proposal version: the new trees and footpath repairs,
 // their positions, the estimated shade, the problems they answer and the possible issues. Before shows the
@@ -341,14 +410,7 @@ function startSimulation({ proposal, versions, selected }, data, beforeLayer) {
   map.addLayer({ id: 'sim-repairs-edge', type: 'line', source: 'sim-repairs', paint: {
     'line-color': ['match', ['get', 'state'], 'damaged', '#6e2a14', '#4c5d70'], 'line-width': 2,
     'line-dasharray': ['match', ['get', 'state'], 'damaged', ['literal', [1.5, 1]], ['literal', [1, 0]]] } }, beforeLayer);
-  map.addSource('sim-shade', { type: 'geojson', data: collection([]) });
-  map.addLayer({ id: 'sim-shade', type: 'fill', source: 'sim-shade', paint: {
-    'fill-color': ['match', ['get', 'type'], 'building', '#4d6382', 'existing-tree', '#5e7563', 'proposed-tree', '#1d8f4e', '#666'],
-    'fill-opacity': ['match', ['get', 'type'], 'building', .28, .42] } }, beforeLayer);
-  map.addSource('sim-walk', { type: 'geojson', data: collection([]) });
-  map.addLayer({ id: 'sim-walk', type: 'circle', source: 'sim-walk', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.5, 19, 4],
-    'circle-color': ['case', ['get', 'shaded'], '#2f6db5', '#f29b30'], 'circle-opacity': .9 } });
+  addShadeLayers(beforeLayer);
   map.addSource('sim-issues', { type: 'geojson', data: collection([]) });
   map.addLayer({ id: 'sim-issues', type: 'circle', source: 'sim-issues', paint: {
     'circle-radius': 11, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 3,

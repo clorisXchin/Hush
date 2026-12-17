@@ -61,6 +61,28 @@
       <ul class="sim-plan" id="sim-plan"></ul>
       <p class="sim-note">Read-only. Changes are requested through the council in the planner. Shade is an estimate, not a temperature measurement: building heights are partly estimated and tree crown sizes are assumptions.</p>
     </aside>
+    <aside class="sim preview" id="preview" aria-labelledby="preview-title" hidden>
+      <p class="sim-kicker">Preview changes in 3D</p>
+      <h1 id="preview-title">Street</h1>
+      <p class="sim-version" id="preview-summary"></p>
+      <div class="preview-control">
+        <label for="preview-growth">Tree growth <output id="preview-growth-out" for="preview-growth">As planted</output></label>
+        <input id="preview-growth" type="range" min="0" max="100" step="1" value="0">
+        <div class="preview-ticks" aria-hidden="true"><span>Planted</span><span>Fully grown</span></div>
+        <p class="sim-caption" id="preview-size"></p>
+      </div>
+      <div class="preview-control">
+        <label for="preview-time">Time of day <output id="preview-time-out" for="preview-time">12:00 PM</output></label>
+        <div class="preview-time-row">
+          <span class="time-clock" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="18"/><circle class="clock-centre" cx="20" cy="20" r="2"/><path id="preview-clock-minute" class="clock-minute" d="M20 20V8"/><path id="preview-clock-hour" class="clock-hour" d="M20 20V11"/></svg></span>
+          <input id="preview-time" type="range" min="7" max="19" step="0.25" value="12">
+        </div>
+      </div>
+      <label class="sim-checks"><input type="checkbox" id="preview-shade" checked> Shade</label>
+      <div class="sim-bars" id="preview-bars" aria-live="polite" aria-label="Share of the walkway in shade"></div>
+      <p class="sim-caption" id="preview-bars-note"></p>
+      <p class="sim-note">Nothing is saved. Tree sizes are assumptions and positions are suggestions from mapped data: they need a site review before work.</p>
+    </aside>
     <aside class="sim list" id="list" aria-labelledby="list-title" hidden>
       <p class="sim-kicker">Implementation view</p>
       <h1 id="list-title">Published proposals</h1>
