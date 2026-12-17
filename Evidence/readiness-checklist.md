@@ -24,7 +24,7 @@
 ## Cost-controlled
 | ID | Status | Evidence |
 |---|---|---|
-| C1 Budget alert | **After deploy** | `MonthlyBudget` (USD 20, 50% and 75%), needs `ALERT_EMAIL` |
+| C1 Budget alert | **Done** | Budget `hush-monthly` created by hand in the Billing console (CloudFormation cannot create budgets in ap-southeast-5): USD 20 per month, email alerts at 50% and 75% of actual spend |
 | C2 Token caps | Live | triage 1,500, digest 1,500, proposal 2,000; plus a daily cap of 400 AI calls (**after deploy**) |
 | C3 No hourly billing while idle | Live | No EC2, NAT, RDS or WAF. A WAF web ACL bills by the hour, so it was left out on purpose |
 | C4 Model chosen by a test | Done | [model-choice.md](model-choice.md) |
