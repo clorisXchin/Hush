@@ -12,7 +12,7 @@ The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little I
 |---|---|
 | `v2-map.html` | **Klang Valley portal** (default): the regional overview with MyJalan complaint pins. |
 | `v2-map.html?portal=brickfields` | **Brickfields portal**: the street planner, with street priority by hour, sun shadows from real building heights, walking hotspots, budgets and proposed changes. Both portals keep the same toolbar (portal switch, 2.5D view, Proposed changes, Reports, Resident app). |
-| `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking routes to Little India** with shade and crossing counts, walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
+| `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking directions to any place** (real streets and turn instructions, with a shade estimate where the area is mapped), walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
 | `map-3d.html` | 3D view of Brickfields buildings and proposed fixes. Opened from a saved plan on Jalan Tun Sambanthan. |
 | `map.html` | Older 2D editor: trace a route on the walking graph and place proposed fixes. |
 
@@ -29,17 +29,19 @@ node scripts/build-brickfields.mjs
 
 **Night map shading.** The time slider spans the full day. The map gradually dims from 7 PM, reaches a steady night level by 8:30 PM, stays there until 6 AM, and fades back to its normal level by 6:30 AM.
 
-**Walking routes** (`brickfields-walk-routes.json`) run from KL Sentral (node 5391767170) to Little India (node 4327707896) over walkable OpenStreetMap ways.
-- *Shortest route:* the fewest metres.
-- *Hush shaded route:* each segment is weighted by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and by crossing type. Signalised and marked crossings are preferred over unmarked ones.
-- Walking time assumes 80 m per minute. Turn instructions come from the street names and angles in the route.
+**Walking directions** come from [openrouteservice](https://openrouteservice.org) (ORS, `foot-walking`, OpenStreetMap data), called by the Lambda (`backend/ai/directions.mjs`) so the key stays out of the browser. `POST /api/directions` takes a start and a destination and returns a main route and, when ORS finds one, an alternative, each with turn instructions. Walking time assumes 80 m per minute.
+- *Limits:* both points must be in the Klang Valley (lng 100.9 to 102.2, lat 2.5 to 3.6) and 15 m to 6 km apart in a straight line. Answers are cached in the warm Lambda for 30 minutes. At most `ORS_DAILY_LIMIT` (default 1,500) uncached calls a day go to ORS; its free plan allows about 2,000 a day and 40 a minute, so check your plan.
+- *Privacy:* the start and destination coordinates are sent to ORS through the Lambda. They are not stored or logged by Hush.
+- *Shade is an extra, not the base route.* The browser scores each route against the Brickfields map data (`v2-route-shade.mjs`, the same rules as the build script: a covered walkway is fully shaded, each mapped tree within 12 m adds .3, a tall building beside the path adds .3, capped at .9). A route that leaves the mapped area (lng 101.6775 to 101.6955, lat 3.1215 to 3.1405) gets no shade figure, and the app shows none instead of 0%. When two or more routes have a figure and the best is at least 10 points above the worst, the best is marked "Shadiest option". Scoring the two precomputed routes below this way gave 75% and 30% against the build script's 72% and 29%.
+- *Hush shaded route (Little India):* `brickfields-walk-routes.json` holds two routes from KL Sentral (node 5391767170) to Little India (node 4327707896) over walkable OpenStreetMap ways, built by `scripts/build-brickfields.mjs`. *Shortest route:* the fewest metres. *Hush shaded route:* each segment is weighted by estimated shade (covered walkways, mapped trees within 12 m, tall buildings beside the path) and by crossing type, so signalised and marked crossings are preferred. Starting at KL Sentral, the app offers the Hush shaded route next to the ORS routes. If directions cannot be reached, Little India shows both of these routes instead. Other places then show an error with a "Try again" button and a straight-line Walk option.
+- ORS's route is not optimised for shade, and the shade figure is an estimate from mapped features, not a measurement.
 
 **Live walk.** A flat heading-up map on the [OpenFreeMap](https://openfreemap.org/) Liberty style, like Google Maps walking navigation. If that style can't load, it falls back to OpenStreetMap tiles. A solid blue stick figure sits low on the screen and the map turns so the walking direction points up. The Normal Route / Shaded Route pill switches routes mid-walk, keeping your place.
 - *Without GPS:* the avatar moves along the route at walking pace (80 m per minute).
 - *GPS on* (locate button): the phone's position is snapped to the route. If it's more than 60 m away, the app tells the walker they're off the route.
 - The camera is locked in first person behind the walker and turns with the route; only pinch zoom is free. The route not being walked shows in grey, and the walker is drawn above bridge, tree and place icons (a bridge icon fades while it is crossed).
 - The map is recoloured to a Google Maps-like palette. It has no traffic colours, because Hush has no traffic data.
-- Positions stay in the browser and are not sent anywhere.
+- With GPS on, your position is used in the browser only. Walking directions use the start point shown on the map (KL Sentral) and the destination; those two points are sent to openrouteservice as described above.
 
 **Estimates, not measurements.** Street priority, walker numbers, shade share, fix costs and impact are planning inputs. The seeded resident reports on six real Brickfields streets are sample activity. None of these have been checked on site.
 
@@ -54,12 +56,13 @@ flowchart LR
   B[Browser] -->|HTTPS| CF[CloudFront<br/>security headers]
   CF -->|/ static files| S3[(S3 site bucket)]
   CF -->|/report-photos/*| S3P[(S3 photos bucket, private)]
-  CF -->|/api/ai/* and /api/reports*| API[HTTP API<br/>throttled]
+  CF -->|/api/ai/*, /api/reports*, /api/directions| API[HTTP API<br/>throttled]
   API --> L[Lambda alias live<br/>nodejs22.x arm64]
   L --> G[Bedrock Guardrails<br/>ApplyGuardrail]
   L --> R[Rekognition<br/>photo moderation]
   L --> GW[CendekiAwan gateway<br/>Claude Haiku 5.5]
   L -.fallback.-> BR[Bedrock Converse<br/>Claude Haiku 4.5]
+  L --> ORS[openrouteservice<br/>walking directions]
   L --> D[(DynamoDB reports<br/>PITR, TTL counters)]
   L --> S3P
   L --> CW[CloudWatch logs 7 days<br/>alarms] --> SNS[SNS email]
@@ -129,6 +132,8 @@ Locally, `hush/config.js` keeps the AI features switched off (`aiApiBase: null`)
 
 Push to `main` (or run the workflow by hand). Set the repository variable `ALERT_EMAIL` first (Settings, Secrets and variables, Actions, Variables), then click "Confirm subscription" in the first email from AWS Notifications. Without it the alarms have no one to email and the budget is not created. Optional variable `AI_DAILY_LIMIT` (default 400).
 
+**Walking directions key.** Get a free key at [openrouteservice.org](https://openrouteservice.org/dev/#/signup) and add it as the repository secret `ORS_API_KEY` (Settings, Secrets and variables, Actions, Secrets). The workflow passes it to the stack as the `OrsApiKey` parameter, which is marked `NoEcho` and stored in the Lambda's environment, so anyone who can read the function's configuration can read it. Without the secret, a deploy sets the key to empty and the app says walking directions are not set up (Little India still shows its two mapped routes). Optional variable `ORS_DAILY_LIMIT` (default 1,500).
+
 ### Roll back
 
 Every deploy publishes a numbered Lambda version behind the alias `live`, and the site files come from git, so there are two quick ways back:
@@ -143,7 +148,8 @@ Every deploy publishes a numbered Lambda version behind the alias `live`, and th
 | Monthly budget (AWS Budgets, `BudgetUsd`) | USD 20, email at 50% and 75% of actual spend, credits not netted off |
 | AI calls per day, all routes (`AI_DAILY_LIMIT`) | 400, then 503 "The AI has reached its limit for today" (reports still save) |
 | Tokens per answer | triage 1,500, digest 1,500, proposal 2,000 |
-| API throttle | 5 requests per second, burst 10, lower on the AI routes |
+| Walking directions (`ORS_DAILY_LIMIT`) | 1,500 uncached calls a day, then 503 "Walking directions have reached their limit for today"; cached answers do not count |
+| API throttle | 5 requests per second, burst 10, lower on the AI and directions routes (directions: 1 per second, burst 3) |
 | "Me too" | one per browser, 20 per report per hour |
 | Note length | 800 characters, request body 440 KB |
 | Log retention | 7 days; logs hold task, model, timing and policy names, never report text |
@@ -159,7 +165,7 @@ cd hush
 node serve.mjs . 8765
 ```
 
-Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Plans and the budget flow always stay in the browser. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
+Then open `http://127.0.0.1:8765/v2-map.html`. Locally, reports and plans are kept in this browser's localStorage (`static-api.js`), and the AI buttons, AI sort and report digest are off. For real walking directions in the resident app, start the server with `ORS_API_KEY=<your key> node serve.mjs . 8765` (`serve.mjs` answers `/api/directions` using the same code as the Lambda); without a key the app says directions are not set up and Little India keeps its two mapped routes. On the deployed site `config.js` sets `aiApiBase`, and `static-api.js` then sends `/api/ai/*` and `/api/reports*` to AWS. Plans and the budget flow always stay in the browser. Run the tests with `node --test *.test.mjs` in `hush/` and `node --test backend/ai/*.test.mjs` from the repository root.
 
 ## License
 

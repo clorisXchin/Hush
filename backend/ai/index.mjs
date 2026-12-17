@@ -3,6 +3,7 @@
 // programme's account, SigV4-signed with this function's role); fallback Claude Haiku 4.5 on
 // Amazon Bedrock in this account (Converse API).
 // Reports: shared in Amazon DynamoDB (reports.mjs).
+// Walking directions: openrouteservice, called from here so the key stays out of the browser (directions.mjs).
 // Report text, prompts and model output are never logged.
 import { createHash } from 'node:crypto';
 import { callGateway } from './gateway.mjs';
@@ -14,6 +15,7 @@ import {
   digestRecords, digestUserMessage, checkDigest, REPORT_BODY_LIMIT,
   TRIAGE_SYSTEM_PROMPT, PROPOSAL_SYSTEM_PROMPT, DIGEST_SYSTEM_PROMPT,
 } from './core.mjs';
+import { validateDirectionsRequest, createDirections } from './directions.mjs';
 import * as realStore from './reports.mjs';
 import { publicReport, validateNewReport, streetSummary, newReportId } from './reports.mjs';
 
@@ -28,6 +30,8 @@ const DEFAULTS = {
   aiDailyLimit: Number(process.env.AI_DAILY_LIMIT) || 400,
   // "Me too" supports allowed per report per hour.
   supportsPerHour: 20,
+  // Calls to openrouteservice per day (UTC). Its free plan allows 2,000 a day; cached answers do not count.
+  orsDailyLimit: Number(process.env.ORS_DAILY_LIMIT) || 1500,
 };
 const MODEL_NAMES = { 'haiku-5.5': 'Claude Haiku 5.5' };
 const modelName = id => MODEL_NAMES[id] || (/claude-haiku-4-5/.test(id) ? 'Claude Haiku 4.5' : id);
@@ -104,6 +108,9 @@ export function createHandler(deps = {}) {
   const photos = deps.photos ?? defaultPhotos;
   const gateway = deps.callGateway ?? callGateway;
   const fallback = deps.fallback ?? bedrockFallback;
+  // One instance per handler, so its cache lives as long as the warm Lambda.
+  const directions = deps.directions ?? createDirections({ apiKey: process.env.ORS_API_KEY, dailyLimit: config.orsDailyLimit,
+    takeSlot: TABLE ? (key, limit, ttl) => store.takeSlot(key, limit, ttl) : undefined });
 
   // Gateway first, then the Bedrock fallback, within budgetMs. Returns null if both fail.
   async function runAi(name, request, budgetMs) {
@@ -226,6 +233,12 @@ export function createHandler(deps = {}) {
         generated_at: new Date().toISOString(), reports_included: reports.length, usage: answer.usage };
       await store.putDigestCache(fingerprint, response);
       return respond(200, { ...response, cached: false });
+    },
+    // Walking route between two points: a main route and, when ORS finds one, an alternative.
+    'POST /api/directions': async event => {
+      const result = await directions(validateDirectionsRequest(parseBody(event)));
+      console.log(JSON.stringify({ task: 'directions', routes: result.routes.length, cached: result.cached }));
+      return respond(200, { routes: result.routes, source: 'openrouteservice' });
     },
     'GET /api/reports': async event => {
       const road = event.queryStringParameters?.road;

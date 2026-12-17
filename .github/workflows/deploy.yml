@@ -42,6 +42,7 @@ jobs:
           node --check ../backend/ai/reports.mjs
           node --check ../backend/ai/guardrails.mjs
           node --check ../backend/ai/moderation.mjs
+          node --check ../backend/ai/directions.mjs
 
       # The role ARN is not a secret. A repository variable AWS_DEPLOY_ROLE_ARN overrides the default,
       # for example after the sandbox is replaced by a new account.
@@ -61,10 +62,15 @@ jobs:
           # so each one is passed only when it has a value.
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
           AI_DAILY_LIMIT: ${{ vars.AI_DAILY_LIMIT }}
+          # Walking directions. The key is a repository secret; without it the Lambda answers that directions are not set up.
+          ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
+          ORS_DAILY_LIMIT: ${{ vars.ORS_DAILY_LIMIT }}
         run: |
           overrides=("GatewayModel=$GATEWAY_MODEL" "FallbackModelId=$FALLBACK_MODEL_ID" "FallbackFoundationModelId=$FALLBACK_FOUNDATION_MODEL_ID")
           if [ -n "$ALERT_EMAIL" ]; then overrides+=("AlertEmail=$ALERT_EMAIL"); fi
           if [ -n "$AI_DAILY_LIMIT" ]; then overrides+=("AiDailyLimit=$AI_DAILY_LIMIT"); fi
+          if [ -n "$ORS_API_KEY" ]; then overrides+=("OrsApiKey=$ORS_API_KEY"); fi
+          if [ -n "$ORS_DAILY_LIMIT" ]; then overrides+=("OrsDailyLimit=$ORS_DAILY_LIMIT"); fi
           sam deploy \
             --template-file infra/template.yaml \
             --stack-name "$STACK_NAME" \

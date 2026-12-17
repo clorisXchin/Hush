@@ -31,6 +31,9 @@
   window.fetch = (resource, options = {}) => {
     const url = new URL(typeof resource === 'string' ? resource : resource.url, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return nativeFetch(resource, options);
+    // Walking directions are never stored here. On the deployed site CloudFront sends them to the Lambda;
+    // locally, serve.mjs answers them when ORS_API_KEY is set, and the app handles a refusal.
+    if (url.pathname === '/api/directions') return nativeFetch(resource, options);
     // AI requests go to the real backend (Amazon Bedrock via API Gateway and Lambda).
     if (url.pathname.startsWith('/api/ai/')) return nativeFetch(resource, options);
     // On the deployed site (aiApiBase set), resident reports are shared through API Gateway,

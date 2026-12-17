@@ -252,8 +252,8 @@ function persistSaved(){try{localStorage.setItem('gm-saved',JSON.stringify([...S
 
 const ll=c=>[c[1],c[0]];
 const byId=id=>PLACES.find(p=>p.id===id);
-// The only destination with mapped walking routes in brickfields-walk-routes.json.
-const REAL_DEST='little-india';
+// brickfields-walk-routes.json holds the Hush shaded route from KL Sentral to this place. It is an extra option there.
+const HUSH_ROUTE_DEST='little-india';
 function metres(a,b){const kx=111320*Math.cos(a[1]*Math.PI/180),ky=110574;return Math.hypot((a[0]-b[0])*kx,(a[1]-b[1])*ky);}
 const fmtDist=m=>m<1000?`${Math.max(10,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(1)} km`;
 const minutesFor=(m,mode)=>Math.max(1,Math.round(m*mode.detour/mode.speed+mode.wait));
@@ -269,24 +269,25 @@ function pinIcon(big){const w=big?34:26,h=big?44:34;
  return L.divIcon({className:'gm-pin',iconSize:[w,h],iconAnchor:[w/2,h],
   html:`<svg width="${w}" height="${h}" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C6.5 1 2 5.5 2 11c0 7.5 10 20 10 20s10-12.5 10-20C22 5.5 17.5 1 12 1z" fill="${big?'#c5221f':'#ea4335'}" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="11" r="3.8" fill="#fff"/></svg>`});}
 // Shaded stretches use the blue and sunny stretches the orange from the navigation screen. Shaded stretches are drawn thicker.
-const SHADE_WEIGHT={shade:10,sun:5};
+const SHADE_WEIGHT={shade:10,sun:5,plain:6};
 // Splits a route into runs of shaded and sunny stretches. A run can start partway along the route (startAt, startPt).
+// A route with no shade figures (outside the mapped area) is one plain stretch, not an all-sunny one.
 function shadeRuns(coords,shade,startAt=0,startPt=null){
- const runs=[];
- for(let k=startAt;k<coords.length-1;k++){const kind=(shade[k]??0)>=.5?'shade':'sun';
+ const runs=[],known=shade.length>0;
+ for(let k=startAt;k<coords.length-1;k++){const kind=!known?'plain':(shade[k]??0)>=.5?'shade':'sun';
   const from=k===startAt&&startPt?startPt:coords[k];
   if(!runs.length||runs.at(-1).kind!==kind)runs.push({kind,pts:[from]});
   runs.at(-1).pts.push(coords[k+1]);}
  return runs;}
 function drawShadedRoute(route,selected){
  for(const run of shadeRuns(route.coordinates,route.segmentShade||[]))
-  routeLines.push(L.polyline(run.pts.map(ll),{color:SHADE_COLOUR[run.kind],weight:SHADE_WEIGHT[run.kind],opacity:selected?1:.45,lineCap:'round',lineJoin:'round'}).addTo(map));}
+  routeLines.push(L.polyline(run.pts.map(ll),{color:run.kind==='plain'&&!selected?'#9aa0a6':SHADE_COLOUR[run.kind],weight:SHADE_WEIGHT[run.kind],opacity:selected?1:.45,lineCap:'round',lineJoin:'round'}).addTo(map));}
 // Route name, distance, time and shade, placed at the midpoint of the route. side ('above' or 'below') sets where the box sits relative to that point.
 function routeMidpoint(route){const cum=routeCum(route);return pointAt(route,cum,cum.at(-1)/2).point;}
 function routeLabelMarker(route,selected,side='above'){
  return L.marker(ll(routeMidpoint(route)),{interactive:false,keyboard:false,
   icon:L.divIcon({className:'route-tag',iconSize:[0,0],iconAnchor:[0,0],
-   html:`<div class="route-label ${selected?'on ':''}${side}"><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min · ${route.shadePercent}% shaded</small></div>`})});}
+   html:`<div class="route-label ${selected?'on ':''}${side}"><b>${esc(route.label)}</b><small>${fmtDist(route.metres)} · ${route.minutes} min${route.shadePercent!=null?` · ${route.shadePercent}% shaded`:''}</small></div>`})});}
 function syncMap(){
  markers.forEach(m=>m.remove());markers=[];
  if(youDot){youDot.remove();youDot=null;}
@@ -365,8 +366,8 @@ const VIEWS={
   <section class="sheet" style="height:${S.sheetH}px"><div class="grab" aria-hidden="true"></div><div class="sheet-body">
   <h2 class="sheet-title">Route options</h2>
   ${routeOptionsHtml(p)}
-  <button type="button" class="start" data-act="start">Start</button>
-  <p class="note-foot">Times are estimates from straight-line distance. Streets are not routed yet.</p>
+  <button type="button" class="start" data-act="start"${routeState.status==='loading'&&routeState.destId===p.id?' disabled':''}>Start</button>
+  ${routeFootHtml(p)}
   </div></section>`;
  },
  nav(){
@@ -436,24 +437,62 @@ function renderResults(){
    '<p class="note-foot">Results come from the 10 places in this version.</p>';
 }
 
-// Walking routes from brickfields-walk-routes.json. This loads over HTTP only, so open the page through a local server.
-let walkData=null,walkError='';
-fetch('./brickfields-walk-routes.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})
- .then(d=>{walkData=d;if(S.screen==='route'||S.screen==='nav')render();})
- .catch(()=>{walkError='Walking routes could not be loaded. Open this page through a local web server.';if(S.screen==='route')render();});
-function walkRoutes(p){return walkData&&p&&p.id===REAL_DEST?walkData.routes:[];}
+// Walking routes. /api/directions (openrouteservice, through the Lambda) gives a real route to any place. Shade is added
+// in the browser where the Brickfields map data covers the whole route. For Little India, the Hush shaded route from
+// brickfields-walk-routes.json is offered as an extra, and also stands in if directions cannot be reached.
+const routeState={destId:null,status:'idle',routes:[],source:'',error:'',token:0};
+const walkPromise=fetch('./brickfields-walk-routes.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();}).catch(()=>null);
+let shadeLoad=null;
+// The shade module and the 1.6 MB map data load only when a route is inside the mapped area.
+function loadShade(){
+ if(!shadeLoad)shadeLoad=Promise.all([import('./v2-route-shade.mjs'),fetch('./brickfields-map.json').then(r=>{if(!r.ok)throw Error('status '+r.status);return r.json();})])
+  .then(([m,data])=>({m,scorer:m.createShadeScorer(data)})).catch(()=>{shadeLoad=null;return null;});
+ return shadeLoad;}
+const atKlSentral=()=>metres(S.pos,HERE)<40;
+async function hushRoute(p){if(p.id!==HUSH_ROUTE_DEST||!atKlSentral())return null;
+ const d=await walkPromise;return d?d.routes.find(r=>r.id==='cool')||null:null;}
+async function loadRoutes(p){
+ const token=++routeState.token;
+ Object.assign(routeState,{destId:p.id,status:'loading',routes:[],source:'',error:''});S.mode='';render();
+ let routes=[],source='',error='';
+ try{
+  const res=await fetch(`${API_BASE()}/api/directions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:S.pos,destination:p.c})});
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok||!Array.isArray(body.routes)||!body.routes.length)throw new Error(body.error||'Walking directions are not available right now.');
+  routes=body.routes;source='ors';
+  if(inBounds(S.pos)&&inBounds(p.c)){const sh=await loadShade();if(sh)routes=sh.m.addShade(routes,sh.scorer);}
+  const hush=await hushRoute(p);
+  if(hush){routes=[...routes,hush];const sh=await loadShade();if(sh)routes=sh.m.flagShadiest(routes);}
+ }catch(e){
+  // Directions are unreachable (for example local preview without a key). Little India keeps its mapped routes.
+  const d=p.id===HUSH_ROUTE_DEST&&atKlSentral()?await walkPromise:null;
+  if(d){routes=d.routes;source='mapped';}else error=e.message||'Walking directions are not available right now.';
+ }
+ if(token!==routeState.token)return;
+ Object.assign(routeState,{status:error?'error':'ready',routes,source,error});
+ if(S.screen==='route'||S.screen==='nav')render();}
+function walkRoutes(p){return p&&routeState.destId===p.id&&routeState.status==='ready'?routeState.routes:[];}
 function crossText(c){const safe=c.signals+c.marked;return `${safe} marked or signalised crossing${safe===1?'':'s'}${c.unmarked?` · ${c.unmarked} without markings`:''}`;}
+function routeSub(r){return [fmtDist(r.metres),r.shadePercent!=null?`${r.shadePercent}% shaded`:'',r.crossings?crossText(r.crossings):'',r.shadiest?'Shadiest option':''].filter(Boolean).join(' · ');}
 function routeOptionsHtml(p){
- const real=walkRoutes(p),d=metres(S.pos,p.c),opts=[];
- for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:`${fmtDist(r.metres)} · ${r.shadePercent}% shaded · ${crossText(r.crossings)}`,time:`${r.minutes} min`});
- if(!real.length&&p.id!==REAL_DEST)opts.push({key:'walk',label:'Walk',icon:MODES[0].icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,MODES[0])} min`});
+ const st=routeState.destId===p.id?routeState:{status:'idle'},real=walkRoutes(p),d=metres(S.pos,p.c),opts=[];
+ for(const r of real)opts.push({key:r.id,label:r.label,icon:MODES[0].icon,sub:routeSub(r),time:`${r.minutes} min`});
+ // Only when walking directions failed: the straight-line view with live GPS, labelled as such.
+ if(st.status==='error')opts.push({key:'walk',label:'Walk',icon:MODES[0].icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,MODES[0])} min`});
  for(const m of MODES.slice(1))opts.push({key:m.id,label:m.label,icon:m.icon,sub:`${fmtDist(d)} straight line · estimate`,time:`${minutesFor(d,m)} min`});
- // Little India has no option selected until its walking routes load.
- const waiting=p.id===REAL_DEST&&!real.length;
- const sel=waiting?'':(opts.some(o=>o.key===S.mode)?S.mode:opts[0].key);S.mode=sel;
- const note=waiting?(walkError?`<p class="route-error" role="alert">${esc(walkError)}</p>`:'<p class="route-note">Loading walking routes…</p>'):'';
+ // Nothing is selected while walking routes are still loading.
+ const loading=st.status==='loading'||st.status==='idle';
+ const sel=loading?'':(opts.some(o=>o.key===S.mode)?S.mode:opts[0].key);S.mode=sel;
+ const note=loading?'<p class="route-note" role="status">Finding walking routes…</p>'
+  :st.status==='error'?`<p class="route-error" role="alert">${esc(st.error)}</p><button type="button" class="pill" data-act="retryRoutes">Try again</button>`:'';
  return `${note}<ul class="opts">${opts.map(o=>{const on=o.key===sel;return `<li><button type="button" class="opt${on?' on':''}" data-mode="${esc(o.key)}" aria-pressed="${on}"><span class="opt-ico">${ic(o.icon,24,2)}</span><span class="opt-txt"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></span><span class="opt-time">${o.time}</span>${on?`<span class="check">${I.check}</span>`:''}</button></li>`;}).join('')}</ul>`;
 }
+function routeFootHtml(p){
+ const st=routeState.destId===p.id?routeState:{status:'idle'};
+ if(st.status!=='ready')return '<p class="note-foot">Drive and Transit times are straight-line estimates.</p>';
+ const shade=st.routes.some(r=>r.shadePercent!=null)?' Shade is estimated from mapped trees, covered walkways and buildings, so it is shown only where this is mapped.':'';
+ const credit=st.source==='ors'?'Walking routes by <a class="link" href="https://openrouteservice.org" target="_blank" rel="noopener">openrouteservice.org</a> and © OpenStreetMap contributors.':'Walking routes from OpenStreetMap data mapped for this area.';
+ return `<p class="note-foot">${credit}${shade} Drive and Transit times are straight-line estimates.</p>`;}
 
 // Step 3: street problem reports, saved in this browser. Nothing is sent to the council yet.
 const KIND={hot:{l:"Too hot / no shade",d:"No trees or roof where people walk",c:"#d2412a",g:"☀"},cross:{l:"No safe crossing",d:"Hard or unsafe to cross the road",c:"#e0a019",g:"⇄"},dark:{l:"Too dark",d:"Street or path too dark at night",c:"#4b5f8a",g:"☾"},broken:{l:"Broken path",d:"Cracked, blocked or missing pavement",c:"#7a6a58",g:"!"},other:{l:"Other",d:"Something else affecting your walk",c:"#c3483b",g:"…"}};
@@ -556,7 +595,7 @@ async function submitReport(){const d=S.draft;if(!reportReady(d)||S.sending)retu
 
 // Step 2: walking navigation along a mapped route. Destinations without a mapped route keep the straight-line view.
 const WALK_M_PER_MIN=95;
-const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e'};
+const SHADE_COLOUR={shade:'#1a73e8',sun:'#f28b1e',plain:'#1a73e8'};
 let walk=null,walkTimer=null,walkMarker=null,walkLabel=null,walkLayers=[],walkIndex=-1;
 function routeCum(route){const cum=[0];for(let i=1;i<route.coordinates.length;i++)cum.push(cum[i-1]+metres(route.coordinates[i-1],route.coordinates[i]));return cum;}
 function pointAt(route,cum,dist){const total=cum.at(-1),d=Math.max(0,Math.min(total,dist));let i=1;
@@ -676,7 +715,7 @@ function updateWalkControls(){if(!walk)return;const g=$('[data-act="walkGps"]'),
  if(p){p.innerHTML=walk.playing?I.pause:I.play;p.setAttribute('aria-label',walk.playing?'Pause walk':'Resume walk');}}
 function walkNavHtml(){
  if(walk.arrived)return `<div class="navcard"><span class="nav-ico">${I.check}</span><div><b>You have arrived</b><small>${esc(walk.route.label)}</small></div></div>
- <div class="navbar"><div class="navinfo"><b>Arrived</b><small>${fmtDist(walk.route.metres)} walked · ${walk.route.shadePercent}% shaded</small></div><button type="button" class="exit" data-act="exit">Done</button></div>`;
+ <div class="navbar"><div class="navinfo"><b>Arrived</b><small>${fmtDist(walk.route.metres)} walked${walk.route.shadePercent!=null?` · ${walk.route.shadePercent}% shaded`:''}</small></div><button type="button" class="exit" data-act="exit">Done</button></div>`;
  return `<div class="navcard"><span class="nav-ico">${I.turn}</span><div><b id="w-next">Starting…</b><small id="w-dist"></small></div></div>
  <div class="navbar"><div class="navinfo"><b id="w-min">–</b><small id="w-sub"></small></div>
  <div class="navctl"><button type="button" class="round" data-act="walkGps" aria-pressed="${walk.gps}" aria-label="Follow my GPS location">${I.gps}</button><button type="button" class="round" data-act="walkPlay" aria-label="${walk.playing?'Pause walk':'Resume walk'}">${walk.playing?I.pause:I.play}</button><button type="button" class="exit" data-act="exit">Exit</button></div></div>`;
@@ -687,7 +726,7 @@ function render(){
  if(S.sheetScreen!==s){S.sheetScreen=s;S.sheetH=stopsFor(s)[0];}
  $('#ui').innerHTML=(VIEWS[s]||VIEWS.explore)();
  bindSheet();syncMap();
- const key=[s,S.placeId||'',S.destId||'',walkData?'w':''].join('|');
+ const key=[s,S.placeId||'',S.destId||'',routeState.status==='ready'?'r'+routeState.token:''].join('|');
  if(S.frameKey!==key){S.frameKey=key;frameMap();}
  placeLoc();
  if(s==='report-pin')syncPinDraft();
@@ -723,7 +762,8 @@ const ACT={
  locate(){map.setView(ll(S.pos),16);},
  save:toggleSave,
  share,
- directions(){S.destId=S.placeId;S.screen='route';render();},
+ directions(){S.destId=S.placeId;S.screen='route';loadRoutes(byId(S.destId));},
+ retryRoutes(){const p=byId(S.destId);if(p)loadRoutes(p);},
  routeBack(){openPlace(S.destId);},
  start:startNav,
  walkGps(){toggleWalkGps();},
