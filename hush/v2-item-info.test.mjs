@@ -73,6 +73,6 @@ test('the 3D page shows the card, wires the click, and draws the ribbon instead 
   assert.match(js, /setupInspect\(\(\) => plan\)/);
   assert.match(js, /setupInspect\(\(\) => current\(\)\.plan, \{ beforeZoom: \(\) => stopFollowing\(\) \}\)/);
   assert.ok(js.includes('zoomToItem(item)') && js.includes('savedView') && js.includes('setSelected'), 'a click zooms in and highlights; closing zooms back out');
-  assert.ok(js.includes("addRibbon(map, 'sim-walk')") && js.includes("addRibbon(before, 'b-walk')"));
+  assert.ok(js.includes("addRibbon(map, 'sim-walk', ground)") && js.includes("addRibbon(before, 'b-walk')"));
   assert.ok(!/'sim-walk', type: 'circle'|id: 'b-walk', type: 'circle'/.test(js), 'the dots are gone');
 });
