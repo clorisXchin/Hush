@@ -39,7 +39,7 @@
       </div>
       <label class="sun-toggle"><input id="sun-toggle" type="checkbox" checked> Sun shadows</label>
       <label class="destination-toggle"><input id="destination-toggle" type="checkbox" checked><span>Walking<br>Hotspots</span></label>
-      <label class="destination-toggle myjalan-toggle"><input id="myjalan-toggle" type="checkbox" checked><span>MyJalan<br>complaints</span></label>
+      <label class="destination-toggle myjalan-toggle"><input id="myjalan-toggle" type="checkbox" checked><span>Hush app<br>reports</span></label>
       <label class="satellite-toggle"><input id="satellite-toggle" type="checkbox" disabled> Satellite</label>
     </header>
     <section class="map-panel" aria-label="Klang Valley map">
@@ -59,14 +59,14 @@
           <ol id="priority-ranking-list" class="priority-ranking-list"><li class="priority-ranking-loading">Loading street priorities…</li></ol>
         </section>
         <section id="myjalan-legend" class="myjalan-legend" aria-labelledby="myjalan-legend-title" hidden>
-          <div class="myjalan-legend-head"><h2 id="myjalan-legend-title">MyJalan complaints</h2><span>Klang Valley</span></div>
+          <div class="myjalan-legend-head"><h2 id="myjalan-legend-title">Hush resident reports</h2><span>Submitted in Hush</span></div>
           <dl class="myjalan-stats">
-            <div><dt>Complaints</dt><dd id="myjalan-total"></dd></div>
-            <div><dt>Referred to councils</dt><dd id="myjalan-referred"></dd></div>
-            <div><dt>KKR roads resolved</dt><dd id="myjalan-resolved"></dd></div>
+            <div><dt>Reports shown</dt><dd id="hush-report-total"></dd></div>
+            <div><dt>Open</dt><dd id="hush-report-open"></dd></div>
+            <div><dt>Resolved</dt><dd id="hush-report-resolved"></dd></div>
           </dl>
-          <ul id="myjalan-category-list" class="myjalan-category-list"></ul>
-          <p class="myjalan-legend-note">Nationwide totals, <span id="myjalan-period"></span>, from <a id="myjalan-source" target="_blank" rel="noopener">KKR MyJalan statistics</a>. Pins are illustrative locations that follow these proportions.</p>
+          <ul id="hush-report-category-list" class="myjalan-category-list"></ul>
+          <p class="myjalan-legend-note">Hush reports only. Pin positions are rounded for privacy; seeded demo records are excluded.</p>
         </section>
         <div class="priority-legend" aria-label="Street priority colour key"><strong>Street priority</strong><span><i class="priority-low"></i>Lower</span><span><i class="priority-mid"></i>Moderate</span><span><i class="priority-high"></i>Higher</span><span><i class="priority-peak"></i>Highest</span><span><i class="mapped-footpath"></i>Mapped footpath</span></div>
       </div>

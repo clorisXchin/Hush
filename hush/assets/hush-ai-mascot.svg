@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">Hush AI mascot</title>
+  <desc id="desc">A friendly teal leaf mascot inspired by Hush's walking path logo.</desc>
+  <defs>
+    <radialGradient id="body" cx="32%" cy="20%" r="82%"><stop stop-color="#9de6c2"/><stop offset=".45" stop-color="#19a787"/><stop offset="1" stop-color="#075e56"/></radialGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c5f2d0"/><stop offset=".5" stop-color="#35bd8e"/><stop offset="1" stop-color="#0b806f"/></linearGradient>
+    <linearGradient id="path" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dfeee4"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#164238" flood-opacity=".25"/></filter>
+  </defs>
+  <ellipse cx="80" cy="145" rx="43" ry="8" fill="#164238" opacity=".13"/>
+  <g filter="url(#shadow)">
+    <path d="M51 49C37 16 49 10 68 36c4-28 20-33 20 0 24-21 39-9 19 18 28-3 31 15 3 25 22 17 14 31-9 25 5 28-12 35-22 12-18 23-33 13-19-12-27 3-34-13-10-25-27-13-22-31 3-32-25-15-15-32 3-31Z" fill="url(#leaf)" stroke="#08745f" stroke-width="2"/>
+    <path d="M80 43c-9-14-17-20-24-20 1 11 8 20 23 27M83 43c9-14 17-20 24-20-1 11-8 20-23 27" fill="none" stroke="#e8fff0" stroke-opacity=".72" stroke-width="3" stroke-linecap="round"/>
+    <path d="M80 46c-25 0-43 19-43 47 0 25 18 42 43 42s43-17 43-42c0-28-18-47-43-47Z" fill="url(#body)" stroke="#075f53" stroke-width="2"/>
+    <path d="M80 67c-11 0-18 12-18 29s7 25 18 25 18-8 18-25-7-29-18-29Z" fill="url(#path)" opacity=".96"/>
+    <ellipse cx="67" cy="88" rx="4" ry="6" fill="#123b35"/><ellipse cx="93" cy="88" rx="4" ry="6" fill="#123b35"/>
+    <circle cx="68.5" cy="86" r="1.4" fill="#fff"/><circle cx="94.5" cy="86" r="1.4" fill="#fff"/>
+    <path d="M72 101c5 7 12 7 17 0" fill="none" stroke="#123b35" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="56" cy="99" rx="5" ry="3" fill="#ffb7a5" opacity=".75"/><ellipse cx="104" cy="99" rx="5" ry="3" fill="#ffb7a5" opacity=".75"/>
+    <path d="M55 60c6-7 14-10 22-10" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -4,16 +4,15 @@ import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
-import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres } from './v2-street-priority.mjs';
+import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres, configurePriorityAccess } from './v2-street-priority.mjs';
 import { aiAvailable, callAi } from './ai-client.mjs';
 import { createWorkspace } from './v2-workspace.mjs';
 import { siteFromMap } from './v2-site.mjs';
 import { StaffCodeNeeded, setStaffCode, staffRequest } from './v2-staff.mjs';
 import { renderProposalCard, saveDraft, walkersDay } from './v2-proposal-card.mjs';
 import { mapConcerns } from './v2-report-references.mjs';
-import { activityIssues, nextActivity } from './v2-activity.mjs';
 import { walkingDestinations } from './v2-destinations.mjs';
-import { addMyjalanLayer, myjalanSummary, myjalanCategories, complaintCounts, chipSvg, klangValleyBounds } from './v2-myjalan.mjs';
+import { addHushReportsLayer, hushReportCategories, klangValleyBounds } from './v2-hush-reports.mjs';
 
 const timeSlider = document.getElementById('time-slider');
 const timeOutput = document.getElementById('time-output');
@@ -61,7 +60,7 @@ const klangValleyPortalBounds = [[101.2, 2.7], [102.05, 3.45]];
 document.body.classList.add(`portal-${portal}`);
 document.title = portal === 'brickfields' ? 'Hush | Brickfields street planner' : 'Hush | Klang Valley overview';
 document.getElementById(`portal-${portal}`)?.setAttribute('aria-current', 'page');
-// The street planner starts uncluttered; the MyJalan toggle still shows the complaint pins.
+// The street planner starts uncluttered; the Hush reports toggle shows submitted reports.
 if (portal === 'brickfields') document.getElementById('myjalan-toggle').checked = false;
 const myjalanToggle = document.getElementById('myjalan-toggle');
 const myjalanLegend = document.getElementById('myjalan-legend');
@@ -150,18 +149,14 @@ let budgetCounterTimeout;
 let budgetRevealFrame;
 let budgetResultRevealTimeout;
 let workspace;
-const activitySupport = new Map(mapConcerns.map(concern => [concern.roadName, concern.startingSupportCount || 0]));
-const concernByRoad = new Map(mapConcerns.map(concern => [concern.roadName, concern]));
+const activitySupport = new Map();
+const concernByRoad = new Map();
 const reportCountByRoad = new Map();
 const browserReportCountByRoad = new Map();
 const browserSupportByRoad = new Map();
 const browserConcernByRoad = new Map();
-const seededReportLocationsByRoad = new Map();
 const browserReportLocationsByRoad = new Map();
 const browserReportsByRoad = new Map();
-for (const concern of mapConcerns) {
-  reportCountByRoad.set(concern.roadName, (reportCountByRoad.get(concern.roadName) || 0) + 1);
-}
 const supportLabel = count => `Support: ${count}`;
 function savedResidentSupport(reportId) {
   try { return Math.max(0, Number(JSON.parse(localStorage.getItem('hush-brickfields-resident-support-v1') || '{}')[`archive-${reportId}`]) || 0); }
@@ -173,12 +168,9 @@ let activityToastEnterFrame;
 let activitySoundContext;
 const streetInputs = road => ({
   reportCount: (reportCountByRoad.get(road.name) || 0) + (browserReportCountByRoad.get(road.name) || 0),
-  supportCount: (activitySupport.get(road.name) || 0) + (browserSupportByRoad.get(road.name) || 0),
+  supportCount: browserSupportByRoad.get(road.name) || 0,
   concernKind: browserConcernByRoad.get(road.name) || concernByRoad.get(road.name)?.kind || null,
-  reportLocations: [
-    ...(seededReportLocationsByRoad.get(road.name) || []),
-    ...(browserReportLocationsByRoad.get(road.name) || []),
-  ],
+  reportLocations: browserReportLocationsByRoad.get(road.name) || [],
 });
 const streetPriority = (road, hour) => priorityAt(road, hour, streetInputs(road));
 function updateBrowserReportSignals(reports) {
@@ -188,6 +180,7 @@ function updateBrowserReportSignals(reports) {
   browserReportLocationsByRoad.clear();
   browserReportsByRoad.clear();
   for (const report of reports) {
+    if (report.sample) continue;
     const name = report.road_name;
     if (!name) continue;
     if (!browserReportsByRoad.has(name)) browserReportsByRoad.set(name, []);
@@ -260,33 +253,6 @@ function showActivityToast(name, concern) {
   playActivitySound();
   activityToastTimeout = setTimeout(dismissActivityToast, 5000);
 }
-function addIllustrativeActivity() {
-  if (document.hidden || !priorityPins.length) return false;
-  const available = mapConcerns.filter(concern => priorityPins.some(pin => pin.road.name === concern.roadName));
-  const activity = nextActivity(available);
-  if (!activity) return false;
-  const roadName = activity.concern.roadName;
-  activitySupport.set(roadName, (activitySupport.get(roadName) || 0) + 1);
-  renderPriority();
-  workspace?.refreshIllustrativeSupport();
-  showActivityToast(activity.name, activity.concern);
-  return true;
-}
-let activityCycleCount = 0;
-function scheduleActivity(delay = 8000) {
-  setTimeout(() => {
-    if (addIllustrativeActivity()) {
-      activityCycleCount++;
-      if (activityCycleCount === 3) {
-        activityCycleCount = 0;
-        scheduleActivity(15000);
-        return;
-      }
-    }
-    scheduleActivity(8000);
-  }, delay);
-}
-scheduleActivity();
 const money = amount => `RM${amount.toLocaleString('en-MY')}`;
 const budgetStorageKey = road => `hush-v2-budget:${road.name === 'Unnamed mapped way' ? road.id : road.name}`;
 function loadStreetBudget(road) {
@@ -382,15 +348,12 @@ function updateStreetPriority() {
   streetDetail.querySelector('[data-priority-hour]').textContent = formatHour(hour);
   const rankedRoads = [...priorityRoads].sort((a, b) => streetPriority(b, hour) - streetPriority(a, hour));
   streetDetail.querySelector('[data-priority-rank]').textContent = `#${rankedRoads.indexOf(selectedRoad) + 1} of ${rankedRoads.length} streets`;
-  streetDetail.querySelector('[data-walkers-factor]').textContent = factors.walkers.toFixed(2);
-  streetDetail.querySelector('[data-walkers-detail]').textContent = `~${factors.walkerCount}/h · ${factors.reportCount} report${factors.reportCount === 1 ? '' : 's'} · ${factors.supportCount} support`;
-  streetDetail.querySelector('[data-condition-label]').textContent = factors.conditionLabel;
-  streetDetail.querySelector('[data-condition-factor]').textContent = factors.condition.toFixed(2);
-  streetDetail.querySelector('[data-condition-detail]').textContent = inputs.concernKind === 'hot' || inputs.concernKind === 'dark'
-    ? `at ${formatHour(hour)}` : 'street issue weight';
-  streetDetail.querySelector('[data-destinations-factor]').textContent = factors.destinations.toFixed(2);
-  streetDetail.querySelector('[data-destinations-detail]').textContent =
-    `${factors.nearbyDestinations} within 1 km · nearest: ${factors.nearestDestination} (${Math.round(factors.nearestDestinationMetres)} m)`;
+  streetDetail.querySelector('[data-vulnerable-factor]').textContent = factors.vulnerable.toFixed(2);
+  streetDetail.querySelector('[data-vulnerable-detail]').textContent = `${factors.vulnerableCount} mapped schools/health sites within 800 m`;
+  streetDetail.querySelector('[data-distance-factor]').textContent = factors.distance.toFixed(2);
+  streetDetail.querySelector('[data-distance-detail]').textContent = `${factors.distanceLabel} · ${Number.isFinite(factors.nearestStationMetres) ? `${Math.round(factors.nearestStationMetres)} m walk to ${factors.nearestTransitName}` : 'no mapped transit route'}`;
+  streetDetail.querySelector('[data-hotspot-factor]').textContent = factors.hotspot.toFixed(2);
+  streetDetail.querySelector('[data-hotspot-detail]').textContent = `~${factors.walkerCount}/h traffic estimate · ${Math.round(factors.shade * 100)}% mapped shade · ${factors.reportCount} reports`;
 }
 
 function destinationDetails(place) {
@@ -705,7 +668,7 @@ function showStreet(road, position = streetMidpoint([road]) || road.coordinates[
     formula.className = 'street-formula';
     formula.setAttribute('role', 'group');
     formula.setAttribute('aria-label', 'Priority score calculation');
-    formula.innerHTML = '<div class="formula-factors"><div class="formula-box formula-walkers"><span>Walkers</span><strong data-walkers-factor></strong><small data-walkers-detail></small></div><div class="formula-box formula-condition"><span data-condition-label></span><strong data-condition-factor></strong><small data-condition-detail></small></div><div class="formula-box formula-destinations"><span>Walking hotspots</span><strong data-destinations-factor></strong><small data-destinations-detail></small></div></div><div class="formula-equation" aria-hidden="true">Multiply all three factors</div><div class="formula-box formula-score"><span>Priority score</span><strong data-priority-score></strong><small data-priority-rank></small></div><p class="formula-note">Each factor runs from 0 to 1.</p>';
+    formula.innerHTML = '<div class="formula-factors"><div class="formula-box formula-vulnerable"><span>Vulnerable users</span><strong data-vulnerable-factor></strong><small data-vulnerable-detail></small></div><div class="formula-box formula-distance"><span>First / last mile</span><strong data-distance-factor></strong><small data-distance-detail></small></div><div class="formula-box formula-hotspot"><span>Walking hotspot</span><strong data-hotspot-factor></strong><small data-hotspot-detail></small></div></div><div class="formula-equation" aria-hidden="true">Multiply all three factors</div><div class="formula-box formula-score"><span>Priority score</span><strong data-priority-score></strong><small data-priority-rank></small></div><p class="formula-note">Vulnerable access × transit distance × heat/footfall hotspot. Hush reports raise the hotspot signal. Estimate, not an official government formula.</p>';
     const report = mapConcerns.find(item => item.roadName === road.name);
     const reportCard = document.createElement('section');
     if (report) {
@@ -992,6 +955,7 @@ async function loadMap() {
     if (!response.ok || !priorityResponse.ok || !routesResponse.ok)
       throw new Error(`Map data request failed (${response.status}, ${priorityResponse.status}, ${routesResponse.status})`);
     const [data, areaData, walkRoutes] = await Promise.all([response.json(), priorityResponse.json(), routesResponse.json()]);
+    configurePriorityAccess(data);
     const [[west, south], [east, north]] = pilotAreaBounds;
     planningSite = siteFromMap(data);
     shadowBuildings = data.buildings.filter(building => building.coordinates.some(([lng, lat]) =>
@@ -1002,11 +966,6 @@ async function loadMap() {
       ['footway', 'path'].includes(road.kind));
     residentRoutes = generateResidentRoutes(data.roads.filter(road => routeWayIds.has(road.id)), streetGeometry);
     priorityRoadById = new Map(priorityRoads.map(road => [road.id, road]));
-    seededReportLocationsByRoad.clear();
-    for (const concern of mapConcerns) {
-      const point = concern.streetCenter || streetMidpoint(priorityRoads.filter(road => road.name === concern.roadName));
-      if (point) seededReportLocationsByRoad.set(concern.roadName, [point]);
-    }
     await mapReady;
     map.addLayer({ id: 'sky-tone-wash', type: 'background',
       paint: { 'background-color': '#ffffff', 'background-opacity': 0 } });
@@ -1196,12 +1155,12 @@ async function loadMap() {
 
 function myjalanHit(point) {
   return Boolean(myjalanLayer && myjalanToggle.checked
-    && map.queryRenderedFeatures(point, { layers: ['myjalan-complaint-icons'] }).length);
+    && map.queryRenderedFeatures(point, { layers: ['hush-report-points'] }).length);
 }
 
 async function initMyjalan() {
   try {
-    myjalanLayer = await addMyjalanLayer(map, maplibregl, { beforeLayer: 'selected-road-line' });
+    myjalanLayer = await addHushReportsLayer(map, maplibregl, { beforeLayer: 'selected-road-line' });
   } catch (error) {
     console.error(error);
     myjalanToggle.checked = false;
@@ -1209,16 +1168,13 @@ async function initMyjalan() {
     return;
   }
   const number = value => value.toLocaleString('en-MY');
-  document.getElementById('myjalan-total').textContent = number(myjalanSummary.total);
-  document.getElementById('myjalan-referred').textContent =
-    `${number(myjalanSummary.referred)} (${Math.round(myjalanSummary.referred / myjalanSummary.total * 100)}%)`;
-  document.getElementById('myjalan-resolved').textContent =
-    `${(myjalanSummary.kkrResolved / myjalanSummary.kkrTotal * 100).toFixed(2)}%`;
-  document.getElementById('myjalan-period').textContent = myjalanSummary.period;
-  document.getElementById('myjalan-source').href = myjalanSummary.source;
-  const counts = complaintCounts(myjalanLayer.complaints);
-  document.getElementById('myjalan-category-list').innerHTML = Object.entries(myjalanCategories)
-    .map(([id, category]) => `<li>${chipSvg(id)}<span>${category.label}</span><b>${counts[id]}</b></li>`).join('');
+  const reports = myjalanLayer.reports;
+  document.getElementById('hush-report-total').textContent = number(reports.length);
+  document.getElementById('hush-report-open').textContent = number(reports.filter(report => !/resolved|closed/i.test(report.status || '')).length);
+  document.getElementById('hush-report-resolved').textContent = number(reports.filter(report => /resolved|closed/i.test(report.status || '')).length);
+  const counts = Object.fromEntries(Object.keys(hushReportCategories).map(kind => [kind, reports.filter(report => report.kind === kind).length]));
+  document.getElementById('hush-report-category-list').innerHTML = Object.entries(hushReportCategories)
+    .map(([kind, category]) => `<li><span class="myjalan-chip" style="background:${category.color}"></span><span>${category.label}</span><b>${counts[kind]}</b></li>`).join('');
   myjalanLayer.setVisible(myjalanToggle.checked);
   myjalanLegend.hidden = !myjalanToggle.checked;
 }

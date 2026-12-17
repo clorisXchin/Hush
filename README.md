@@ -10,7 +10,7 @@ The pilot area is **Brickfields, Kuala Lumpur**, between KL Sentral and Little I
 
 | Page | What it does |
 |---|---|
-| `v2-map.html` | **Klang Valley portal** (default): the regional overview with MyJalan complaint pins. |
+| `v2-map.html` | **Klang Valley portal** (default): the regional overview with reports submitted through Hush. |
 | `v2-map.html?portal=brickfields` | **Brickfields portal**: the street planner, with street priority by hour, sun shadows from real building heights, walking hotspots, budgets and proposed changes. Both portals keep the same toolbar (portal switch, 2.5D view, Proposed changes, Reports, Resident app). |
 | `moovit-app.html` | Google Maps-style resident app: nearby places and stations with line badges, **walking routes between any two points in the Brickfields routing area** (pick both ends from the list or on the map; Hush shaded and shortest routes with shade and crossing counts), walk navigation (simulated, or your GPS), street problem reports with photos, My reports, and the AI check. `?report=1` opens the report form. Reports go to the shared API on the deployed site and stay in this browser in local preview. |
 | `map-3d.html` | 3D view of Brickfields buildings and proposed fixes. Opened from a saved plan on Jalan Tun Sambanthan. |
@@ -55,9 +55,11 @@ node scripts/build-brickfields.mjs
 
 **Proposal figures.** Footpath repair is priced at an **assumed RM150 per m²** (2 m wide), because no council rate was available. Replace `UNIT.path_repair_rm_per_m2` in `backend/ai/intervention.mjs` with the council's rate. "People who walk here a day" in a proposal is the planner's own hourly walker estimate summed over 8:00 to 17:00, not a count. Walkway shade in proposals is an estimate for 21 March at 9:00, 12:00 and 15:00, not a temperature.
 
-**Estimates, not measurements.** Street priority, walker numbers, shade share, fix costs and impact are planning inputs. The seeded resident reports on six real Brickfields streets are sample activity. None of these have been checked on site.
+**Street priority.** Each Brickfields street gets three 0–1 planning factors: (1) access to vulnerable users, based on mapped schools and health sites; (2) first/last-mile access, using shortest walking distances in the mapped street graph to rail and bus stops, with 0–400 m as Core/Tier 1, 400–800 m as Secondary/Tier 2, and beyond 800 m as Outer/Tier 3; and (3) a walking-hotspot estimate combining the street's estimated hourly footfall, mapped shade and Hush report activity. The displayed score is the product of the three factors, and streets are ranked by that score. This is a transparent Hush planning estimate, not an official government formula. The current OpenStreetMap extract has school and clinic locations but no mapped senior centre or hospital in the pilot area; it does not measure OKU status. Engineer-verified physical hazards and Strava footfall data are not currently connected.
 
-**MyJalan layer** (`v2-myjalan.mjs`). The totals come from [KKR MyJalan statistics](https://www.kkr.gov.my/en/myjalan-complaint-statistics) for 1 Aug 2023 to 31 Oct 2026: 73,926 complaints in total, 68% referred to other agencies, and 96.82% of KKR-road complaints resolved. The 360 pin locations are generated to match those proportions, because KKR doesn't publish complaint coordinates.
+**Estimates, not measurements.** Street priority, hourly walkers, shade share, fix costs and impact are planning estimates. Seeded resident reports are sample interface data; they are excluded from the report pins, report counts and priority calculation. Estimated or mapped inputs have not been checked on site.
+
+**Hush report map** (`v2-hush-reports.mjs`). The regional map requests reports from Hush's report API and maps only reports submitted in Hush. Seeded sample records are filtered out, and public pin coordinates are rounded to about 100 m for privacy. The map does not show nationwide KKR totals or generated locations based on those totals.
 
 **Moovit.** The resident app is a proposed partner integration, not an official Moovit product or API, and uses no Moovit logo or code. Station positions and line names come from OpenStreetMap. Line colours are approximate.
 

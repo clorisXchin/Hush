@@ -138,6 +138,27 @@ export function createWalkRouter(graph, { crossovers = new Map() } = {}) {
     return steps;
   }
 
+  function shortestDistances(start, targets) {
+    const remaining = new Set(targets);
+    const distances = new Map([[start, 0]]), heap = new Heap(), done = new Set();
+    remaining.delete(start);
+    heap.push(0, start);
+    while (heap.size && remaining.size) {
+      const [total, node] = heap.pop();
+      if (done.has(node)) continue;
+      done.add(node);
+      remaining.delete(node);
+      for (const { to, edge } of adjacency.get(node) || []) {
+        const next = total + edge.length;
+        if (next < (distances.get(to) ?? Infinity)) {
+          distances.set(to, next);
+          heap.push(next, to);
+        }
+      }
+    }
+    return distances;
+  }
+
   const crossingAt = step => step.edge.crossing || crossingNodes[step.node] || null;
 
   function describeRoute(id, label, steps, start) {
@@ -199,6 +220,13 @@ export function createWalkRouter(graph, { crossovers = new Map() } = {}) {
 
   return {
     nearest,
+    // Walking distances from one point to a set of pre-snapped destination nodes.
+    // A single Dijkstra pass keeps multi-destination planning scores responsive.
+    distancesFrom(origin, targetNodes) {
+      const start = nearest(origin);
+      if (!start) throw new WalkRouteError('The start is more than 200 m from any mapped walking street.', 'off-network');
+      return shortestDistances(start, targetNodes);
+    },
     // Both routes between two [lng, lat] points. `same` is true when the shaded route is the shortest route.
     route(origin, destination) {
       const start = nearest(origin), goal = nearest(destination);

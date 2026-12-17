@@ -288,7 +288,15 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   // The chat layout from the six-section proposal: conversation, preview, then the message box.
   const box = node('section', 'proposal-chat');
   box.setAttribute('aria-label', 'Ask about this proposal or request a change');
-  box.append(node('h4', '', 'Ask about this proposal or request a change'));
+  const brand = node('div', 'proposal-chat-brand');
+  const mascot = node('img', 'proposal-chat-mascot');
+  mascot.src = './assets/hush-ai-mascot.svg';
+  mascot.alt = 'HUSH AI mascot';
+  brand.append(mascot);
+  const brandCopy = node('div', 'proposal-chat-brand-copy');
+  brandCopy.append(node('strong', '', 'HUSH AI'), node('h4', '', 'Ask about this proposal or request a change'));
+  brand.append(brandCopy);
+  box.append(brand);
   const say = (role, text, extra = {}) => chat.messages.push({ role, text, ...extra });
   async function run(work) {
     chat.busy = true; rerender();
