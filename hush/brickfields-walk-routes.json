@@ -107,6 +107,7 @@
     }
    ],
    "bridgePoints": [],
+   "bridgeSpans": [],
    "treePoints": [],
    "coordinates": [
     [
@@ -515,6 +516,7 @@
      ]
     }
    ],
+   "bridgeSpans": [],
    "treePoints": [
     [
      101.6872464,

@@ -74,7 +74,10 @@ class Heap {
   get size() { return this.items.length; }
 }
 
-export function createWalkRouter(graph) {
+// Which OpenStreetMap ways are footbridges over a road or railway: a Map from the graph's way name ('way/123') to the footbridge's id.
+// bridges is the parsed brickfields-bridges.json. Link corridors (stations, malls) are not footbridges.
+export const crossoverIndex = bridges => new Map((bridges?.structures ?? []).filter(s => s.kind === 'crossover').flatMap(s => s.wayIds.map(way => [`way/${way}`, s.id])));
+export function createWalkRouter(graph, { crossovers = new Map() } = {}) {
   const { nodes } = graph;
   const trees = graph.trees ?? [];
   const crossingNodes = graph.crossingNodes ?? {};
@@ -173,12 +176,24 @@ export function createWalkRouter(graph) {
       shades.push(Math.round(step.edge.shade * 100) / 100);
       coordinates.push(to);
     });
+    // Footbridges over roads and rail: runs of consecutive segments that lie on the same structure.
+    // from and to index route.coordinates (segment i joins coordinates[i] and coordinates[i + 1]); at is metres along the route.
+    const bridgeSpans = [];
+    let open = null, along = 0;
+    steps.forEach((step, index) => {
+      const structure = crossovers.get(step.edge.way);
+      if (structure && open?.structure === structure) { open.to = index + 1; open.metres += step.edge.length; }
+      else if (structure) { open = { structure, from: index, to: index + 1, at: Math.round(along), metres: step.edge.length }; bridgeSpans.push(open); }
+      else open = null;
+      along += step.edge.length;
+    });
+    for (const span of bridgeSpans) span.metres = Math.round(span.metres);
     instructions.push({ at: Math.round(length), text: 'You have arrived' });
     // Mapped trees within 20 m of the route, shown as tree icons beside it.
     const treePoints = trees.filter(tree => coordinates.some(point => metres(tree, point) <= 20)).map(tree => tree.map(round));
     const merged = instructions.filter((item, index) => index === 0 || item.at - instructions[index - 1].at > 8 || index === instructions.length - 1);
     return { id, label, metres: Math.round(length), minutes: Math.max(1, Math.ceil(length / 80)), wayIds: [...new Set(steps.map(step => step.edge.way))],
-      shadePercent: length ? Math.round(100 * shadedLength / length) : 0, crossings, crossingPoints, bridgePoints, treePoints, coordinates,
+      shadePercent: length ? Math.round(100 * shadedLength / length) : 0, crossings, crossingPoints, bridgePoints, bridgeSpans, treePoints, coordinates,
       segmentShade: shades, steps: merged };
   }
 
