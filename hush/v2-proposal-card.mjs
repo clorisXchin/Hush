@@ -5,6 +5,7 @@
 import { StaffCodeNeeded, getOfficerName, setOfficerName, setStaffCode, staffRequest } from './v2-staff.mjs';
 import { explainProblems, benefitsOf } from './v2-site.mjs';
 import { STATUS_LABELS } from './v2-proposal.mjs';
+import { proposalCorridor } from './v2-plan-layout.mjs';
 
 const money = value => `RM${Math.round(Number(value)).toLocaleString('en-MY')}`;
 const node = (tag, className, text) => {
@@ -32,13 +33,7 @@ export const viewerLink = (id, version) => `./map-3d.html?proposal=${encodeURICo
 export const sheetLink = (id, version) => `./plan-sheet.html?proposal=${encodeURIComponent(id)}&version=${version}`;
 const encoded = id => encodeURIComponent(id);
 
-// The street line sent with the proposal: inside the pilot area, at most 300 points.
-export function proposalCorridor(road) {
-  const inside = road.coordinates.filter(([lng, lat]) => lng >= 101.6775 && lng <= 101.6955 && lat >= 3.1215 && lat <= 3.1405);
-  const step = Math.max(1, Math.ceil(inside.length / 300));
-  return inside.filter((_, index) => index % step === 0 || index === inside.length - 1);
-}
-
+export { proposalCorridor };
 // People walking the street from 8:00 to 17:00: the sum of the planner's hourly walker estimate.
 export function walkersDay(walkersAt) {
   let total = 0;

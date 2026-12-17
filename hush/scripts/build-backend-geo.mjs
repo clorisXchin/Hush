@@ -4,7 +4,7 @@
 // A test (backend/ai/geo.test.mjs) fails if the copies are out of date.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-export const SHARED = ['v2-sun.mjs', 'v2-intervention.mjs', 'v2-shade.mjs', 'v2-site.mjs'];
+export const SHARED = ['v2-sun.mjs', 'v2-intervention.mjs', 'v2-shade.mjs', 'v2-site.mjs', 'v2-plan-build.mjs'];
 const hush = new URL('../', import.meta.url);
 const target = new URL('../../backend/ai/geo/', import.meta.url);
 
