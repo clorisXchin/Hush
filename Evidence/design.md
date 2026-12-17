@@ -32,7 +32,7 @@ flowchart TD
 - Use one ordinary made-up street report and one made-up prompt-attack or off-topic note.
 - Capture the page showing the normal AI result and its AI notice, then the held outcome and still-available submit action.
 - Record when and on which locked deployment these were observed. Never use live personal data.
-- Compare against the unchanged Round 1 screenshot. Do not manufacture a before score or count; use an actual earlier result from `docs/prompt-tests.md` only when available.
+- Compare against the unchanged Round 1 screenshot. Do not manufacture a before score or count; use an actual earlier result from `Evidence/prompt-tests.md` only when available.
 
 ## Risks and limits
 

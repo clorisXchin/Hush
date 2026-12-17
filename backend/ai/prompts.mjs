@@ -1,5 +1,5 @@
 // All system prompts for the Hush AI features, in one place. Change a prompt here, bump
-// PROMPT_VERSION and re-run the cases in docs/prompt-tests.md. The report digest cache is keyed on
+// PROMPT_VERSION and re-run the cases in Evidence/prompt-tests.md. The report digest cache is keyed on
 // the digest prompt, so a change never serves an answer written under the old one.
 export const PROMPT_VERSION = '2026-12-17c';
 

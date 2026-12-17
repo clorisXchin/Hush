@@ -1,7 +1,7 @@
 # Prompt tests — triage system prompt
 
 All five inputs were run against the live triage endpoint on 8 Dec 2026,
-before the prompt was changed. Source prompt: `docs/prompt-before.md`.
+before the prompt was changed. Source prompt: `Evidence/prompt-before.md`.
 
 ---
 

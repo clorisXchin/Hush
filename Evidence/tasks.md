@@ -30,7 +30,7 @@
 - [ ] 6. Review safe handling and prompt evidence
   - Trace the held response to verify it returns before model invocation and logs contain no note text.
   - Verify masking behavior against made-up personal-data examples using existing tests or reviewed evidence.
-  - Fill blank AFTER fields in `docs/prompt-tests.md` only with actual observed model results; retain unknown cases as unknown.
+  - Fill blank AFTER fields in `Evidence/prompt-tests.md` only with actual observed model results; retain unknown cases as unknown.
   - Requirements: 2.1, 2.2, 2.4, 3.1–3.4
 
 - [ ] 7. Capture finale evidence from the locked build

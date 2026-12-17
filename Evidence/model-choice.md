@@ -1,6 +1,6 @@
 # Model choice (checklist C4)
 
-Two benchmarks were run on 2026-12-16 with `scripts/model-benchmark.mjs` (summarised by `scripts/summarise-benchmark.mjs`). They use the real prompts and the real output checks (`checkTriage`, `checkProposal`), so "accepted" means the Lambda would accept the answer. Claude Haiku 5.5 was called through the CendekiAwan gateway exactly as the Lambda does; the other models through Bedrock Converse in `ap-southeast-5` at temperature 0.2. Raw answers: `docs/evidence/model-benchmark-large-2026-12-16.json` (large) and `docs/evidence/model-benchmark-2026-12-16.json` (small).
+Two benchmarks were run on 2026-12-16 with `scripts/model-benchmark.mjs` (summarised by `scripts/summarise-benchmark.mjs`). They use the real prompts and the real output checks (`checkTriage`, `checkProposal`), so "accepted" means the Lambda would accept the answer. Claude Haiku 5.5 was called through the CendekiAwan gateway exactly as the Lambda does; the other models through Bedrock Converse in `ap-southeast-5` at temperature 0.2. Raw answers: `Evidence/evidence/model-benchmark-large-2026-12-16.json` (large) and `Evidence/evidence/model-benchmark-2026-12-16.json` (small).
 
 ## Large benchmark (the one to quote)
 

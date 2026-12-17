@@ -420,7 +420,7 @@ Resources:
       Handler: index.handler
       Runtime: nodejs22.x
       Architectures: [arm64]
-      # 512 MB for more CPU: proposal changes place trees and estimate shade on the server (docs/proposals-and-3d.md).
+      # 512 MB for more CPU: proposal changes place trees and estimate shade on the server (Evidence/proposals-and-3d.md).
       MemorySize: 512
       Timeout: 25
       # Every deploy publishes a numbered version behind the alias "live", so rollback is one command (README).
