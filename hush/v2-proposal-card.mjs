@@ -312,13 +312,21 @@ function askForChanges({ proposal, version, chat, rerender, onSaved }) {
   log.setAttribute('aria-live', 'polite');
   const turn = (className, who, text) => {
     const item = node('li', `proposal-turn ${className}`);
-    if (who) item.append(node('span', 'proposal-who', who));
-    item.append(node('p', '', text));
+    const content = node('div', 'proposal-turn-content');
+    if (className.includes('is-assistant')) {
+      const avatar = node('img', 'proposal-turn-mascot');
+      avatar.src = './assets/hush-ai-mascot.svg';
+      avatar.alt = '';
+      item.append(avatar);
+    }
+    if (who) content.append(node('span', 'proposal-who', who));
+    content.append(node('p', '', text));
+    item.append(content);
     return item;
   };
   for (const message of chat.messages.slice(-8)) log.append(message.role === 'you' ? turn('is-officer', 'You', message.text)
-    : message.role === 'reply' ? turn('is-assistant', 'AI', message.text) : turn('is-note', '', message.text));
-  if (chat.busy) log.append(turn('is-assistant', '', 'Reviewing your requested changes…'));
+    : message.role === 'reply' ? turn('is-assistant', 'HUSH AI', message.text) : turn('is-note', '', message.text));
+  if (chat.busy) log.append(turn('is-assistant', 'HUSH AI', 'Reviewing your requested changes…'));
   if (log.childNodes.length) box.append(log);
 
   if (chat.preview) {

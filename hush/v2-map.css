@@ -470,6 +470,9 @@ textarea.workspace-field{resize:vertical;line-height:1.45}
 .proposal-turn{padding:9px 11px;border-radius:10px;background:#f2f6f2}
 .proposal-turn p{margin:2px 0}
 .proposal-turn.is-officer{justify-self:end;max-width:85%;background:#173029;color:#fff}
+.proposal-turn.is-assistant{display:flex;align-items:flex-start;justify-self:start;gap:8px;max-width:95%;padding:8px 10px}
+.proposal-turn-mascot{width:34px;height:34px;flex:none}
+.proposal-turn-content{min-width:0}
 .proposal-turn.is-held{background:#eef4ff;color:#23406b}
 .proposal-turn.is-error{background:#fff4f1;color:#8c3126}
 .proposal-turn.is-note{justify-self:center;padding:4px 10px;background:none;color:#52665b;font-size:12.5px}
