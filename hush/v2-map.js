@@ -3,6 +3,7 @@ import { sunPosition, buildingShadow } from './v2-sun.mjs';
 import { generateResidentRoutes } from './v2-resident-routes.mjs';
 import { startBudgetAnimation } from './v2-budget-animation.mjs';
 import { createPlanCheck } from './v2-plan-check.mjs';
+import { nightOpacityAt, skyToneAt, clockLook } from './v2-daylight.mjs';
 import { budgetMin, budgetMax, defaultBudget, fixedPlanOptions, fixedPlanForBudget, planForBudget } from './v2-street-plan.mjs';
 import { proposalInputs, proposalAreaHtml, proposalPrintHtml, chatHistory } from './v2-proposal.mjs';
 import { inPilotArea, pilotAreaBounds, streetGeometry, streetMidpoint, priorityFactors, priorityAt, priorityColor, distanceToRoadMetres, configurePriorityAccess } from './v2-street-priority.mjs';
@@ -71,25 +72,6 @@ const featuredStreetName = 'Jalan Tun Sambanthan';
 const emptyCollection = () => ({ type: 'FeatureCollection', features: [] });
 const collection = features => ({ type: 'FeatureCollection', features });
 const feature = (item, geometry, properties = {}) => ({ type: 'Feature', id: item.id, properties, geometry });
-const skyTones = {
-  7: { color: '#2b4664', opacity: .25, brightness: .76, saturation: -.18 },
-  8: { color: '#edbd86', opacity: .14, brightness: .92 },
-  9: { color: '#f6dfa9', opacity: .06, brightness: 1 },
-  16: { color: '#f6dda1', opacity: .06, brightness: 1 },
-  17: { color: '#edbd74', opacity: .14, brightness: .94 },
-  18: { color: '#e5a164', opacity: .21, brightness: .84 },
-  19: { color: '#2f405e', opacity: .3, brightness: .7, saturation: -.2 },
-};
-const maxNightOpacity = .72;
-function nightOpacityAt(hour) {
-  if (hour >= 19 && hour < 20.5) return maxNightOpacity * (hour - 19) / 1.5;
-  if (hour >= 20.5 || hour < 6) return maxNightOpacity;
-  if (hour < 6.5) return maxNightOpacity * (6.5 - hour) / .5;
-  return 0;
-}
-function skyToneAt(hour) {
-  return skyTones[Math.round(hour)] ?? (hour >= 19 || hour < 6.5 ? skyTones[19] : undefined);
-}
 const map = new maplibregl.Map({
   container: 'map',
   style: {
@@ -235,8 +217,9 @@ function updateTime() {
   timeOutput.value = formatHour(hour);
   timeSlider.setAttribute('aria-valuetext', timeOutput.value);
   const tone = skyToneAt(hour);
-  timeClock.style.setProperty('--clock-face', night ? '#05070c' : tone?.color ?? '#e7eee8');
-  timeClock.style.setProperty('--clock-ink', night || Math.round(hour) === 7 || Math.round(hour) === 19 ? '#fff' : '#173029');
+  const look = clockLook(hour);
+  timeClock.style.setProperty('--clock-face', look.face);
+  timeClock.style.setProperty('--clock-ink', look.ink);
   nightOverlay.style.opacity = String(nightOpacity);
   nightOverlay.hidden = nightOpacity === 0;
   clockMinuteHand.setAttribute('transform', `rotate(${Math.round(hour * 60) % 60 * 6} 20 20)`);

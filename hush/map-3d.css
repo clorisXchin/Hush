@@ -113,3 +113,10 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(-
 .clock-minute,.clock-hour{fill:none;stroke:var(--clock-ink);stroke-linecap:round}
 .clock-minute{stroke-width:1.7}.clock-hour{stroke-width:2.7}.clock-centre{fill:var(--clock-ink)}
 @media(max-width:700px){.sim.preview{bottom:8px;max-height:56dvh;gap:8px;padding:12px}.sim.preview h1{font-size:18px}.preview-control{padding:9px 10px}}
+
+/* Night and the tint of the sky, over the map and the trees (the way the home page map darkens). */
+.sky-wash,.night{position:absolute;inset:0;pointer-events:none}
+.sky-wash[hidden],.night[hidden]{display:none}
+.night{background:#07111f}
+#map canvas.maplibregl-canvas{transition:filter .12s linear}
+@media(prefers-reduced-motion:reduce){#map canvas.maplibregl-canvas{transition:none}}

@@ -5,7 +5,7 @@ import { siteFromMap, localSite } from './v2-site.mjs';
 import { planLayout } from './v2-plan-layout.mjs';
 import { CROWN, crownAt, sceneFromPlan } from './v2-intervention.mjs';
 import { shadeAnalysis } from './v2-shade.mjs';
-import { TIME, GROWTH, SCALE, treeScale, formatClock, clockHands, growthText, withGrowth, sunLight, previewShade, focusTrees } from './v2-preview-3d.mjs';
+import { TIME, GROWTH, SCALE, SHADOW_FLOOR, LOW_SUN, treeScale, formatClock, clockHands, growthText, withGrowth, sunLight, previewShade, focusTrees } from './v2-preview-3d.mjs';
 const map = JSON.parse(readFileSync(new URL('./brickfields-map.json', import.meta.url)));
 const site = siteFromMap(map);
 const TUN = map.roads.find(road => road.id === 'way/656394645');
@@ -52,14 +52,39 @@ test('the shade the trees make grows with them, and matches the shade code at bo
   assert.equal(at(0).before, at(1).before, 'the shade before the trees does not depend on their size');
   assert.ok(at(1).shapes.some(shape => shape.type === 'proposed-tree') && at(1).samples.length > 50);
 });
-test('the time slider moves the shade: more shade at 9:00 and 15:00 than the sun overhead gives at noon, and none when the sun is too low', () => {
+test('the time slider moves the shade, and shadows are drawn from sunrise to sunset, not only when the sun is high', () => {
   const noon = previewShade(plan, local, { hour: 12, growth: 1 }), morning = previewShade(plan, local, { hour: 9, growth: 1 });
   assert.notEqual(noon.after, morning.after);
   const quarter = previewShade(plan, local, { hour: 10.25, growth: 1 });
   assert.ok(quarter.after !== null && quarter.reason === null, 'quarter hours work');
-  const dawn = previewShade(plan, local, { hour: TIME.min, growth: 1 });
-  assert.equal(dawn.after, null);
-  assert.match(dawn.reason, /too low/);
+  // 7:45 AM: the sun is 6 degrees up. Shadows are drawn (the old limit of 8 degrees drew none), but no shade figure yet.
+  const early = previewShade(plan, local, { hour: 7.75, growth: 1 });
+  assert.ok(early.altitude > 0 && early.altitude < 8);
+  assert.ok(early.shapes.length > 0, 'shadows at 7:45 AM');
+  assert.ok(early.shapes.some(shape => shape.type === 'building'), 'building shadows');
+  assert.equal(early.after, null);
+  assert.match(early.reason, /very low/);
+  // 7:30: the sun is only 2 degrees up, so shadows are drawn but never projected from lower than the floor.
+  const dawn = previewShade(plan, local, { hour: 7.5, growth: 1 });
+  assert.ok(sunLight(7.5, plan.corridor[0][1], plan.corridor[0][0]).altitude < SHADOW_FLOOR, 'the real sun is lower than the floor');
+  assert.equal(dawn.altitude, SHADOW_FLOOR, 'so the shadows are projected from the floor');
+  assert.ok(dawn.shapes.length > 0);
+  // Without the floor the shadows from a 2 degree sun would be about twice as long again as from 5 degrees.
+  const reach = shapes => Math.max(...shapes.map(shape => Math.max(...shape.ring.map(([lng]) => Math.abs(lng - plan.corridor[0][0])))));
+  const raw = shadeAnalysis({ plan, buildings: local.buildings, mappedTrees: local.mappedTrees, hour: 7.5, scenario: 'existing', minAltitude: 0, floorAltitude: 0 });
+  assert.ok(raw.shapes.length > 0 && reach(dawn.shapes) < reach(raw.shapes) * .6, `the floor shortens the shadows: ${reach(dawn.shapes)} against ${reach(raw.shapes)}`);
+  // 8:00 AM: the sun is 10 degrees up and the figure starts.
+  assert.ok(previewShade(plan, local, { hour: 8, growth: 1 }).after !== null);
+  // At night there is nothing to draw.
+  for (const hour of [0, 3, 6, 7, 19.75, 23.75]) {
+    const night = previewShade(plan, local, { hour, growth: 1 });
+    assert.equal(night.shapes.length, 0, `no shadows at ${hour}`);
+    assert.equal(night.after, null);
+    assert.match(night.reason, /sun is down/);
+  }
+  // The same rules at the other end of the day.
+  assert.ok(previewShade(plan, local, { hour: 18.5, growth: 1 }).after !== null);
+  assert.ok(previewShade(plan, local, { hour: 19, growth: 1 }).shapes.length > 0, 'shadows at 7:00 PM, the sun is 5 degrees up');
 });
 test('the sun moves across the sky: east in the morning, overhead at noon, west in the afternoon', () => {
   const [lng, lat] = plan.corridor[0];
@@ -75,7 +100,8 @@ test('the sliders read like the map\'s own: 12:00 PM, quarter hours, hands on th
   assert.equal(formatClock(15.5), '3:30 PM');
   assert.deepEqual(clockHands(3), { minute: 0, hour: 90 });
   assert.deepEqual(clockHands(6.5), { minute: 180, hour: 195 });
-  assert.deepEqual([TIME.min, TIME.max, TIME.step, TIME.start], [7, 19, .25, 12]);
+  assert.deepEqual([TIME.min, TIME.max, TIME.step, TIME.start], [0, 23.75, .25, 12], 'the whole day, like the map');
+  assert.equal(LOW_SUN, 8);
   assert.deepEqual([GROWTH.min, GROWTH.max, GROWTH.start], [0, 100, 0]);
   assert.equal(growthText(0).word, 'As planted');
   assert.equal(growthText(1).word, 'Fully grown');
@@ -101,6 +127,9 @@ test('the 3D page is wired: two sliders, the real tree positions, the street fro
   assert.ok(js.includes('planLayout(previewRoad, planId') && js.includes("get('road')") && js.includes('startPreview(data, firstLabel)'));
   assert.ok(!js.includes('preview-tree-${index}') && !js.includes("along((index + 1) / (treeItem.count + 1)"), 'the old evenly spaced trees are gone');
   assert.ok(js.includes('treeScale(item.growth)') && js.includes('setSunHour'));
+  assert.ok(js.includes("getCanvasContainer().append($('sky-wash'), $('night'))"), 'the night overlay darkens the map and trees but not the zoom buttons');
+  assert.ok(js.includes('daylightAt(state.hour)') && js.includes('clockLook(state.hour)') && js.includes('canvas().style.filter') === false || js.includes('getCanvas().style.filter'));
+  assert.ok(html.includes('id="sky-wash"') && html.includes('id="night"') && html.includes('max="23.75"'), 'the whole day');
   const planner = readFileSync(new URL('./v2-map.js', import.meta.url), 'utf8');
   assert.match(planner, /url\.searchParams\.set\('road', String\(selectedRoad\.id\)\)/);
   const css = readFileSync(new URL('./map-3d.css', import.meta.url), 'utf8');

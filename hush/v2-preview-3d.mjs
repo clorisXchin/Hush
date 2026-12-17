@@ -5,8 +5,13 @@
 import { shadeAnalysis, SIMULATION_DATE } from './v2-shade.mjs';
 import { crownAt, CROWN } from './v2-intervention.mjs';
 import { sunPosition } from './v2-sun.mjs';
-// 7:00 to 19:00 in quarter hours, as on the map's own time slider. The sun is too low for a shade estimate near the ends.
-export const TIME = { min: 7, max: 19, step: .25, start: 12 };
+// The whole day in quarter hours, as on the map's own time slider.
+export const TIME = { min: 0, max: 23.75, step: .25, start: 12 };
+// Shadows are drawn whenever the sun is above the horizon, never projected from lower than this (as the map does at the
+// ends of its day), so a sun just above the horizon does not throw shadows of kilometres. A shade figure is only given
+// above LOW_SUN, where the shadows are short enough to mean something.
+export const SHADOW_FLOOR = 5;
+export const LOW_SUN = 8;
 export const GROWTH = { min: 0, max: 100, step: 1, start: 0 };
 // The 3D tree model is drawn at these two scales: the same two sizes the implementation view uses for young and grown trees.
 export const SCALE = { planted: .65, grown: 1.9 };
@@ -36,10 +41,16 @@ export function sunLight(hour, latitude, longitude, date = SIMULATION_DATE) {
   return { x: Math.sin(z) * Math.cos(a), y: Math.cos(z) * Math.cos(a), z: Math.sin(a), strength: Math.min(1, Math.max(0, altitude / 35)), altitude, azimuth };
 }
 // Shade on the walkway at one time and growth: before the trees, and with them. `site` is { buildings, mappedTrees }.
+// Shadows and the sunny or shaded walkway are drawn from sunrise to sunset. The percentages are left out (null) when the
+// sun is low or down, with the reason.
 export function previewShade(plan, site, { hour = TIME.start, growth = 0 } = {}) {
-  const input = scenario => ({ plan: withGrowth(plan, growth), buildings: site.buildings, mappedTrees: site.mappedTrees, hour, scenario });
+  const input = scenario => ({ plan: withGrowth(plan, growth), buildings: site.buildings, mappedTrees: site.mappedTrees, hour, scenario,
+    minAltitude: 0, floorAltitude: SHADOW_FLOOR });
   const before = shadeAnalysis(input('existing')), after = shadeAnalysis(input('proposed'));
-  return { before: before.percent, after: after.percent, reason: after.percent === null ? after.reason : null,
+  const altitude = after.sun.altitude;
+  const figure = altitude > LOW_SUN;
+  return { before: figure ? before.percent : null, after: figure ? after.percent : null, altitude,
+    reason: altitude <= 0 ? 'The sun is down, so there are no shadows.' : figure ? null : 'The sun is very low, so shadows are drawn but no shade figure is given.',
     shapes: after.shapes, samples: after.samples || [], crown: crownAt(growth) };
 }
 // The busiest group of trees: trees no more than `gap` metres apart along the street belong together, and the group with
